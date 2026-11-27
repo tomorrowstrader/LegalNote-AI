@@ -330,6 +330,15 @@ export class MeetingSchedulerService {
         ? (meetingPlatform as typeof validPlatforms[number])
         : undefined;
 
+      // The same call can sit in two calendars (a /talk booking keeps the Teams link
+      // in Outlook and sends the invite from Google). Keep one card per join link.
+      if (meetingUrl) {
+        const sameCall = await storage.getScheduledMeetingByMeetingUrl(userId, meetingUrl);
+        if (sameCall && !(sameCall.calendarProvider === 'outlook' && sameCall.calendarEventId === event.id)) {
+          continue;
+        }
+      }
+
       const meetingData: InsertScheduledMeeting = {
         userId,
         calendarEventId: event.id,

@@ -204,6 +204,7 @@ export async function bookDiscoveryCall(
   const eventTitle = `LegalNote discovery call: ${input.name}${firm ? `, ${firm}` : ""}`;
 
   let calendarEventId: string | undefined;
+  let teamsEventId: string | undefined;
   let scheduledMeetingId: string | undefined;
   try {
     const event = {
@@ -214,25 +215,48 @@ export async function bookDiscoveryCall(
       attendees: [{ email: input.email, name: input.name }],
       createConference: true,
     };
-    let result =
-      provider === "outlook"
-        ? await createOutlookMeetingCalendarEvent(owner.id, event, storage, input.baseUrl)
-        : await createMeetingCalendarEvent(owner.id, event, storage);
-    // Some Microsoft 365 accounts can't create Teams links (no Teams licence).
-    // Rather than lose the booking, use Google Calendar with a Meet link.
-    if (provider === "outlook" && (!result.success || !result.eventId || !result.meetingUrl) && connected.google.connected) {
-      console.warn("[DISCOVERY_BOOKING] Teams link not available, booking on Google Meet instead:", result.error);
-      if (result.eventId) {
-        await deleteOutlookCalendarEvent(owner.id, result.eventId, storage, input.baseUrl).catch(() => undefined);
+    let result: Awaited<ReturnType<typeof createMeetingCalendarEvent>>;
+    let meetingPlatform: "teams" | "meet";
+    if (connected.outlook.connected && connected.google.connected) {
+      // Teams link from Microsoft, invite from Google. The Microsoft event has no
+      // guests, so Microsoft sends nothing and the prospect only sees an invite from
+      // the owner's own address, with replies landing in their Google inbox.
+      const teams = await createOutlookMeetingCalendarEvent(
+        owner.id,
+        { ...event, attendees: [], description: "Teams link for a discovery call booked on legalnote.ai/talk. The invitation was sent from Google Calendar." },
+        storage,
+        input.baseUrl,
+      );
+      if (teams.success && teams.eventId && teams.meetingUrl) {
+        teamsEventId = teams.eventId;
+        result = await createMeetingCalendarEvent(
+          owner.id,
+          { ...event, meetingUrl: teams.meetingUrl, createConference: false },
+          storage,
+        );
+        if (result.success) result = { ...result, meetingUrl: teams.meetingUrl };
+        meetingPlatform = "teams";
+      } else {
+        // No Teams licence, or Microsoft didn't return a link: book on Google Meet.
+        console.warn("[DISCOVERY_BOOKING] Teams link not available, booking on Google Meet instead:", teams.error);
+        if (teams.eventId) {
+          await deleteOutlookCalendarEvent(owner.id, teams.eventId, storage, input.baseUrl).catch(() => undefined);
+        }
+        result = await createMeetingCalendarEvent(owner.id, event, storage);
+        meetingPlatform = "meet";
       }
       provider = "google";
+    } else if (provider === "outlook") {
+      result = await createOutlookMeetingCalendarEvent(owner.id, event, storage, input.baseUrl);
+      meetingPlatform = "teams";
+    } else {
       result = await createMeetingCalendarEvent(owner.id, event, storage);
+      meetingPlatform = "meet";
     }
     if (!result.success || !result.eventId) throw new Error(result.error || "Calendar event not created");
     calendarEventId = result.eventId;
     const meetingUrl = result.meetingUrl;
     if (!meetingUrl) throw new Error("Calendar event was created without a join link");
-    const meetingPlatform = result.meetingPlatform ?? (provider === "outlook" ? "teams" : "meet");
 
     // Same downstream path as any booked meeting: it shows in Upcoming Meetings and
     // the bot joins at the start unless the prospect declines by email.
@@ -272,7 +296,7 @@ export async function bookDiscoveryCall(
       name: input.name,
       startsAt,
       endsAt,
-      platform: provider === "outlook" ? "Microsoft Teams" : "Google Meet",
+      platform: meetingPlatform === "teams" ? "Microsoft Teams" : "Google Meet",
     })
       .then((r) => {
         if (!r.success) console.warn("[DISCOVERY_BOOKING] Confirmation email failed:", r.error);
@@ -325,7 +349,7 @@ export async function bookDiscoveryCall(
       console.warn("[DISCOVERY_BOOKING] Audit entry failed (booking kept):", auditError);
     }
 
-    return { startsAt, endsAt, platform: provider === "outlook" ? "teams" : "meet" };
+    return { startsAt, endsAt, platform: meetingPlatform };
   } catch (error) {
     console.error("[DISCOVERY_BOOKING] Booking failed, releasing the time:", error);
     try {
@@ -333,6 +357,7 @@ export async function bookDiscoveryCall(
         if (provider === "outlook") await deleteOutlookCalendarEvent(owner.id, calendarEventId, storage, input.baseUrl);
         else await deleteCalendarEvent(owner.id, calendarEventId, storage);
       }
+      if (teamsEventId) await deleteOutlookCalendarEvent(owner.id, teamsEventId, storage, input.baseUrl);
     } catch (cleanupError) {
       console.warn("[DISCOVERY_BOOKING] Calendar cleanup failed:", cleanupError);
     }

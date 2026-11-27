@@ -745,6 +745,8 @@ export interface IStorage {
   createScheduledMeeting(meetingData: InsertScheduledMeeting): Promise<ScheduledMeeting>;
   getScheduledMeeting(id: string): Promise<ScheduledMeeting | undefined>;
   getScheduledMeetingByCalendarEvent(userId: string, calendarEventId: string, provider: string): Promise<ScheduledMeeting | undefined>;
+  /** A meeting this user already has with the same join link (the same call held in two calendars). */
+  getScheduledMeetingByMeetingUrl(userId: string, meetingUrl: string): Promise<ScheduledMeeting | undefined>;
   getScheduledMeetingByBotId(botId: string): Promise<ScheduledMeeting | undefined>;
   getScheduledMeetingsByUser(userId: string): Promise<ScheduledMeeting[]>;
   getScheduledMeetingsByCase(caseId: string, userId: string): Promise<ScheduledMeeting[]>;
@@ -2731,6 +2733,10 @@ export class MemStorage implements IStorage {
   }
   
   async getScheduledMeetingByCalendarEvent(_userId: string, _calendarEventId: string, _provider: string): Promise<ScheduledMeeting | undefined> {
+    return undefined;
+  }
+
+  async getScheduledMeetingByMeetingUrl(_userId: string, _meetingUrl: string): Promise<ScheduledMeeting | undefined> {
     return undefined;
   }
   
@@ -6324,6 +6330,15 @@ export class DbStorage implements IStorage {
     return result[0];
   }
   
+  async getScheduledMeetingByMeetingUrl(userId: string, meetingUrl: string): Promise<ScheduledMeeting | undefined> {
+    const result = await db
+      .select()
+      .from(scheduledMeetings)
+      .where(and(eq(scheduledMeetings.userId, userId), eq(scheduledMeetings.meetingUrl, meetingUrl)))
+      .limit(1);
+    return result[0];
+  }
+
   async getScheduledMeetingByBotId(botId: string): Promise<ScheduledMeeting | undefined> {
     const result = await db
       .select()
