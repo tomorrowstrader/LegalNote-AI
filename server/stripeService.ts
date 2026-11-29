@@ -46,7 +46,7 @@ export class StripeService {
     priceId?: string,
     successUrl?: string,
     cancelUrl?: string,
-    trialDays: number = 14,
+    trialDays: number = 0,
   ) {
     const stripe = await getUncachableStripeClient();
 
@@ -63,7 +63,7 @@ export class StripeService {
 
     const quantity = Math.max(1, params.quantity ?? 1);
     const trial =
-      params.trialDays == null ? 14 : Math.max(0, Math.floor(params.trialDays));
+      params.trialDays == null ? 0 : Math.max(0, Math.floor(params.trialDays));
     const usePromotionCode = Boolean(params.promotionCodeId);
     const allowCodes =
       params.allowPromotionCodes !== false && !usePromotionCode;

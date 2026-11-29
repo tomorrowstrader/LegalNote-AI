@@ -169,10 +169,12 @@ import { AssemblyAIService } from "./services/assemblyAIService";
 import { sendCaseEmail, sendRecordingConfirmationEmail, sendConsentResponseNotification, sendAcknowledgementRequestEmail, sendInvitationEmail, sendDpaConfirmationEmail, sendDpaAcceptanceInviteEmail, sendLegalAgreementAcceptedEmail, sendEvaluationSetupEmail, sendEvaluationSetupSubmittedAdminEmail, sendGovernedEvaluationLoginInviteEmail, sendEvaluationFirmScheduleEmail, sendSupportTicketAdminNotification, sendSupportTicketReceivedEmail, sendSupportTicketStatusEmail, sendDemoMatterShareEmail, sendDemoColleagueLinkEmail, sendBoutiqueInvoiceRequestEmail } from "./email";
 import {
   ensureFirmStripeCustomer,
-  getBoutiqueMonthlyPrice,
+  getBoutiquePrice,
+  BOUTIQUE_MONTHLY_PRICE_ID,
   resolvePromotionCodeId,
   BOUTIQUE_UNIT_AMOUNT_PENCE,
 } from "./services/firmBillingService";
+import { allowedBoutiquePriceIds } from "@shared/boutiqueTier";
 import {
   polishSupportTicketWithAi,
   createSupportTicketRecord,
@@ -2258,11 +2260,17 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
   app.post('/api/stripe/checkout', isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
-      const { priceId, trialDays } = req.body;
+      const { priceId } = req.body;
 
       if (!priceId) {
         return res.status(400).json({ message: 'priceId is required' });
       }
+      // Only the configured Boutique prices may be bought, and never with a trial chosen by the browser.
+      // Trials are granted by Jazz as evaluations, not at checkout.
+      if (!allowedBoutiquePriceIds(process.env, BOUTIQUE_MONTHLY_PRICE_ID).includes(String(priceId))) {
+        return res.status(400).json({ message: 'That price is not available.' });
+      }
+      const trialDays = 0;
 
       let user = await storage.getUser(userId);
       
@@ -16546,12 +16554,13 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const firm = await storage.getFirm(user.firmId);
       if (!firm) return res.status(404).json({ message: "Firm not found" });
 
-      const price = await getBoutiqueMonthlyPrice();
+      const price = await getBoutiquePrice();
       const seats = await storage.countFirmSeatUsage(firm.id);
       const suggestedSeats = Math.max(1, seats.used || firm.seatLimit || 1);
 
       res.json({
         plan: "boutique",
+        tier: price.tier,
         priceId: price.priceId,
         productId: price.productId,
         unitAmount: price.unitAmount,
@@ -16599,7 +16608,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         promotionCodeId = resolved.promotionCodeId;
       }
 
-      const price = await getBoutiqueMonthlyPrice();
+      const price = await getBoutiquePrice();
       const customerId = await ensureFirmStripeCustomer({
         firmId: firm.id,
         email: user.email || req.user.claims.email,
@@ -16611,6 +16620,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const metadata = {
         firmId: firm.id,
         plan: "boutique",
+        tier: price.tier,
         seatQuantity: String(seatQuantity),
         convertedByUserId: user.id,
       };
@@ -16656,7 +16666,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           ? req.body.promotionCode.trim().slice(0, 64)
           : "";
 
-      const price = await getBoutiqueMonthlyPrice().catch(() => null);
+      const price = await getBoutiquePrice().catch(() => null);
       const unitAmount = price?.unitAmount ?? BOUTIQUE_UNIT_AMOUNT_PENCE;
       const currency = price?.currency ?? "gbp";
 
