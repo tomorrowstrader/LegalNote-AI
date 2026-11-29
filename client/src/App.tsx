@@ -36,6 +36,7 @@ import AdminDpaMintPage from "@/pages/AdminDpaMintPage";
 import AdminDpaAcceptancesPage from "@/pages/AdminDpaAcceptancesPage";
 import AdminProvisionFirmPage from "@/pages/AdminProvisionFirmPage";
 import AdminSupportTicketsPage from "@/pages/AdminSupportTicketsPage";
+import AdminBillingPage from "@/pages/AdminBillingPage";
 import SupportPage from "@/pages/SupportPage";
 import FirmOverview from "@/pages/FirmOverview";
 import SecurityFeatures from "@/pages/SecurityFeatures";
@@ -211,6 +212,7 @@ function Router() {
       <Route path="/admin/dpa-acceptances" component={AdminDpaAcceptancesPage} />
       <Route path="/admin/provision-firm" component={AdminProvisionFirmPage} />
       <Route path="/admin/support-tickets" component={AdminSupportTicketsPage} />
+      <Route path="/admin/billing" component={AdminBillingPage} />
       <Route path="/admin" component={AdminDashboard} />
       
       {isLoading || !isAuthenticated ? (

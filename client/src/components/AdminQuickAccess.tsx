@@ -206,6 +206,13 @@ export default function AdminQuickAccess() {
           </Link>
         </DropdownMenuItem>
 
+        <DropdownMenuItem asChild data-testid="menu-item-admin-billing">
+          <Link href="/admin/billing">
+            <Building2 className="w-4 h-4 mr-2" />
+            Billing &amp; refunds
+          </Link>
+        </DropdownMenuItem>
+
         <DropdownMenuItem asChild data-testid="menu-item-admin-dpa-mint">
           <Link href="/admin/dpa-mint">
             <Link2 className="w-4 h-4 mr-2" />
