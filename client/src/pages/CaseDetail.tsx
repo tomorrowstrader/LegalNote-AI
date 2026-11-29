@@ -2841,7 +2841,7 @@ export default function CaseDetail() {
                     </p>
                   </div>
                   <div className="flex items-center justify-center gap-2">
-                    <Button variant="default" size="sm" onClick={() => window.open("https://legalnote.ai/pricing", "_blank")} data-testid="button-upgrade-compliance">
+                    <Button variant="default" size="sm" onClick={() => window.open("/talk", "_blank")} data-testid="button-upgrade-compliance">
                       <Lock className="w-3.5 h-3.5 mr-1.5" />
                       Upgrade to Enable
                     </Button>

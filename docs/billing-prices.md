@@ -16,3 +16,11 @@
 | `STRIPE_FOUNDING_OPEN_UNTIL` | Last day to join at the founding price, `YYYY-MM-DD` (empty = open) |
 
 Until these are set, checkout uses the original Boutique price (`STRIPE_BOUTIQUE_MONTHLY_PRICE_ID`) exactly as before. If a configured price can't be found or is inactive, checkout falls back to that price rather than failing. Logic: `shared/boutiqueTier.ts` (tested), `getBoutiquePrice()` in `server/services/firmBillingService.ts`. The tier is recorded in the checkout and subscription metadata.
+
+## Public pricing page
+
+The old `/pricing` page (Solo £79, Boutique £199, Firm £45 a user, bundled hours and overage) was retired on 29 Nov 2026 because none of it matched the agreed model. `/pricing` now redirects to `/talk`. Prices are shared after a conversation; the subscribe page shows the price to a signed-in firm admin.
+
+## Seed script
+
+`server/seed-stripe-products.ts` creates the Boutique product and the four prices by lookup key (`boutique_founding_monthly`, `boutique_founding_yearly`, `boutique_list_monthly`, `boutique_list_yearly`), skipping any that exist, and prints the variables to set. In live mode they already exist.

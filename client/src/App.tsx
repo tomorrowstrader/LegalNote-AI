@@ -42,7 +42,6 @@ import FirmOverview from "@/pages/FirmOverview";
 import SecurityFeatures from "@/pages/SecurityFeatures";
 import Landing from "@/pages/Landing";
 import CampaignFunnel from "@/pages/CampaignFunnel";
-import Pricing from "@/pages/Pricing";
 import SubscribePage from "@/pages/SubscribePage";
 import ShareLinkView from "@/pages/ShareLinkView";
 import BookMeetingPage from "@/pages/BookMeetingPage";
@@ -190,7 +189,8 @@ function Router() {
       <Route path="/calendar-sync-confirmation" component={CalendarSyncConfirmation} />
       <Route path="/landing-preview" component={Landing} />
       <Route path="/start" component={CampaignFunnel} />
-      <Route path="/pricing" component={Pricing} />
+      {/* Old public price list retired 29 Nov 2026 (it showed plans that no longer exist); prices are shared after a conversation. */}
+      <Route path="/pricing" component={() => <RedirectTo to="/talk" replace />} />
       <Route path="/security" component={SecurityPage} />
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/terms" component={TermsPage} />
