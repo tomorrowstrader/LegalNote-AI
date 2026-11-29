@@ -9416,6 +9416,80 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     }
   });
 
+  // First-month promise: admin-only refund of a firm's first paid month (30-day window), logged to the audit trail.
+  app.get("/api/admin/billing/firms", isAuthenticated, isAdmin, async (_req, res, next) => {
+    try {
+      const list = await storage.listSubscribedFirms();
+      res.json(list.map((f) => ({
+        id: f.id,
+        name: f.name,
+        subscriptionStatus: f.subscriptionStatus ?? null,
+        subscriptionSeatQuantity: f.subscriptionSeatQuantity ?? null,
+        convertedAt: f.convertedAt ?? null,
+        hasSubscription: Boolean(f.stripeSubscriptionId),
+      })));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/admin/billing/firms/:firmId/first-month", isAuthenticated, isAdmin, async (req: any, res, next) => {
+    try {
+      const firm = await storage.getFirm(req.params.firmId);
+      if (!firm?.stripeSubscriptionId) return res.status(404).json({ message: "No subscription for this firm" });
+      const { getFirstMonthRefundStatus } = await import("./services/firstMonthRefundService");
+      const { payment, status } = await getFirstMonthRefundStatus(firm.stripeSubscriptionId);
+      res.json({
+        firmId: firm.id,
+        paidAt: payment?.paidAt ?? null,
+        amountPaid: payment?.amountPaid ?? 0,
+        amountRefunded: payment?.amountRefunded ?? 0,
+        currency: payment?.currency ?? "gbp",
+        status,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/admin/billing/firms/:firmId/refund-first-month", isAuthenticated, isAdmin, async (req: any, res, next) => {
+    try {
+      const body = z.object({
+        reason: z.string().trim().min(3).max(500),
+        cancelSubscription: z.boolean().default(true),
+      }).safeParse(req.body ?? {});
+      if (!body.success) return res.status(400).json({ message: "A short reason is required" });
+      const firm = await storage.getFirm(req.params.firmId);
+      if (!firm?.stripeSubscriptionId) return res.status(404).json({ message: "No subscription for this firm" });
+      const adminUserId = req.user.claims.sub;
+      const { refundFirstMonth } = await import("./services/firstMonthRefundService");
+      const result = await refundFirstMonth({
+        subscriptionId: firm.stripeSubscriptionId,
+        firmId: firm.id,
+        adminUserId,
+        reason: body.data.reason,
+        cancelSubscription: body.data.cancelSubscription,
+      });
+      if (!result.ok) return res.status(409).json({ message: "Not refundable", reason: result.reason });
+      await logAuditEvent(adminUserId, "billing_first_month_refunded", {
+        severity: "warning",
+        req,
+        metadata: {
+          firmId: firm.id,
+          refundId: result.refundId,
+          amount: result.amount,
+          currency: result.currency,
+          invoiceId: result.invoiceId,
+          subscriptionCanceled: result.canceled,
+          reason: body.data.reason,
+        },
+      });
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/admin/evaluation-firms", isAuthenticated, isAdmin, async (_req, res, next) => {
     try {
       const firmsList = await storage.listEvaluationFirms();

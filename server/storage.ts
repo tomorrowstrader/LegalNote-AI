@@ -849,6 +849,8 @@ export interface IStorage {
     evaluationEndsAt?: Date | null;
   }): Promise<Firm>;
   listEvaluationFirms(): Promise<Firm[]>;
+  /** Firms with a Stripe subscription (admin billing view). */
+  listSubscribedFirms(): Promise<Firm[]>;
   getFirmByProvisionedLeadEmail(email: string): Promise<Firm | undefined>;
   getFirmByStripeCustomerId(customerId: string): Promise<Firm | undefined>;
   /** Attach user as firm admin when their email matches a pending evaluation provision. */
@@ -3009,6 +3011,7 @@ export class MemStorage implements IStorage {
     evaluationEndsAt?: Date | null;
   }): Promise<Firm> { throw new Error("Not implemented in MemStorage"); }
   async listEvaluationFirms(): Promise<Firm[]> { return []; }
+  async listSubscribedFirms(): Promise<Firm[]> { return []; }
   async getFirmByProvisionedLeadEmail(_email: string): Promise<Firm | undefined> { return undefined; }
   async getFirmByStripeCustomerId(_customerId: string): Promise<Firm | undefined> { return undefined; }
   async claimEvaluationFirmLead(_userId: string, _email: string | null | undefined): Promise<User | undefined> { return undefined; }
@@ -7150,6 +7153,14 @@ export class DbStorage implements IStorage {
       .from(firms)
       .where(eq(firms.isEvaluation, true))
       .orderBy(desc(firms.provisionedAt), desc(firms.createdAt));
+  }
+
+  async listSubscribedFirms(): Promise<Firm[]> {
+    return await db
+      .select()
+      .from(firms)
+      .where(isNotNull(firms.stripeSubscriptionId))
+      .orderBy(desc(firms.convertedAt), desc(firms.createdAt));
   }
 
   async getFirmByProvisionedLeadEmail(email: string): Promise<Firm | undefined> {
