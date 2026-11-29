@@ -24,3 +24,14 @@ The old `/pricing` page (Solo £79, Boutique £199, Firm £45 a user, bundled ho
 ## Seed script
 
 `server/seed-stripe-products.ts` creates the Boutique product and the four prices by lookup key (`boutique_founding_monthly`, `boutique_founding_yearly`, `boutique_list_monthly`, `boutique_list_yearly`), skipping any that exist, and prints the variables to set. In live mode they already exist.
+
+## Bookings into HQ
+
+When someone books on `/talk`, or leaves an email on a demo tour, the product sends a signed event to HQ (`server/services/hqWebhook.ts`). Settings in this Railway project:
+
+| Variable | Value |
+| --- | --- |
+| `HQ_WEBHOOK_URL` | `https://legalnote-hq-production.up.railway.app/api/hooks/product` |
+| `HQ_WEBHOOK_SECRET` | 32+ random characters, the same as `PRODUCT_WEBHOOK_SECRET` in the HQ project |
+
+Off until both are set. A failed send is retried twice and never blocks the booking. Only name, email, firm, the booking time, the channel tag and the visitor's own intake answer are sent; never client or matter data.

@@ -14227,6 +14227,18 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         source: parsed.data.source,
         baseUrl: getCanonicalBaseUrl(req),
       });
+      const { notifyHq } = await import("./services/hqWebhook");
+      notifyHq({
+        type: "booking.created",
+        data: {
+          name: parsed.data.name,
+          email: parsed.data.email,
+          firm: parsed.data.firm ?? null,
+          startsAt: new Date(result.startsAt).toISOString(),
+          source: parsed.data.source ?? null,
+          intakeAnswer: parsed.data.intakeAnswer ?? null,
+        },
+      });
       res.json({ status: "booked", startsAt: result.startsAt, endsAt: result.endsAt, platform: result.platform });
     } catch (error: any) {
       if (error?.status) return res.status(error.status).json({ message: error.message });
@@ -15888,6 +15900,13 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         practiceAreaLabel: parsed.practiceAreaLabel || null,
       });
       console.log(`[DEMO] Tour lead captured (practiceArea: ${parsed.practiceArea || 'unknown'})`);
+      if (parsed.email && isPlausibleEmail(parsed.email)) {
+        const { notifyHq } = await import("./services/hqWebhook");
+        notifyHq({
+          type: "demo.lead",
+          data: { name: parsed.name || null, email: parsed.email.trim().toLowerCase(), practiceArea: parsed.practiceAreaLabel || parsed.practiceArea || null },
+        });
+      }
       res.json({ success: true });
     } catch (error) {
       next(error);
