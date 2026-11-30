@@ -74,8 +74,36 @@ const londonToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/L
  * The price a new Boutique subscription gets under the agreed model: founding while the offer is open,
  * otherwise list. Until the new price ids are set in env, this returns the legacy Boutique price unchanged.
  */
+let foundingCountCache: { at: number; count: number } | null = null;
+
+/**
+ * How many firms hold a founding-price subscription (any status except never-started), counted from
+ * Stripe by price, cached for five minutes. If Stripe can't be reached, the last count is used; with
+ * no count at all the offer is treated as open, so a checkout never fails over it.
+ */
+export async function countFoundingFirms(): Promise<number> {
+  if (foundingCountCache && Date.now() - foundingCountCache.at < 5 * 60_000) return foundingCountCache.count;
+  const ids = [process.env.STRIPE_PRICE_FOUNDING_MONTHLY, process.env.STRIPE_PRICE_FOUNDING_YEARLY].map((v) => v?.trim()).filter((v): v is string => !!v);
+  if (!ids.length) return 0;
+  try {
+    const stripe = await getUncachableStripeClient();
+    const customers = new Set<string>();
+    for (const price of ids) {
+      for await (const sub of stripe.subscriptions.list({ price, status: "all", limit: 100 })) {
+        if (sub.status === "incomplete" || sub.status === "incomplete_expired") continue;
+        customers.add(typeof sub.customer === "string" ? sub.customer : sub.customer.id);
+      }
+    }
+    foundingCountCache = { at: Date.now(), count: customers.size };
+    return customers.size;
+  } catch (err) {
+    console.warn("[BILLING] Couldn't count founding firms:", err);
+    return foundingCountCache?.count ?? 0;
+  }
+}
+
 export async function getBoutiquePrice(interval: BillingInterval = "month"): Promise<BoutiquePriceInfo> {
-  const choice = chooseBoutiqueTier(process.env, londonToday(), interval);
+  const choice = chooseBoutiqueTier(process.env, londonToday(), interval, await countFoundingFirms());
   if (!choice.priceId) return getBoutiqueMonthlyPrice();
   const stripe = await getUncachableStripeClient();
   try {

@@ -1,7 +1,7 @@
 # Boutique prices (agreed 28 Nov 2026)
 
 - List: £149 per fee earner a month (£1,490 a year).
-- Founding: £99 per fee earner a month (£990 a year), held for 24 months, for firms that join while the founding offer is open.
+- Founding: £99 per fee earner a month (£990 a year), held for 24 months, for the first 50 firms (agreed 30 Nov 2026). Firms are counted from Stripe: every customer with a subscription on a founding price, whatever its status, except ones that never started. The count is cached for five minutes.
 - No trials at checkout. Evaluations are granted by Jazz, not chosen by the browser.
 - First-month promise: if LegalNote isn't right in the first month, that month is refunded (refund from the Stripe dashboard until an admin button exists).
 
@@ -13,7 +13,8 @@
 | `STRIPE_PRICE_FOUNDING_YEARLY` | Stripe price id for £990 / year, per seat |
 | `STRIPE_PRICE_LIST_MONTHLY` | Stripe price id for £149 / month, per seat |
 | `STRIPE_PRICE_LIST_YEARLY` | Stripe price id for £1,490 / year, per seat |
-| `STRIPE_FOUNDING_OPEN_UNTIL` | Last day to join at the founding price, `YYYY-MM-DD` (empty = open) |
+| `STRIPE_FOUNDING_OPEN_UNTIL` | Optional last day to join at the founding price, `YYYY-MM-DD` (empty = no date limit) |
+| `STRIPE_FOUNDING_CAP` | Optional; how many firms get the founding price (default 50) |
 
 Until these are set, checkout uses the original Boutique price (`STRIPE_BOUTIQUE_MONTHLY_PRICE_ID`) exactly as before. If a configured price can't be found or is inactive, checkout falls back to that price rather than failing. Logic: `shared/boutiqueTier.ts` (tested), `getBoutiquePrice()` in `server/services/firmBillingService.ts`. The tier is recorded in the checkout and subscription metadata.
 
