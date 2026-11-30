@@ -129,6 +129,12 @@ export default function CookiePage() {
                   We do not set analytics cookies (no Google Analytics, PostHog,
                   Mixpanel or similar in the application).
                 </li>
+                <li>
+                  Our public website uses Cloudflare Web Analytics to count visits
+                  and see which pages are read and which sites referred visitors. It
+                  sets no cookies, does not track you across sites and does not
+                  identify individual visitors; we see aggregate figures only.
+                </li>
                 <li>We do not use marketing or advertising cookies.</li>
                 <li>
                   We do not set a separate CSRF cookie in current code.
