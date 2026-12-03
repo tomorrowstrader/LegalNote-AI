@@ -1,4 +1,5 @@
 import { AssemblyAIService, formatDiarizedTranscript, type SpeakerUtterance } from './assemblyAIService';
+import { removeAssemblyTranscriptAfterStorage } from './assemblyAIRetention';
 import { TranscriptCorrectionService } from './transcriptCorrectionService';
 import { IStorage } from '../storage';
 import { logAuditEvent } from '../auditMiddleware';
@@ -287,6 +288,22 @@ export class AIProcessingPipeline {
           speakerCount: speakerCount,
         },
       });
+
+      // LegalNote now holds the transcript: delete AssemblyAI's copy and the uploaded
+      // audio. Drop the saved job id too, so a retry never resumes a deleted job.
+      const providerDeleted = await removeAssemblyTranscriptAfterStorage({
+        storage: this.storage,
+        assemblyAI: this.assemblyAIService,
+        providerTranscriptId: diarizedResult.providerTranscriptId,
+        transcriptId: transcript.id,
+        expectedContent: transcriptText,
+        expectedUtterances: transcriptUtterances,
+        userId,
+        caseId,
+      });
+      if (providerDeleted) {
+        await this.updateProcessingStatus(caseId, userId, { assemblyTranscriptId: undefined });
+      }
 
       // Step 2+: Derive attendance note + client letter via shared derivation engine
       const deriveResult = await deriveDocumentsFromTranscript({
