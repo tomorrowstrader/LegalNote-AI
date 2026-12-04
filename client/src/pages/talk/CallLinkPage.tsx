@@ -8,7 +8,14 @@ import { DayTimePicker, HostCard, JAZZ_EMAIL, TalkFooter, TalkHeader, groupByDay
 /** A personal booking link: one person, one link, booked in the /talk style. */
 
 type LinkData =
-  | { status: "unavailable"; reason: "not_found" | "expired" | "booked" | "calendar" }
+  | {
+      status: "unavailable";
+      reason: "not_found" | "expired" | "booked" | "calendar";
+      title?: string;
+      note?: string | null;
+      durationMinutes?: number;
+      guestName?: string | null;
+    }
   | {
       status: "open";
       mode: "open" | "choose";
@@ -26,7 +33,10 @@ const UNAVAILABLE: Record<string, { heading: string; body: string }> = {
   not_found: { heading: "This link isn't valid.", body: "Please check you used the whole link, or email me and I'll send another." },
   expired: { heading: "This link has expired.", body: "Booking links stay open for two weeks. Email me and I'll send a new one." },
   booked: { heading: "This link has already been used.", body: "If you've booked, the invitation is in your inbox. To change the time, reply to it." },
-  calendar: { heading: "Booking is taking a short break.", body: "I can't check my diary just now. Please try again shortly, or email me and I'll find a time." },
+  calendar: {
+    heading: "My diary is offline for a moment.",
+    body: "Times couldn't be loaded just now, so nothing is shown rather than offering a time that might clash. Try again in a few minutes, or email me and I'll send you a time directly.",
+  },
 };
 
 export default function CallLinkPage() {
@@ -106,7 +116,9 @@ export default function CallLinkPage() {
   }
 
   const unavailable = data?.status === "unavailable" ? UNAVAILABLE[data.reason] : null;
-  const firstName = open?.guestName?.trim().split(/\s+/)[0];
+  // A paused link still shows what the call is about.
+  const shown = open ?? (data?.status === "unavailable" && data.title ? data : null);
+  const firstName = shown?.guestName?.trim().split(/\s+/)[0];
 
   return (
     <div className="lnb">
@@ -116,13 +128,13 @@ export default function CallLinkPage() {
         <section className="lnb-in lnb-hero">
           <div className="lnb-hero-copy">
             <span className="lnb-cap">{firstName ? `For ${firstName}` : "A call with Jazz"}</span>
-            <h1 className="lnb-disp lnb-h1">{open ? open.title : "Book a call with Jazz."}</h1>
-            {open && (
+            <h1 className="lnb-disp lnb-h1">{shown?.title ?? "Book a call with Jazz."}</h1>
+            {shown?.durationMinutes && (
               <span className="lnb-cursorline">
-                {open.durationMinutes} minutes · video call · UK time
+                {shown.durationMinutes} minutes · video call · UK time
               </span>
             )}
-            {open?.note && <p className="lnb-p">{open.note}</p>}
+            {shown?.note && <p className="lnb-p">{shown.note}</p>}
             {open && (
               <a className="lnb-cta" href="#book">
                 Choose a time
@@ -151,16 +163,26 @@ export default function CallLinkPage() {
               <div className="lnb-skel" /><div className="lnb-skel" /><div className="lnb-skel" />
             </div>
           ) : !open || days.length === 0 ? (
-            <div className="lnb-wg" style={{ padding: 28, display: "flex", flexDirection: "column", gap: 16 }}>
-              <h3 className="lnb-disp lnb-h3">
-                {unavailable?.heading ?? (open ? "None of these times are free any more." : "This link isn't working.")}
-              </h3>
-              <p className="lnb-p">{unavailable?.body ?? "Email me and I'll find another time."}</p>
-              <div>
-                <a className="lnb-cta cream" href={`mailto:${JAZZ_EMAIL}?subject=${encodeURIComponent(open ? open.title : "Booking a call")}`}>
+            <div className="lnb-wg lnb-paused">
+              <div className="lnb-paused-copy">
+                <span className="lnb-cap">{data?.status === "unavailable" && data.reason === "calendar" ? "Back shortly" : "Can't book this link"}</span>
+                <h3 className="lnb-disp lnb-h2">
+                  {unavailable?.heading ?? (open ? "None of these times are free any more." : "This link isn't working.")}
+                </h3>
+                <p className="lnb-p">{unavailable?.body ?? "Email me and I'll find another time."}</p>
+              </div>
+              <div className="lnb-paused-actions">
+                <a className="lnb-cta" href={`mailto:${JAZZ_EMAIL}?subject=${encodeURIComponent(shown?.title ?? "Booking a call")}`}>
                   Email Jazz
                   <span className="lnb-orb" aria-hidden><ArrowRight size={18} strokeWidth={2} /></span>
                 </a>
+                {data?.status === "unavailable" && data.reason === "calendar" && (
+                  <button type="button" className="lnb-cta cream" onClick={() => refetch()}>
+                    Try again
+                    <span className="lnb-orb" aria-hidden><ArrowRight size={18} strokeWidth={2} /></span>
+                  </button>
+                )}
+                <span className="lnb-sm">{JAZZ_EMAIL}</span>
               </div>
             </div>
           ) : (

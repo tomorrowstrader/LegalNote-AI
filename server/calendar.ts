@@ -1213,12 +1213,20 @@ export async function getCalendarBusyIntervals(
   baseUrl: string,
   from: Date,
   to: Date,
-): Promise<{ busy: Array<{ start: Date; end: Date }>; providers: Array<'google' | 'outlook'> }> {
+): Promise<{
+  busy: Array<{ start: Date; end: Date }>;
+  providers: Array<'google' | 'outlook'>;
+  /** Calendars that are connected but couldn't be read this time. */
+  failed: Array<{ provider: 'google' | 'outlook'; error: string }>;
+}> {
   const connected = await getConnectedProviders(userId, storage);
   const busy: Array<{ start: Date; end: Date }> = [];
   const providers: Array<'google' | 'outlook'> = [];
+  const failed: Array<{ provider: 'google' | 'outlook'; error: string }> = [];
+  const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   if (connected.outlook.connected) {
+    try {
     const accessToken = await withTimeout(
       ensureFreshOutlookToken(storage, userId, baseUrl),
       10000,
@@ -1257,9 +1265,13 @@ export async function getCalendarBusyIntervals(
       }
     }
     providers.push('outlook');
+    } catch (error) {
+      failed.push({ provider: 'outlook', error: errorText(error) });
+    }
   }
 
   if (connected.google.connected) {
+    try {
     const { token } = await getValidAccessToken(userId, storage);
     const auth = new google.auth.OAuth2();
     auth.setCredentials({ access_token: token });
@@ -1294,7 +1306,15 @@ export async function getCalendarBusyIntervals(
       if (!pageToken) break;
     }
     providers.push('google');
+    } catch (error) {
+      failed.push({ provider: 'google', error: errorText(error) });
+    }
   }
 
-  return { busy, providers };
+  // A calendar that can't be read (an expired sign-in, a lapsed subscription) shouldn't stop
+  // booking when another connected calendar can be read. If none can, fail as before.
+  if (providers.length === 0 && failed.length > 0) {
+    throw new Error(failed.map((f) => `${f.provider}: ${f.error}`).join('; '));
+  }
+  return { busy, providers, failed };
 }

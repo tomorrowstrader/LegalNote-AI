@@ -83,7 +83,10 @@ async function freshSlots(owner: Owner, baseUrl: string, now = new Date()): Prom
   // Look back a day so calls already booked today still count towards the daily cap.
   const from = new Date(now.getTime() - 24 * 3600_000);
   const to = new Date(now.getTime() + (DISCOVERY_BOOKING.horizonDays + 2) * 24 * 3600_000);
-  const { busy, providers } = await getCalendarBusyIntervals(owner.id, storage, baseUrl, from, to);
+  const { busy, providers, failed } = await getCalendarBusyIntervals(owner.id, storage, baseUrl, from, to);
+  for (const f of failed) {
+    console.warn(`[DISCOVERY_BOOKING] %s calendar couldn't be read, using the others: %s`, f.provider, f.error.slice(0, 160));
+  }
   if (providers.length === 0) {
     throw httpError(503, "No calendar connected for discovery booking");
   }

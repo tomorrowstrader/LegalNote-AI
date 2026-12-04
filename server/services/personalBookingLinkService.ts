@@ -72,7 +72,10 @@ function configFor(durationMinutes: number): DiscoveryBookingConfig {
 }
 
 async function busyFor(owner: Owner, baseUrl: string, from: Date, to: Date) {
-  const { busy, providers } = await getCalendarBusyIntervals(owner.id, storage, baseUrl, from, to);
+  const { busy, providers, failed } = await getCalendarBusyIntervals(owner.id, storage, baseUrl, from, to);
+  for (const f of failed) {
+    console.warn(`[PERSONAL_LINK] %s calendar couldn't be read, using the others: %s`, f.provider, f.error.slice(0, 160));
+  }
   if (providers.length === 0) throw httpError(503, "No calendar is connected, so times can't be checked.");
   return busy;
 }
@@ -301,7 +304,15 @@ async function bookCall(
 }
 
 export type PublicPersonalLink =
-  | { status: "unavailable"; reason: "not_found" | "expired" | "booked" | "calendar" }
+  | {
+      status: "unavailable";
+      reason: "not_found" | "expired" | "booked" | "calendar";
+      /** Shown on a paused page so the guest still sees what the call is. */
+      title?: string;
+      note?: string | null;
+      durationMinutes?: number;
+      guestName?: string | null;
+    }
   | {
       status: "open";
       mode: "open" | "choose";
@@ -338,8 +349,16 @@ export async function getPublicPersonalLink(token: string, baseUrl: string): Pro
   if (row.status === "booked") return { status: "unavailable", reason: "booked" };
   if (row.status !== "pending" || row.expiresAt.getTime() < Date.now()) return { status: "unavailable", reason: "expired" };
 
+  const paused = {
+    status: "unavailable" as const,
+    reason: "calendar" as const,
+    title: row.title,
+    note: row.description,
+    durationMinutes: row.durationMinutes,
+    guestName: row.clientName,
+  };
   const owner = await resolveOwner();
-  if (!owner || owner.id !== row.userId) return { status: "unavailable", reason: "calendar" };
+  if (!owner || owner.id !== row.userId) return paused;
 
   let slots: Date[];
   try {
@@ -350,7 +369,7 @@ export async function getPublicPersonalLink(token: string, baseUrl: string): Pro
     }
   } catch (error) {
     console.warn("[PERSONAL_LINK] Couldn't read the diary:", error instanceof Error ? error.message : error);
-    return { status: "unavailable", reason: "calendar" };
+    return paused;
   }
 
   return {
