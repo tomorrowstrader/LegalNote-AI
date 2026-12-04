@@ -346,6 +346,8 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
         // A bot the server no longer knows: clear it. Otherwise ignore brief blips, but stop the
         // "Joining call" timer counting forever if status checks keep failing.
         if (/^404:/.test(err instanceof Error ? err.message : "")) { clearSession(); return; }
+        // "Too many requests" means the server is busy with us, not that the meeting is lost.
+        if (/^429:/.test(err instanceof Error ? err.message : "")) return;
         if (!/recall unavailable/.test(err instanceof Error ? err.message : "")) failures += 1;
         if (failures >= MAX_POLL_FAILURES && pollRef.current) {
           setImportStatus("failed");

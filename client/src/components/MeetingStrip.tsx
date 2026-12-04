@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FileText, Gavel, ListTodo, Loader2, Undo2, Lightbulb } from "lucide-react";
 import "./meetingStrip.css";
+import { useLiveImport } from "@/hooks/useLiveImport";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
 import {
@@ -59,27 +60,12 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [justFlagged, setJustFlagged] = useState<MarkedMomentKind | null>(null);
 
+  const { data: polled } = useLiveImport<ImportPoll>(importId);
   useEffect(() => {
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const res = await fetch(`/api/recall/import/${importId}`, { credentials: "include" });
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as ImportPoll;
-        if (cancelled) return;
-        setImp(data);
-        setMoments(parseMarkedMoments(data.markedMoments));
-      } catch {
-        // Keep the last known state.
-      }
-    };
-    void tick();
-    const id = window.setInterval(tick, 3000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [importId]);
+    if (!polled) return;
+    setImp(polled);
+    setMoments(parseMarkedMoments(polled.markedMoments));
+  }, [polled]);
 
   useEffect(() => {
     if (!message) return;

@@ -6,6 +6,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { consentScriptWording } from "@shared/consent";
 import { alertLegalNoteAdmitted } from "@/lib/meetingAlerts";
 import { PipPortal, useConsentPip } from "@/components/ConsentPip";
+import { useLiveImport } from "@/hooks/useLiveImport";
 
 type ImportPoll = {
   id: string;
@@ -55,36 +56,17 @@ export function InMeetingConsentPanel({
   const isParticipant = importData?.consentScript === "participant";
   const recordingStartedAtRef = useRef<number | null>(null);
 
+  const { data: polled } = useLiveImport<ImportPoll>(importId, poll);
   useEffect(() => {
-    if (!poll || !importId) return;
-    let cancelled = false;
-
-    const tick = async () => {
-      try {
-        const res = await fetch(`/api/recall/import/${importId}`, { credentials: "include" });
-        if (!res.ok) return;
-        const json = (await res.json()) as ImportPoll;
-        if (cancelled) return;
-        setImportData(json);
-        if (json.consentConfirmed) setConsentObtained(true);
-        if (json.consentScriptStartedAt) setScriptStarted(true);
-        const recording =
-          json.botStatus === "in_call_recording" || json.botStatus === "in_call";
-        if (recording && recordingStartedAtRef.current == null) {
-          recordingStartedAtRef.current = Date.now();
-        }
-      } catch {
-        // ignore
-      }
-    };
-
-    void tick();
-    const id = window.setInterval(tick, 3000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [poll, importId]);
+    if (!polled) return;
+    setImportData(polled);
+    if (polled.consentConfirmed) setConsentObtained(true);
+    if (polled.consentScriptStartedAt) setScriptStarted(true);
+    const recording = polled.botStatus === "in_call_recording" || polled.botStatus === "in_call";
+    if (recording && recordingStartedAtRef.current == null) {
+      recordingStartedAtRef.current = Date.now();
+    }
+  }, [polled]);
 
   useEffect(() => {
     if (recordingStartedAtRef.current == null) return;

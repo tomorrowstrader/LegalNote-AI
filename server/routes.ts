@@ -140,6 +140,8 @@ import { enrichFirmEvaluationStatus, firmHasPaidAccess } from "@shared/evaluatio
 import { MAX_AUDIO_SIZE_BYTES } from "./uploadSecurity";
 import {
   generalApiLimiter,
+  liveMeetingLimiter,
+  isLiveMeetingRequest,
   caseCreationLimiter,
   presignedUrlLimiter,
   audioUploadLimiter,
@@ -388,6 +390,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ))
     ) {
       return next();
+    }
+    // Live meeting calls have their own per-minute limit (see liveMeetingLimiter).
+    if (isLiveMeetingRequest(req.method, req.path)) {
+      return liveMeetingLimiter(req, res, next);
     }
     // Never rate-limit the session identity check — a 429 here makes the SPA
     // treat the user as logged out and bounce them to the landing page.

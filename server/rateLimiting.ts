@@ -25,6 +25,34 @@ export const generalApiLimiter = rateLimit({
   keyGenerator: userOrIpKey,
 });
 
+/**
+ * Calls a solicitor's screen makes during a live meeting: status checks, consent, flags,
+ * and stopping or cancelling the bot. They get their own per-minute limit, so a long
+ * meeting can't use up the general allowance and lock the solicitor out of stopping
+ * the bot or confirming consent. 120 a minute is about four times normal use.
+ */
+export const liveMeetingLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: "Too many requests, please try again later",
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKey,
+});
+
+const LIVE_MEETING_PATHS: Array<{ method: string; pattern: RegExp }> = [
+  { method: "GET", pattern: /^\/recall\/(import|bot)\/[^/]+$/ },
+  { method: "POST", pattern: /^\/recall\/import\/[^/]+\/(moments|consent-script-started|consent-decline)$/ },
+  { method: "DELETE", pattern: /^\/recall\/import\/[^/]+\/moments\/[^/]+$/ },
+  { method: "PATCH", pattern: /^\/recall\/import\/[^/]+\/consent$/ },
+  { method: "POST", pattern: /^\/recall\/bot\/[^/]+\/(cancel|stop)$/ },
+];
+
+/** True for a live-meeting call (path relative to /api). */
+export function isLiveMeetingRequest(method: string, path: string): boolean {
+  return LIVE_MEETING_PATHS.some((p) => p.method === method && p.pattern.test(path));
+}
+
 // Discovery call bookings on legalnote.ai/talk: 5 attempts per hour per IP.
 export const discoveryBookingLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
