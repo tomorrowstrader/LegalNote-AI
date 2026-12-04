@@ -13791,8 +13791,18 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     try {
       const userId = req.user.claims.sub;
       
-      const { meetingSchedulerService } = await import("./services/meetingSchedulerService");
-      const meetings = await meetingSchedulerService.pollCalendarMeetings(userId);
+      const { meetingSchedulerService, CalendarSyncError } = await import("./services/meetingSchedulerService");
+      let meetings;
+      try {
+        meetings = await meetingSchedulerService.pollCalendarMeetings(userId);
+      } catch (syncErr) {
+        if (syncErr instanceof CalendarSyncError) {
+          // Never 502: the proxy in front of the app would replace this message with its own page.
+          return res.status(424).json({ message: syncErr.message, code: "calendar_sync_failed", failures: syncErr.failures });
+        }
+        throw syncErr;
+      }
+      const warnings = meetingSchedulerService.lastSyncFailures.get(userId) ?? [];
       
       await storage.createAuditLog({
         eventType: 'calendar_synced',
@@ -13802,7 +13812,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         severity: 'info',
       });
       
-      res.json({ success: true, meetings });
+      res.json({ success: true, meetings, warnings });
     } catch (error: any) {
       console.error('[SCHEDULED_MEETINGS] Error syncing calendar:', error);
       
@@ -14849,6 +14859,40 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         return res.status(400).json({ message: `Cannot cancel a ${meeting.status} meeting` });
       }
       
+      // A bot already sent to this meeting leaves with it. While it is recording, the
+      // solicitor stops it from the widget instead, so the note is still produced.
+      let botLeft = false;
+      const liveImport = meeting.meetingImportId ? await storage.getMeetingImport(meeting.meetingImportId) : undefined;
+      if (liveImport && liveImport.userId === userId && liveImport.status === 'live' && liveImport.recallBotId) {
+        const { recallService } = await import("./services/recallService");
+        const { USER_CANCELLED_LIVE_BOT_MESSAGE } = await import("@shared/liveBotLifecycle");
+        let botStatus = liveImport.botStatus;
+        try {
+          botStatus = recallService.getBotStatusCode(await recallService.getBot(liveImport.recallBotId)) || botStatus;
+        } catch {
+          // Use the stored status.
+        }
+        if (botStatus === 'in_call_recording') {
+          return res.status(409).json({
+            message: "LegalNote is recording this meeting. Stop it from the recording widget first, then cancel.",
+          });
+        }
+        try {
+          await recallService.leaveCall(liveImport.recallBotId);
+          botLeft = true;
+        } catch (leaveErr) {
+          console.error(`[MEETING_CANCEL] Bot could not leave: ${leaveErr instanceof Error ? leaveErr.message : leaveErr}`);
+        }
+        await storage.updateMeetingImport(liveImport.id, {
+          status: 'failed',
+          botStatus: botLeft ? 'left_user_cancelled' : (botStatus || 'left_user_cancelled'),
+          errorMessage: USER_CANCELLED_LIVE_BOT_MESSAGE,
+        });
+      }
+
+      // The meeting is cancelled in LegalNote even if the calendar can't be reached, so a
+      // broken calendar connection never traps a meeting. The solicitor is told to remove
+      // the event themselves. (Never answer 502 here: the proxy replaces it with its own page.)
       let calendarDeleteResult: { success: boolean; error?: string } | null = null;
       if (meeting.calendarEventId && !meeting.calendarEventId.startsWith('rescheduled-')) {
         try {
@@ -14862,14 +14906,14 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           } else {
             calendarDeleteResult = await deleteCalendarEvent(userId, meeting.calendarEventId, storage);
           }
-          if (!calendarDeleteResult.success) {
-            return res.status(502).json({ message: `Failed to cancel calendar event: ${calendarDeleteResult.error}` });
-          }
         } catch (calErr) {
-          return res.status(502).json({ message: `Calendar sync failed: ${calErr instanceof Error ? calErr.message : String(calErr)}` });
+          calendarDeleteResult = { success: false, error: calErr instanceof Error ? calErr.message : String(calErr) };
+        }
+        if (!calendarDeleteResult.success) {
+          console.warn(`[MEETING_CANCEL] Calendar event not removed for meeting ${meeting.id}: ${calendarDeleteResult.error}`);
         }
       }
-      
+
       const updated = await storage.updateScheduledMeeting(id, {
         status: 'cancelled',
         cancellationReason: reason || null,
@@ -14906,11 +14950,19 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           startTime: meeting.startTime,
           clientEmail: meeting.clientEmail,
           calendarEventDeleted: !!calendarDeleteResult?.success,
+          botLeft,
         },
         severity: 'info',
       });
-      
-      res.json(updated);
+
+      const calendarName = meeting.calendarProvider === 'outlook' ? 'Outlook' : 'Google';
+      res.json({
+        ...updated,
+        calendarRemoved: calendarDeleteResult ? calendarDeleteResult.success : null,
+        ...(calendarDeleteResult && !calendarDeleteResult.success
+          ? { calendarMessage: `Cancelled in LegalNote, but your ${calendarName} Calendar couldn't be reached. Delete the event there too.` }
+          : {}),
+      });
     } catch (error) {
       next(error);
     }

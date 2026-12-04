@@ -472,13 +472,17 @@ function CancelMeetingDialog({
     mutationFn: async () => {
       return apiRequest('POST', `/api/scheduled-meetings/${meeting.id}/cancel`, { reason });
     },
-    onSuccess: () => {
-      toast({ title: "Meeting cancelled" });
+    onSuccess: (data: any) => {
+      toast(
+        data?.calendarMessage
+          ? { title: "Meeting cancelled", description: data.calendarMessage, duration: 10000 }
+          : { title: "Meeting cancelled" },
+      );
       queryClient.invalidateQueries({ queryKey: ['/api/scheduled-meetings'] });
       onOpenChange(false);
     },
     onError: (error: any) => {
-      toast({ title: "Failed to cancel meeting", description: error.message, variant: "destructive" });
+      toast({ title: "Failed to cancel meeting", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" });
     },
   });
   
@@ -1582,11 +1586,14 @@ export function ScheduledMeetingsViewer() {
       return apiRequest("POST", "/api/scheduled-meetings/sync");
     },
     onSuccess: (data: any) => {
+      const warnings: Array<{ message: string }> = Array.isArray(data?.warnings) ? data.warnings : [];
       toast({
         title: "Meetings refreshed",
-        description: `Found ${data.meetings?.length || 0} upcoming meetings`,
+        description: [`Found ${data.meetings?.length || 0} upcoming meetings.`, ...warnings.map((w) => w.message)].join(" "),
+        ...(warnings.length ? { duration: 12000 } : {}),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/scheduled-meetings"] });
+      if (warnings.length) queryClient.invalidateQueries({ queryKey: ["/api/oauth/connections"] });
     },
     onError: (error: any) => {
       if (error.message?.includes("not connected") || error.needsCalendarConnection) {
@@ -1595,9 +1602,11 @@ export function ScheduledMeetingsViewer() {
       } else {
         toast({
           title: "Refresh failed",
-          description: error.message,
+          description: getApiErrorMessage(error, "Please try again shortly."),
           variant: "destructive",
+          duration: 12000,
         });
+        queryClient.invalidateQueries({ queryKey: ["/api/oauth/connections"] });
       }
     },
   });

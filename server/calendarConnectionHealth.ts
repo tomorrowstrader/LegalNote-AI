@@ -1,5 +1,5 @@
 import type { IStorage } from "./storage";
-import { isCalendarTokenExpiredError } from "./calendarTokenErrors";
+import { isCalendarTokenExpiredError, isOutlookUnavailableError } from "./calendarTokenErrors";
 
 type Provider = "google" | "outlook";
 
@@ -33,7 +33,8 @@ export async function reportCalendarTokenFailure(
   error: unknown,
   deps: Deps = {},
 ): Promise<boolean> {
-  if (!isCalendarTokenExpiredError(errorText(error))) return false;
+  const text = errorText(error);
+  if (!isCalendarTokenExpiredError(text) && !(provider === "outlook" && isOutlookUnavailableError(text))) return false;
   try {
     const { shouldEmail } = await storage.markCalendarIntegrationNeedsReconnect(userId, provider);
     console.warn(`[CALENDAR] ${provider} connection needs reconnecting (provider refused the saved sign-in).`);

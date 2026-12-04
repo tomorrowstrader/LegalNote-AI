@@ -7,6 +7,17 @@ import { sendPreConsentEmail, sendMeetingReminderEmail, sendClientMeetingReminde
 import { senderLabelForUser } from '../clientFacingSender';
 import { ensureFreshOutlookToken } from '../oauth';
 import { reportCalendarTokenFailure } from '../calendarConnectionHealth';
+import { calendarSyncFailureMessage } from '../calendarTokenErrors';
+
+export type CalendarSyncFailure = { provider: 'google' | 'outlook'; message: string };
+
+/** Every connected calendar failed. `message` is plain English for the solicitor. */
+export class CalendarSyncError extends Error {
+  constructor(readonly failures: CalendarSyncFailure[]) {
+    super(failures.map((f) => f.message).join(' '));
+    this.name = 'CalendarSyncError';
+  }
+}
 import { randomBytes } from 'crypto';
 import {
   CONSENT_DECLINED_BOT_MESSAGE,
@@ -206,18 +217,35 @@ export class MeetingSchedulerService {
     }
 
     const scheduledMeetings: ScheduledMeeting[] = [];
+    const failures: CalendarSyncFailure[] = [];
 
-    if (hasGoogle) {
-      scheduledMeetings.push(...await this.pollGoogleCalendarMeetings(userId));
+    // Each calendar is read on its own, so one broken connection never hides the other's meetings.
+    const providers: Array<['google' | 'outlook', () => Promise<ScheduledMeeting[]>]> = [];
+    if (hasGoogle) providers.push(['google', () => this.pollGoogleCalendarMeetings(userId)]);
+    if (hasOutlook) providers.push(['outlook', () => this.pollOutlookCalendarMeetings(userId)]);
+    for (const [provider, poll] of providers) {
+      try {
+        scheduledMeetings.push(...await poll());
+      } catch (err) {
+        const raw = err instanceof Error
+          ? `${err.message} ${JSON.stringify((err as { body?: unknown; response?: { data?: unknown } }).body ?? (err as { response?: { data?: unknown } }).response?.data ?? '')}`
+          : String(err);
+        console.warn(`[MEETING_SCHEDULER] ${provider} calendar could not be read for user ${userId}: ${raw.slice(0, 300)}`);
+        failures.push({ provider, message: calendarSyncFailureMessage(provider, raw) });
+      }
     }
 
-    if (hasOutlook) {
-      scheduledMeetings.push(...await this.pollOutlookCalendarMeetings(userId));
+    if (failures.length > 0 && failures.length === providers.length) {
+      throw new CalendarSyncError(failures);
     }
 
     console.log(`[MEETING_SCHEDULER] Found ${scheduledMeetings.length} meetings for user ${userId}`);
+    this.lastSyncFailures.set(userId, failures);
     return scheduledMeetings;
   }
+
+  /** Calendars that couldn't be read on this user's last sync (the others still synced). */
+  readonly lastSyncFailures = new Map<string, CalendarSyncFailure[]>();
 
   private async pollGoogleCalendarMeetings(userId: string): Promise<ScheduledMeeting[]> {
     const { token } = await getValidAccessToken(userId);

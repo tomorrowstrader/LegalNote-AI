@@ -16,6 +16,10 @@ export function getApiErrorMessage(
   if (!raw) return fallback;
 
   const withoutStatus = raw.replace(/^\d{3}:\s*/, "").trim();
+  // A whole web page (for example the proxy's "Bad gateway" page) is never shown as text.
+  if (/<!doctype html|<html[\s>]/i.test(withoutStatus)) {
+    return "LegalNote couldn't complete that just now. Please try again in a minute.";
+  }
   let message = withoutStatus;
   let code: string | undefined;
 
