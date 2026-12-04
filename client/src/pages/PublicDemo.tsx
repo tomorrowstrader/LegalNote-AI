@@ -442,6 +442,18 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
       if (!replaced) return;
       qc.setQueryData([`/api/cases/${DEMO_CASE_ID}/documents`], updated);
       window.setTimeout(() => {
+        // On phones and tablets the note is the read-only editor. It takes the new
+        // wording, but the flag chip was drawn into its page directly, so the old
+        // chip stays on screen. Clear and refill it so the wording actually shows.
+        const editorEl = document.querySelector("main .ProseMirror") as
+          (HTMLElement & { editor?: { getJSON: () => unknown; commands: { setContent: (c: unknown, emit?: boolean) => void } } }) | null;
+        const ed = editorEl?.editor;
+        if (ed) {
+          const json = ed.getJSON();
+          ed.commands.setContent("", false);
+          ed.commands.setContent(json, false);
+        }
+        if (chip) chip.style.opacity = "";
         const filledEl = Array.from(document.querySelectorAll("main p")).find((p) =>
           p.textContent?.includes(DEMO_GAP_FILL_TEXT.slice(0, 50)),
         ) as HTMLElement | undefined;

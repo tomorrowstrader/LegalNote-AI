@@ -616,8 +616,10 @@ export default function DiarizedTranscriptViewer({
               onClick={() => handleUtteranceClick(utterance, idx)}
               data-testid={`utterance-${idx}`}
             >
-              <div className="flex items-start gap-3">
-                <div className="flex-shrink-0">
+              {/* On a phone the text gets its own full-width line under the
+                  speaker and timestamp; side by side it was a few words wide. */}
+              <div className="flex flex-wrap sm:flex-nowrap items-start gap-x-3 gap-y-1.5">
+                <div className="flex-shrink-0 order-1">
                   <Badge 
                     variant="secondary" 
                     className={cn(
@@ -629,7 +631,7 @@ export default function DiarizedTranscriptViewer({
                     {utterance.speaker}
                   </Badge>
                 </div>
-                <div className="flex-1 min-w-0">
+                <div className="order-3 basis-full sm:order-2 sm:flex-1 min-w-0">
                   {fullRedaction ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -724,7 +726,7 @@ export default function DiarizedTranscriptViewer({
                     }}
                     disabled={!onTimestampClick}
                     className={cn(
-                      "flex-shrink-0 text-xs font-mono px-2 py-1 rounded transition-colors",
+                      "flex-shrink-0 order-2 ml-auto sm:order-3 sm:ml-0 text-xs font-mono px-2 py-1 rounded transition-colors",
                       onTimestampClick 
                         ? "text-primary hover:bg-primary/10 cursor-pointer underline underline-offset-2" 
                         : "text-muted-foreground cursor-default"

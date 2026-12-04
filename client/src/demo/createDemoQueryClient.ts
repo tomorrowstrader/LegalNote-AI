@@ -2525,6 +2525,16 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
   setData([`/api/cases/${DEMO_CASE_ID}/sessions`], demoSessions);
   setData([`/api/cases/${DEMO_CASE_ID}/documents`], demoDocuments);
   setData([`/api/cases/${DEMO_CASE_ID}/transcript`], transcript1);
+  // The case page asks for each session's own transcript (key: [path, sessionId | "latest"]).
+  // Without these it fetches the real API, gets nothing, and the Transcript tab goes dead.
+  setData([`/api/cases/${DEMO_CASE_ID}/transcript`, "latest"], transcript1);
+  setData([`/api/cases/${DEMO_CASE_ID}/transcript`, DEMO_SESSION_ID], transcript1);
+  if (demoSessionWithDetails2) {
+    setData([`/api/cases/${DEMO_CASE_ID}/transcript`, DEMO_SESSION_ID_2], demoSessionWithDetails2.transcript);
+  }
+  if (demoSessionWithDetails3) {
+    setData([`/api/cases/${DEMO_CASE_ID}/transcript`, DEMO_SESSION_ID_3], demoSessionWithDetails3.transcript);
+  }
   setData([`/api/cases/${DEMO_CASE_ID}/time-entries`], demoTimeEntries);
   setData(["/api/cases", DEMO_CASE_ID, "time-entries"], demoTimeEntries);
   setData([`/api/cases/${DEMO_CASE_ID}/undertakings`], demoUndertakings);

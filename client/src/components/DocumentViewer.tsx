@@ -4205,11 +4205,12 @@ export default function DocumentViewer({
           )}
           <TabsList className={cn(
             "grid w-full h-auto rounded-xl",
-            documentTabCount === 4 ? 'grid-cols-4' : documentTabCount === 3 ? 'grid-cols-3' : 'grid-cols-2',
+            // Four tabs on a phone sit two by two, so each keeps its full name.
+            documentTabCount === 4 ? 'grid-cols-2 sm:grid-cols-4' : documentTabCount === 3 ? 'grid-cols-3' : 'grid-cols-2',
             // Last, so it wins over the tab bar's own display class.
             hideDocumentTabs && "hidden",
           )}>
-            <TabsTrigger value="attendance" data-testid="tab-attendance" disabled={!attendanceNote} className="gap-1.5 text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg">
+            <TabsTrigger value="attendance" data-testid="tab-attendance" disabled={!attendanceNote} className="gap-1.5 text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg whitespace-normal leading-tight">
               <ReviewStatusDot
                 status={getDocumentReviewStatus(attendanceNote, {
                   isEditing: !!attendanceNote && editingDocId === attendanceNote.id,
@@ -4219,18 +4220,16 @@ export default function DocumentViewer({
               />
               {isMeetingNotes ? (
                 <>
-                  <span className="hidden sm:inline">Meeting Notes</span>
-                  <span className="sm:hidden">Notes</span>
+                  Meeting Notes
                 </>
               ) : (
                 <>
-                  <span className="hidden sm:inline">Attendance Note</span>
-                  <span className="sm:hidden">Att. Note</span>
+                  Attendance Note
                 </>
               )}
             </TabsTrigger>
             {showClientLetterTab && (
-            <TabsTrigger value="summary" data-testid="tab-summary" className="gap-1.5 text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg">
+            <TabsTrigger value="summary" data-testid="tab-summary" className="gap-1.5 text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg whitespace-normal leading-tight">
               <ReviewStatusDot
                 status={getDocumentReviewStatus(summary, {
                   isEditing: !!summary && editingDocId === summary.id,
@@ -4241,12 +4240,11 @@ export default function DocumentViewer({
               Client Letter
             </TabsTrigger>
             )}
-            <TabsTrigger value="transcript" data-testid="tab-transcript" disabled={!transcriptContent} className="text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg">
-              <span className="hidden sm:inline">Transcript</span>
-              <span className="sm:hidden">Script</span>
+            <TabsTrigger value="transcript" data-testid="tab-transcript" disabled={!transcriptContent} className="text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg whitespace-normal leading-tight">
+              Transcript
             </TabsTrigger>
             {isClientMatter && clientCareLetter && (
-              <TabsTrigger value="care_letter" data-testid="tab-care-letter" className="gap-1.5 text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg">
+              <TabsTrigger value="care_letter" data-testid="tab-care-letter" className="gap-1.5 text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg whitespace-normal leading-tight">
                 <ReviewStatusDot
                   status={getDocumentReviewStatus(clientCareLetter, {
                     isEditing: editingDocId === clientCareLetter.id,
@@ -4254,8 +4252,7 @@ export default function DocumentViewer({
                   })}
                   testId="tab-care-letter-review-status"
                 />
-                <span className="hidden sm:inline">Care Letter</span>
-                <span className="sm:hidden">Letter</span>
+                Care Letter
               </TabsTrigger>
             )}
           </TabsList>

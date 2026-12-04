@@ -111,7 +111,10 @@ export function DemoMeetingSetupModal({
     const timers: ReturnType<typeof setTimeout>[] = [];
     const addLine = () => {
       if (cancelled || lineIdx >= TRANSCRIPT_LINES.length) return;
-      setVisibleTranscriptLines((prev) => [...prev, TRANSCRIPT_LINES[lineIdx]]);
+      // Read the line now: the updater may run after lineIdx++ below, which
+      // used to skip one line and show the next one twice.
+      const line = TRANSCRIPT_LINES[lineIdx];
+      setVisibleTranscriptLines((prev) => [...prev, line]);
       lineIdx++;
       const t = setTimeout(addLine, 1500);
       timers.push(t);
