@@ -12,6 +12,7 @@ import path, { dirname } from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import crypto from "crypto";
+import { isCalendarTokenExpiredError } from "./calendarTokenErrors";
 import {
   SCHEDULE_IDEMPOTENCY_KEY_PATTERN,
   googleEventIdForScheduleRequest,
@@ -11462,10 +11463,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         });
 
         // Check if this is an OAuth token expiry issue
-        const isTokenExpired = result.error === 'invalid_grant' || 
-                               result.error?.includes('invalid_grant') ||
-                               result.error?.includes('Token has been expired') ||
-                               result.error?.includes('Token has been revoked');
+        const isTokenExpired = isCalendarTokenExpiredError(result.error);
 
         if (isTokenExpired) {
           // Don't delete the connection - just inform user they need to reconnect
@@ -13814,6 +13812,15 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
   });
 
   // Create a new meeting and push it to the user's connected calendar
+  // The calendar refused the saved sign-in (revoked or expired). Status 502 must not be
+  // used here or below: the proxy in front of the app swaps a 502 body for its own
+  // error page, so the user would see "no reply" instead of this message.
+  const calendarReconnectResponse = (providerName: "Google" | "Outlook") => ({
+    message: `Your ${providerName} Calendar connection has expired. Reconnect your calendar, then schedule again.`,
+    code: "calendar_reconnect_required",
+    needsCalendarConnection: true,
+  });
+
   app.post("/api/scheduled-meetings", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
@@ -13970,11 +13977,14 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
         if (!outlookResult.success || !outlookResult.eventId) {
           const detail = outlookResult.error || "Unknown error";
+          if (isCalendarTokenExpiredError(detail)) {
+            return res.status(400).json(calendarReconnectResponse("Outlook"));
+          }
           // Client-actionable Graph/Teams failures should not look like infrastructure 502s.
           const clientFault = /timed out|Teams join link|Microsoft Graph|paste a meeting|Google Meet|mailbox/i.test(
             detail,
           );
-          return res.status(clientFault ? 400 : 502).json({
+          return res.status(clientFault ? 400 : 500).json({
             message: clientFault
               ? detail
               : `Failed to create Outlook calendar event: ${detail}`,
@@ -14004,12 +14014,15 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         );
         if (!googleResult.success || !googleResult.eventId) {
           const detail = googleResult.error || "Unknown error";
+          if (isCalendarTokenExpiredError(detail)) {
+            return res.status(400).json(calendarReconnectResponse("Google"));
+          }
           // Client-actionable Google/Meet failures should not look like infrastructure 502s.
           const clientFault =
             /timed out|Google Meet|Meet link|Google Calendar|paste a meeting|not connected|not enabled/i.test(
               detail,
             );
-          return res.status(clientFault ? 400 : 502).json({
+          return res.status(clientFault ? 400 : 500).json({
             message: clientFault
               ? detail
               : `Failed to create Google calendar event: ${detail}`,
@@ -14053,7 +14066,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
             );
           }
         }
-        return res.status(502).json({
+        return res.status(500).json({
           message: createConference
             ? "Calendar event was created without a join link. Please try again or paste a meeting URL."
             : "A meeting join URL is required so invitees can access the meeting.",

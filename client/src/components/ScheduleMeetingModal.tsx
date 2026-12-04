@@ -424,6 +424,20 @@ export default function ScheduleMeetingModal({
       onOpenChange(false);
     },
     onError: (error: Error & { needsCalendarConnection?: boolean }) => {
+      if (error.message?.includes("calendar_reconnect_required")) {
+        // The saved calendar sign-in was revoked or expired: send them to reconnect.
+        toast({
+          title: "Reconnect your calendar",
+          description: getApiErrorMessage(
+            error,
+            "Your calendar connection has expired. Reconnect it, then schedule again.",
+          ),
+          variant: "destructive",
+        });
+        onOpenChange(false);
+        onNeedsCalendarConnection?.();
+        return;
+      }
       if (
         error.message?.includes("not connected") ||
         (error as { needsCalendarConnection?: boolean }).needsCalendarConnection
