@@ -9,18 +9,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatAudioSecond, inkApi, type InkPageView } from "@/lib/ink";
-import { INK_EVIDENCE_LABELS, INK_SOURCE_LABELS, type InkLine } from "@shared/ink";
+import { INK_EVIDENCE_LABELS, INK_SOURCE_LABELS, struckParts, type InkLine } from "@shared/ink";
 
 export function inkSessionKey(caseId: string, sessionId: string) {
   return [`/api/cases/${caseId}/sessions/${sessionId}/ink`];
 }
 
-/** A line with its unsure words underlined, so the fee earner checks them against the page. */
-function LineText({ line }: { line: InkLine }) {
-  if (line.uncertain.length === 0) return <>{line.text}</>;
+/** Unsure words underlined within a stretch of text. */
+function withUnsure(text: string, uncertain: string[], keyBase: string) {
   const parts: Array<{ text: string; unsure: boolean }> = [];
-  let rest = line.text;
-  for (const w of line.uncertain) {
+  let rest = text;
+  for (const w of uncertain) {
     const i = rest.indexOf(w);
     if (i < 0) continue;
     if (i > 0) parts.push({ text: rest.slice(0, i), unsure: false });
@@ -28,15 +27,31 @@ function LineText({ line }: { line: InkLine }) {
     rest = rest.slice(i + w.length);
   }
   if (rest) parts.push({ text: rest, unsure: false });
+  return parts.map((p, i) =>
+    p.unsure ? (
+      <span key={`${keyBase}-${i}`} className="underline decoration-wavy decoration-amber-500 underline-offset-4" title="Check this word against the page">
+        {p.text}
+      </span>
+    ) : (
+      <span key={`${keyBase}-${i}`}>{p.text}</span>
+    ),
+  );
+}
+
+/**
+ * A line as written: crossed-out words shown struck through (kept, never dropped), and unsure
+ * words underlined so the fee earner checks them against the page.
+ */
+function LineText({ line }: { line: InkLine }) {
   return (
     <>
-      {parts.map((p, i) =>
-        p.unsure ? (
-          <span key={i} className="underline decoration-wavy decoration-amber-500 underline-offset-4" title="Check this word against the page">
-            {p.text}
-          </span>
+      {struckParts(line.text).map((part, i) =>
+        part.struck ? (
+          <s key={i} className="text-muted-foreground decoration-1" title="Crossed out on the page. Kept in the record, left out of the note.">
+            {withUnsure(part.text, line.uncertain, `s${i}`)}
+          </s>
         ) : (
-          <span key={i}>{p.text}</span>
+          <span key={i}>{withUnsure(part.text, line.uncertain, `p${i}`)}</span>
         ),
       )}
     </>
@@ -135,7 +150,7 @@ function PageCard({
         {editing ? (
           <div className="space-y-2">
             <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={Math.max(6, page.lines.length + 2)} className="text-sm" data-testid={`textarea-ink-${page.id}`} />
-            <p className="text-xs text-muted-foreground">One line per line on the page. The original writing is never changed.</p>
+            <p className="text-xs text-muted-foreground">One line per line on the page. Words between ~~ and ~~ were crossed out: keep the marks to keep them crossed out. The original writing is never changed.</p>
             <div className="flex gap-2">
               <Button size="sm" onClick={saveEdit} disabled={save.isPending}>
                 {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}

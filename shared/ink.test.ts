@@ -12,7 +12,9 @@ import {
   NCODE_UNITS_A4_WIDTH,
   parseInkLines,
   penStrokeKey,
+  planPenBlocks,
   strokesToSvg,
+  struckParts,
   timeLinesFromStrokes,
   type InkStroke,
   type PenClockReading,
@@ -178,5 +180,75 @@ describe("pen clock history and offline evidence", () => {
   it("scales Ncode paper to page units with A4 width as 1000", () => {
     const [x] = ncodeToPage(NCODE_UNITS_A4_WIDTH, 0);
     expect(Math.round(x)).toBe(1000);
+  });
+});
+
+describe("crossed-out writing", () => {
+  const line = (text: string, uncertain: string[] = []) => ({ text, uncertain, y: 0.1 });
+
+  it("splits a line into plain and crossed-out parts", () => {
+    expect(struckParts("Client said ~~Tuesday~~ Wednesday")).toEqual([
+      { text: "Client said ", struck: false },
+      { text: "Tuesday", struck: true },
+      { text: " Wednesday", struck: false },
+    ]);
+  });
+
+  it("tells the note what was crossed out, and keeps unsure marks", () => {
+    expect(lineWithMarks(line("Met ~~Tuesday~~ Wednesday at Smyth", ["Smyth"]))).toBe(
+      "Met [crossed out: Tuesday] Wednesday at Smyth [?]",
+    );
+  });
+
+  it("leaves crossed-out writing out of a handwriting-only note's source", () => {
+    const text = handwrittenSourceText([{ source: "stylus", lines: [line("Met ~~Tuesday~~ Wednesday"), line("~~wrong line~~")] }]);
+    expect(text).toBe("[Fee earner (handwritten note)]: Met Wednesday");
+  });
+
+  it("instructs the note to leave crossed-out text out", () => {
+    const block = formatHandwrittenNotesForNote([{ source: "stylus", lines: [line("~~ten~~ twelve days")] }]);
+    expect(block).toContain("[crossed out: ten] twelve days");
+    expect(block).toContain("Leave it out of the note");
+  });
+});
+
+describe("planPenBlocks: back-to-back meetings synced later", () => {
+  const t = (h: number, m: number) => Date.UTC(2026, 11, 4, h, m);
+  const A = { kind: "session" as const, id: "a", title: "Meeting A", caseId: "case-a", start: t(14, 0), end: t(14, 55) };
+  const B = { kind: "import" as const, id: "b", title: "Meeting B", caseId: "case-b", start: t(14, 58), end: t(15, 45) };
+
+  it("never joins writing from two meetings, even three minutes apart", () => {
+    const strokes = [
+      { key: "1", at: t(14, 50) },
+      { key: "2", at: t(14, 54) },
+      { key: "3", at: t(14, 58) + 30_000 },
+      { key: "4", at: t(15, 10) },
+    ];
+    const blocks = planPenBlocks(strokes, [A, B]);
+    expect(blocks.map((b) => [b.keys, b.suggestion?.id])).toEqual([
+      [["1", "2"], "a"],
+      [["3", "4"], "b"],
+    ]);
+  });
+
+  it("offers writing just after a meeting to that meeting, marked as after it ended", () => {
+    const blocks = planPenBlocks([{ key: "1", at: t(14, 57) }], [A, B]);
+    expect(blocks[0].suggestion?.id).toBe("a");
+    expect(blocks[0].suggestion?.afterEnd).toBe(true);
+  });
+
+  it("suggests nothing for writing outside any meeting, and splits on long pauses", () => {
+    const blocks = planPenBlocks(
+      [
+        { key: "1", at: t(9, 0) },
+        { key: "2", at: t(9, 5) },
+        { key: "3", at: t(9, 30) },
+      ],
+      [A, B],
+    );
+    expect(blocks.map((b) => [b.keys, b.suggestion])).toEqual([
+      [["1", "2"], null],
+      [["3"], null],
+    ]);
   });
 });

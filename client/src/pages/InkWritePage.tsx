@@ -99,7 +99,7 @@ export default function InkWritePage() {
           <span />
         </div>
 
-        <PenPanel target={target} onSession={setMadeSessionId} />
+        <PenPanel target={target} targetLabel={caseData?.title ?? null} onSession={setMadeSessionId} />
 
         <InkWritingPad target={target} onFinished={done} onSession={setMadeSessionId} />
 

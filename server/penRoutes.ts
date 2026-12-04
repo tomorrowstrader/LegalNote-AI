@@ -7,6 +7,7 @@ import { pens, type Pen } from "@shared/schema";
 import {
   clockConsistentWithHistory,
   evaluateClockCheck,
+  planPenBlocks,
   type ClockCheck,
   type PenClockReading,
 } from "@shared/ink";
@@ -16,6 +17,7 @@ import { getAdminUserId } from "./accessAllowlist";
 import { logAuditEvent } from "./auditMiddleware";
 import { storage } from "./storage";
 import { createPage, existingPenStrokeKeys, InkError } from "./services/inkService";
+import { macOf, meetingWindowsFor, ownMeetingWindow, ownPen } from "./services/penRegister";
 
 /**
  * NeoLAB smartpen, for testing only. The NeoLAB SDK is GPL and its commercial permission is not
@@ -30,7 +32,6 @@ export function canTestPen(userId: string | undefined | null): boolean {
 }
 
 const MAX_READINGS = 100;
-const MAC_RE = /^[0-9a-f]{12}$/;
 
 function penOnly(req: any, res: Response, next: NextFunction) {
   if (!canTestPen(req.user?.claims?.sub)) return res.status(404).json({ message: "Not found" });
@@ -38,18 +39,6 @@ function penOnly(req: any, res: Response, next: NextFunction) {
 }
 
 const str = (v: unknown, max = 80) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
-const macOf = (v: unknown) => {
-  const m = typeof v === "string" ? v.toLowerCase().replace(/[^0-9a-f]/g, "") : "";
-  return MAC_RE.test(m) ? m : null;
-};
-
-async function ownPen(userId: string, mac: string): Promise<Pen> {
-  const [pen] = await db.select().from(pens).where(eq(pens.macAddress, mac)).limit(1);
-  if (!pen) throw new InkError("Connect this pen first", 404, "pen_not_registered");
-  if (pen.userId !== userId) throw new InkError("This pen is registered to someone else", 409, "pen_other_user");
-  if (pen.status !== "active") throw new InkError("This pen is marked lost", 409, "pen_lost");
-  return pen;
-}
 
 function view(pen: Pen) {
   const readings = pen.clockReadings ?? [];
@@ -135,6 +124,7 @@ export function registerPenRoutes(app: Express): void {
       let pen: Pen;
       if (existing) {
         [pen] = await db.update(pens).set(details).where(eq(pens.id, existing.id)).returning();
+        if (!existing.passwordSet && pen.passwordSet) await logAuditEvent(userId, "pen_password_set", { metadata: { penId: pen.id } });
       } else {
         [pen] = await db.insert(pens).values({ userId, macAddress: mac, ...details }).returning();
         await logAuditEvent(userId, "pen_registered", { metadata: { penId: pen.id, deviceName: pen.deviceName, subName: pen.subName, firmware: pen.firmware } });
@@ -183,50 +173,51 @@ export function registerPenRoutes(app: Express): void {
     }
   });
 
-  // Which of these pen strokes are already stored for this Ncode page (a re-sync)?
-  app.post("/api/pen/offline/known", isAuthenticated, penOnly, async (req: any, res, next) => {
+  // Plan pages written away from LegalNote: correct their times by the clock reading taken on
+  // connect, drop strokes already stored, and split them so no block spans two meetings.
+  app.post("/api/pen/offline/plan", isAuthenticated, penOnly, async (req: any, res, next) => {
     try {
+      const userId = req.user.claims.sub;
+      const pen = await ownPen(userId, req.body?.macAddress, { requirePassword: true });
       const pageRef = str(req.body?.pageRef, 64);
-      const keys: unknown = req.body?.keys;
-      if (!pageRef || !Array.isArray(keys)) return res.status(400).json({ message: "Page and strokes needed" });
-      const seen = await existingPenStrokeKeys(req.user.claims.sub, pageRef);
-      res.json({ known: keys.filter((k): k is string => typeof k === "string" && seen.has(k)) });
+      const strokes: unknown = req.body?.strokes;
+      if (!pageRef || !Array.isArray(strokes)) return res.status(400).json({ message: "Page and strokes needed" });
+      const check = clockCheckFor(pen, str(req.body?.clockReadingId, 64));
+      const offset = check?.offsetMs ?? 0;
+      const seen = await existingPenStrokeKeys(userId, pageRef);
+      const fresh = strokes
+        .filter((x: any) => x && typeof x.key === "string" && Number.isFinite(Number(x.d)) && !seen.has(x.key))
+        .map((x: any) => ({ key: x.key as string, at: Number(x.d) - offset }));
+      if (fresh.length === 0) return res.json({ blocks: [], clockChecked: !!check });
+      const from = Math.min(...fresh.map((f) => f.at));
+      const to = Math.max(...fresh.map((f) => f.at));
+      const windows = await meetingWindowsFor(userId, from, to);
+      res.json({ blocks: planPenBlocks(fresh, windows), clockChecked: !!check });
     } catch (error) {
       fail(res, next, error);
     }
   });
 
-  // Open a page of pen writing synced from the pen's memory, timed by the clock reading taken on connect.
+  // Open one block of synced pen writing as its own page. It always waits in Unfiled pages, with
+  // the meeting it was written in offered as a suggestion: nothing reaches a matter until the fee
+  // earner confirms where it belongs.
   app.post("/api/pen/offline/pages", isAuthenticated, penOnly, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
-      const mac = macOf(req.body?.macAddress);
-      const readingId = str(req.body?.clockReadingId, 64);
+      const pen = await ownPen(userId, req.body?.macAddress, { requirePassword: true });
       const pageRef = str(req.body?.pageRef, 64);
-      if (!mac || !pageRef) return res.status(400).json({ message: "Pen and page needed" });
-      const pen = await ownPen(userId, mac);
-      const history = pen.clockReadings ?? [];
-      const idx = readingId ? history.findIndex((r) => r.id === readingId) : -1;
-      let clockCheck: ClockCheck | null = null;
-      if (idx >= 0 && history[idx].label === "on_connect") {
-        const r = history[idx];
-        clockCheck = {
-          ...evaluateClockCheck(r.penClockMs, r.serverMs),
-          measuredBeforeReset: true,
-          consistentWithHistory: clockConsistentWithHistory(r.offsetMs, history.slice(0, idx), r.serverMs),
-        };
-      }
+      if (!pageRef) return res.status(400).json({ message: "Page needed" });
+      const clockCheck = clockCheckFor(pen, str(req.body?.clockReadingId, 64));
+      const s = req.body?.suggestion;
+      const w = s ? await ownMeetingWindow(userId, s.kind, s.id) : null;
       const page = await createPage({
         storage,
         userId,
         source: "neolab_offline",
-        caseId: str(req.body?.caseId, 64),
-        meetingSessionId: str(req.body?.meetingSessionId, 64),
-        meetingImportId: str(req.body?.meetingImportId, 64),
-        recordingType: str(req.body?.recordingType, 40),
         pageRef,
         deviceLabel: [pen.subName || pen.deviceName, pen.label].filter(Boolean).join(" · ") || "Smartpen",
         clockCheck,
+        suggestedTarget: w ? { ...w, afterEnd: s?.afterEnd === true } : null,
       });
       res.status(201).json({ id: page.id, meetingSessionId: page.meetingSessionId, caseId: page.caseId, evidence: page.evidence });
     } catch (error) {
@@ -235,3 +226,15 @@ export function registerPenRoutes(app: Express): void {
   });
 }
 
+/** The clock check for pages synced on this connection: only a reading taken on connect, before any reset. */
+function clockCheckFor(pen: Pen, readingId: string | null): ClockCheck | null {
+  const history = pen.clockReadings ?? [];
+  const idx = readingId ? history.findIndex((r) => r.id === readingId) : -1;
+  if (idx < 0 || history[idx].label !== "on_connect") return null;
+  const r = history[idx];
+  return {
+    ...evaluateClockCheck(r.penClockMs, r.serverMs),
+    measuredBeforeReset: true,
+    consistentWithHistory: clockConsistentWithHistory(r.offsetMs, history.slice(0, idx), r.serverMs),
+  };
+}

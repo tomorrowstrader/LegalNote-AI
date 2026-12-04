@@ -58,6 +58,7 @@ export async function ensureInkPagesTable(): Promise<void> {
         last_seen_at timestamp
       )
     `);
+    await db.execute(sql`ALTER TABLE ink_pages ADD COLUMN IF NOT EXISTS suggested_target jsonb`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS ink_pages_page_ref_idx ON ink_pages (user_id, page_ref) WHERE page_ref IS NOT NULL`);
     console.log("[INK_PAGES] Table ready");
   } catch (error) {

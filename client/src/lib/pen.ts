@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/queryClient";
-import { ncodeToPage, penStrokeKey, type PenClockReading } from "@shared/ink";
-import type { InkTarget, PendingStroke } from "@/lib/ink";
+import { ncodeToPage, penStrokeKey, type PenBlock, type PenClockReading } from "@shared/ink";
+import type { PendingStroke } from "@/lib/ink";
 
 /**
  * NeoLAB smartpen in the browser (Web Bluetooth: Chrome and Edge on a computer or Android).
@@ -46,13 +46,14 @@ export const penApi = {
       label,
       readAgoMs: Date.now() - readAtMs,
     }),
-  known: (pageRef: string, keys: string[]) => apiRequest<{ known: string[] }>("POST", "/api/pen/offline/known", { pageRef, keys }),
-  openOfflinePage: (target: InkTarget, macAddress: string, pageRef: string, clockReadingId: string | null) =>
+  plan: (macAddress: string, pageRef: string, clockReadingId: string | null, strokes: Array<{ key: string; d: number }>) =>
+    apiRequest<{ blocks: PenBlock[]; clockChecked: boolean }>("POST", "/api/pen/offline/plan", { macAddress, pageRef, clockReadingId, strokes }),
+  openOfflinePage: (macAddress: string, pageRef: string, clockReadingId: string | null, suggestion: PenBlock["suggestion"]) =>
     apiRequest<{ id: string; meetingSessionId: string | null; caseId: string | null }>("POST", "/api/pen/offline/pages", {
-      ...target,
       macAddress,
       pageRef,
       clockReadingId,
+      suggestion: suggestion ? { kind: suggestion.kind, id: suggestion.id, afterEnd: suggestion.afterEnd } : null,
     }),
 };
 
@@ -96,4 +97,29 @@ export function offlineStroke(dots: any[]): { pageRef: string; stroke: PendingSt
 export function strokeKey(stroke: PendingStroke): string {
   const rounded = { d: stroke.d, p: stroke.p.map(([x, y, f, t]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100, f, t] as [number, number, number, number]) };
   return penStrokeKey(rounded);
+}
+
+/**
+ * What to tell the fee earner when connecting or talking to the pen fails. Browser Bluetooth
+ * errors arrive as DOMExceptions with a name; LegalNote's own refusals carry a message already.
+ */
+export function penErrorMessage(error: unknown): string | null {
+  const e = error as { name?: string; message?: string } | null;
+  const name = e?.name ?? "";
+  const msg = (e?.message ?? "").toLowerCase();
+  if (name === "NotFoundError") {
+    if (msg.includes("adapter") || msg.includes("bluetooth is not") || msg.includes("globally disabled")) {
+      return "Bluetooth is off or unavailable on this computer. Turn it on, then connect again.";
+    }
+    return null; // the fee earner closed the pen chooser: nothing went wrong
+  }
+  if (name === "SecurityError" || name === "NotAllowedError") {
+    return "This browser is not allowed to use Bluetooth here. Your firm's IT may need to allow it for LegalNote (see the pen setup guide).";
+  }
+  if (name === "NetworkError") return "Lost the connection to the pen. Bring it closer, make sure it is switched on, and connect again.";
+  if (name === "NotSupportedError") return "This pen could not be used from this browser. Use Chrome or Edge on a computer.";
+  if (msg.includes("failed to fetch dynamically imported module") || msg.includes("importing a module script failed")) {
+    return "The pen could not be set up just now. Check your connection and try again.";
+  }
+  return e?.message ? e.message : "Something went wrong with the pen. Try connecting again.";
 }

@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/queryClient";
-import type { ClockCheck, InkEvidence, InkLine, InkSource, InkStroke } from "@shared/ink";
+import type { ClockCheck, InkEvidence, InkLine, InkSource, InkStroke, MeetingWindow } from "@shared/ink";
 
 /** A handwritten page as the API returns it (server/inkRoutes.ts). */
 export interface InkPageView {
@@ -24,6 +24,8 @@ export interface InkPageView {
   verifiedAt: string | null;
   includeInNote: boolean;
   deviceLabel: string | null;
+  /** Pen writing synced later: the meeting it was written in, for the fee earner to confirm. */
+  suggestedTarget: (MeetingWindow & { afterEnd: boolean }) | null;
   createdAt: string;
   strokes?: InkStroke[];
 }
@@ -41,14 +43,17 @@ export interface InkTarget {
 export type PendingStroke = { d: number; p: Array<[number, number, number, number]> };
 
 export const inkApi = {
-  open: (target: InkTarget, source: InkSource = "stylus", extra: { deviceLabel?: string } = {}) =>
+  open: (target: InkTarget, source: InkSource = "stylus", extra: { deviceLabel?: string; macAddress?: string } = {}) =>
     apiRequest<InkPageView>("POST", "/api/ink/pages", { ...target, source, ...extra }),
   sendStrokes: (pageId: string, strokes: PendingStroke[]) =>
     apiRequest<{ strokeCount: number }>("POST", `/api/ink/pages/${pageId}/strokes`, { strokes, sentAt: Date.now() }),
   close: (pageId: string, png: string | null) => apiRequest<InkPageView>("POST", `/api/ink/pages/${pageId}/close`, { png }),
   saveLines: (pageId: string, lines: InkLine[], includeInNote?: boolean) =>
     apiRequest<InkPageView>("PUT", `/api/ink/pages/${pageId}/lines`, { lines, includeInNote }),
-  file: (pageId: string, body: { caseId: string; meetingSessionId?: string; recordingType?: string; sessionTitle?: string }) =>
+  file: (
+    pageId: string,
+    body: { caseId?: string | null; meetingSessionId?: string | null; meetingImportId?: string | null; recordingType?: string; sessionTitle?: string },
+  ) =>
     apiRequest<InkPageView>("POST", `/api/ink/pages/${pageId}/file`, body),
   makeNote: (caseId: string, sessionId: string) =>
     apiRequest<{ jobId: string }>("POST", `/api/cases/${caseId}/sessions/${sessionId}/ink/note`, {}),

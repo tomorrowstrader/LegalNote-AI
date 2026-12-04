@@ -257,7 +257,27 @@ export function lineWithMarks(line: InkLine): string {
     const i = text.indexOf(w);
     if (i >= 0) text = `${text.slice(0, i + w.length)} [?]${text.slice(i + w.length)}`;
   }
-  return text;
+  return text.replace(STRUCK_RE, (_m, w: string) => `[crossed out: ${w.trim()}]`);
+}
+
+/**
+ * Crossed-out writing is kept, never dropped: recognition wraps it in ~~ ~~ where it sits on the
+ * line. It stays in the record and on screen; the note is told it was crossed out.
+ */
+export const STRUCK_RE = /~~(.+?)~~/g;
+
+/** A line split into plain and crossed-out parts, in order. */
+export function struckParts(text: string): Array<{ text: string; struck: boolean }> {
+  const parts: Array<{ text: string; struck: boolean }> = [];
+  let last = 0;
+  for (const m of Array.from(text.matchAll(STRUCK_RE))) {
+    const i = m.index ?? 0;
+    if (i > last) parts.push({ text: text.slice(last, i), struck: false });
+    parts.push({ text: m[1], struck: true });
+    last = i + m[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), struck: false });
+  return parts;
 }
 
 function clock(seconds: number): string {
@@ -291,6 +311,7 @@ export function formatHandwrittenNotesForNote(pages: HandwrittenPageForNote[]): 
     "- Where a handwritten point is not in the recording, include it only as the fee earner's own note, introduced with \"The fee earner noted\". Never present it as something said.",
     "- Record the fee earner's observations as their observations. Do not add analysis, opinion or advice of your own, and do not turn a note into advice.",
     "- Words followed by [?] could not be read with confidence. Do not rely on them.",
+    "- Text shown as [crossed out: ...] was crossed out by the fee earner. Leave it out of the note.",
     "- Never mention handwriting recognition or that notes were scanned.",
     "",
     lines.join("\n"),
@@ -307,7 +328,10 @@ export const HANDWRITTEN_SPEAKER = "Fee earner (handwritten note)";
 export function handwrittenSourceText(pages: HandwrittenPageForNote[]): string {
   return pages
     .flatMap((p) => p.lines)
-    .map((l) => `[${HANDWRITTEN_SPEAKER}]: ${lineWithMarks(l)}`)
+    // Crossed-out writing stays on the page and in the Handwritten tab, but is not a source for the note.
+    .map((l) => lineWithMarks({ ...l, text: l.text.replace(STRUCK_RE, " ").replace(/\s+/g, " ").trim() }))
+    .filter((text) => text.length > 0)
+    .map((text) => `[${HANDWRITTEN_SPEAKER}]: ${text}`)
     .join("\n\n");
 }
 
@@ -336,4 +360,63 @@ export function audioSecondFor(atMs: number, clock: AudioClock | null | undefine
 
 export function placeLinesOnAudio(lines: InkLine[], clock: AudioClock | null | undefined): InkLine[] {
   return lines.map((l) => ({ ...l, audioSecond: typeof l.at === "number" ? audioSecondFor(l.at, clock) : null }));
+}
+
+/** A meeting the fee earner had, as a time window, for placing pen writing synced later. */
+export type MeetingWindow = {
+  kind: "import" | "session" | "scheduled";
+  id: string;
+  title: string;
+  caseId: string | null;
+  start: number;
+  end: number;
+};
+
+/** How long after a meeting ends writing is still offered as probably belonging to it. */
+export const AFTER_MEETING_GRACE_MS = 5 * 60_000;
+/** Outside any meeting, a pause this long starts a separate block. */
+export const PEN_BLOCK_GAP_MS = 10 * 60_000;
+
+export type PenBlock = {
+  keys: string[];
+  from: number;
+  to: number;
+  /** The meeting the writing falls in (or just after). Only a suggestion: the fee earner confirms. */
+  suggestion: (MeetingWindow & { afterEnd: boolean }) | null;
+};
+
+function windowFor(at: number, windows: MeetingWindow[]): (MeetingWindow & { afterEnd: boolean }) | null {
+  const rank = { import: 0, session: 1, scheduled: 2 } as const;
+  const pick = (list: MeetingWindow[]) =>
+    [...list].sort((a, b) => b.start - a.start || rank[a.kind] - rank[b.kind])[0] ?? null;
+  const inside = pick(windows.filter((w) => at >= w.start && at <= w.end));
+  if (inside) return { ...inside, afterEnd: false };
+  const after = pick(windows.filter((w) => at > w.end && at <= w.end + AFTER_MEETING_GRACE_MS));
+  return after ? { ...after, afterEnd: true } : null;
+}
+
+/**
+ * Split pen writing synced from the pen's memory into blocks that each belong to at most one
+ * meeting: a new block starts whenever the meeting changes (back-to-back meetings included) or
+ * after a long pause. Writing is never joined across two meetings, so one client's notes cannot
+ * be filed with another's. Times must already be corrected to server time.
+ */
+export function planPenBlocks(strokes: Array<{ key: string; at: number }>, windows: MeetingWindow[]): PenBlock[] {
+  const sorted = [...strokes].filter((s) => Number.isFinite(s.at)).sort((a, b) => a.at - b.at);
+  const blocks: PenBlock[] = [];
+  let cur: PenBlock | null = null;
+  let curId: string | null = null;
+  for (const s of sorted) {
+    const w = windowFor(s.at, windows);
+    const id = w ? `${w.kind}:${w.id}` : null;
+    // Within one meeting a pause keeps the same block; outside any meeting a long pause splits.
+    if (!cur || id !== curId || (id === null && s.at - cur.to >= PEN_BLOCK_GAP_MS)) {
+      cur = { keys: [], from: s.at, to: s.at, suggestion: w };
+      curId = id;
+      blocks.push(cur);
+    }
+    cur.keys.push(s.key);
+    cur.to = s.at;
+  }
+  return blocks;
 }

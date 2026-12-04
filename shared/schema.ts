@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, text, varchar, timestamp, boolean, integer, jsonb, unique, numeric } from "drizzle-orm/pg-core";
 import type { MarkedMoment } from "./markedMoments";
-import type { AudioClock, ClockCheck, InkLine, InkStroke, PenClockReading } from "./ink";
+import type { AudioClock, ClockCheck, InkLine, InkStroke, MeetingWindow, PenClockReading } from "./ink";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { verificationWarningSchema, type VerificationWarning } from "./verificationWarnings";
@@ -767,6 +767,8 @@ export const inkPages = pgTable("ink_pages", {
   verifiedAt: timestamp("verified_at"),
   includeInNote: boolean("include_in_note").notNull().default(true),
   deviceLabel: text("device_label"),
+  /** Pen writing synced later: the meeting it was written in, offered for the fee earner to confirm. */
+  suggestedTarget: jsonb("suggested_target").$type<(MeetingWindow & { afterEnd: boolean }) | null>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

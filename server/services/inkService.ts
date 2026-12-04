@@ -96,6 +96,29 @@ async function checkTarget(storage: IStorage, userId: string, caseId?: string | 
   }
 }
 
+/**
+ * Where writing for a bot meeting goes: the meeting itself while it is running or being processed
+ * (it follows the recording into its session), the session once processed, or nowhere yet when it
+ * was declined or failed (the handwriting then becomes the meeting's record).
+ */
+async function resolveImportTarget(
+  storage: IStorage,
+  userId: string,
+  importId: string,
+): Promise<{ caseId: string | null; meetingImportId: string | null; meetingSessionId: string | null }> {
+  const imp = await storage.getMeetingImport(importId);
+  if (!imp || imp.userId !== userId) throw new InkError("Meeting not found", 404, "meeting_not_found");
+  const caseId = imp.caseId ?? null;
+  if (["live", "pending", "downloading", "transcribing"].includes(imp.status)) {
+    return { caseId, meetingImportId: imp.id, meetingSessionId: null };
+  }
+  if (imp.status === "completed" && caseId && imp.audioStoragePath) {
+    const rec = (await storage.getAudioRecordingsByCaseId(caseId)).find((r) => r.filePath === imp.audioStoragePath);
+    return { caseId, meetingImportId: null, meetingSessionId: rec?.meetingSessionId ?? null };
+  }
+  return { caseId, meetingImportId: null, meetingSessionId: null };
+}
+
 export async function createPage(params: {
   storage: IStorage;
   userId: string;
@@ -110,6 +133,8 @@ export async function createPage(params: {
   penClockMs?: number | null;
   /** A pen clock reading already checked by the server (pen register), for offline pen pages. */
   clockCheck?: ClockCheck | null;
+  /** Offline pen writing: the meeting it was written in, for the fee earner to confirm. */
+  suggestedTarget?: InkPage["suggestedTarget"];
 }): Promise<InkPage> {
   const { storage, userId, source } = params;
   if (source === "photo") throw new InkError("Photos are uploaded, not written", 400, "bad_source");
@@ -118,18 +143,10 @@ export async function createPage(params: {
   let meetingSessionId = params.meetingSessionId ?? null;
   let recordingType = params.recordingType ?? null;
   if (params.meetingImportId) {
-    const imp = await storage.getMeetingImport(params.meetingImportId);
-    if (!imp || imp.userId !== userId) throw new InkError("Meeting not found", 404, "meeting_not_found");
-    caseId = imp.caseId ?? null;
-    if (["live", "pending", "downloading", "transcribing"].includes(imp.status)) {
-      // Still running or being processed: the page follows the recording into its session.
-      meetingImportId = imp.id;
-    } else if (imp.status === "completed" && caseId && imp.audioStoragePath) {
-      // Already processed: write straight into the session its recording became.
-      const rec = (await storage.getAudioRecordingsByCaseId(caseId)).find((r) => r.filePath === imp.audioStoragePath);
-      meetingSessionId = rec?.meetingSessionId ?? null;
-    }
-    // Declined or failed: there is no recording, so the handwriting is the meeting's record.
+    const r = await resolveImportTarget(storage, userId, params.meetingImportId);
+    caseId = r.caseId;
+    meetingImportId = r.meetingImportId;
+    meetingSessionId = r.meetingSessionId;
     if (!meetingImportId && !meetingSessionId) recordingType = recordingType ?? "full_meeting";
   }
   await checkTarget(storage, userId, caseId, meetingSessionId);
@@ -167,6 +184,7 @@ export async function createPage(params: {
       deviceLabel: params.deviceLabel?.slice(0, 80) ?? null,
       clockCheck,
       evidence: evidenceFor(source, clockCheck),
+      suggestedTarget: params.suggestedTarget ?? null,
     })
     .returning();
 
@@ -345,7 +363,8 @@ export async function createPhotoPage(params: {
 const RECOGNITION_SYSTEM = [
   "You read a photographed or scanned page of a UK solicitor's handwritten notes and transcribe it.",
   "Transcribe exactly what is written, line by line, top to bottom. Do not correct, complete, summarise or interpret.",
-  "Keep abbreviations as written. Ignore crossed-out words. Ignore printed rules, dots and page furniture.",
+  "Keep abbreviations as written. Ignore printed rules, dots and page furniture.",
+  "Never drop crossed-out writing. Wrap each crossed-out word or phrase in ~~ ~~ exactly where it sits in the line, for example: \"Client said ~~Tuesday~~ Wednesday\". If you cannot read a crossed-out word, write ~~?~~.",
   "List any word you cannot read with confidence in that line's `uncertain` array, spelled exactly as you wrote it in `text`.",
   "For each line give `y`, the vertical centre of that line as a fraction of the page height, from 0 (top) to 1 (bottom).",
   'Reply with JSON only: {"lines":[{"text":"...","uncertain":["..."],"y":0.1}]}. If the page is blank, reply {"lines":[]}.',
@@ -440,27 +459,43 @@ export async function filePage(params: {
   pageId: string;
   caseId: string;
   meetingSessionId?: string | null;
+  /** File into a bot meeting (it follows the recording into its session). */
+  meetingImportId?: string | null;
   recordingType?: string;
   sessionTitle?: string;
 }): Promise<InkPage> {
   const { storage, userId } = params;
   const page = await getOwnPage(storage, params.pageId, userId);
   if (page.caseId) throw new InkError("This page is already filed", 409, "already_filed");
-  await checkTarget(storage, userId, params.caseId, params.meetingSessionId);
+  if (page.status !== "closed") throw new InkError("This page is still being saved. Try again in a moment.", 409, "not_closed");
+
+  let caseId = params.caseId;
+  let meetingSessionId = params.meetingSessionId ?? null;
+  let meetingImportId: string | null = null;
+  if (params.meetingImportId) {
+    const r = await resolveImportTarget(storage, userId, params.meetingImportId);
+    if (!r.caseId) throw new InkError("That meeting is not on a matter yet. Choose a matter.", 409, "meeting_no_matter");
+    caseId = r.caseId;
+    meetingImportId = r.meetingImportId;
+    meetingSessionId = r.meetingSessionId;
+  }
+  await checkTarget(storage, userId, caseId, meetingSessionId);
 
   const sessionId =
-    params.meetingSessionId ??
-    (await newHandwrittenSession(storage, userId, params.caseId, params.recordingType, params.sessionTitle, page.firstWrittenAt ?? page.createdAt));
+    meetingImportId
+      ? null
+      : (meetingSessionId ??
+        (await newHandwrittenSession(storage, userId, caseId, params.recordingType, params.sessionTitle, page.firstWrittenAt ?? page.createdAt)));
 
   const [updated] = await db
     .update(inkPages)
-    .set({ caseId: params.caseId, meetingSessionId: sessionId })
+    .set({ caseId, meetingSessionId: sessionId, meetingImportId })
     .where(and(eq(inkPages.id, page.id), isNull(inkPages.caseId)))
     .returning();
   if (!updated) throw new InkError("This page is already filed", 409, "already_filed");
   await logAuditEvent(userId, "handwritten_page_filed", {
-    caseId: params.caseId,
-    metadata: { inkPageId: page.id, sessionId, contentHash: page.contentHash },
+    caseId,
+    metadata: { inkPageId: page.id, sessionId, meetingImportId, contentHash: page.contentHash, suggested: page.suggestedTarget ? `${page.suggestedTarget.kind}:${page.suggestedTarget.id}` : null },
   });
   return updated;
 }

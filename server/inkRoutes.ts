@@ -44,6 +44,7 @@ function view(page: InkPage, withStrokes = false) {
     verifiedAt: page.verifiedAt,
     includeInNote: page.includeInNote,
     deviceLabel: page.deviceLabel,
+    suggestedTarget: page.suggestedTarget ?? null,
     createdAt: page.createdAt,
     ...(withStrokes ? { strokes: page.strokes } : {}),
   };
@@ -69,6 +70,16 @@ export async function registerInkRoutes(app: Express): Promise<void> {
     try {
       const source = req.body?.source;
       if (!isInkSource(source)) return res.status(400).json({ message: `Source must be one of ${INK_SOURCES.join(", ")}` });
+      if (source === "neolab_offline") return res.status(400).json({ message: "Pages from the pen's memory come in through the pen sync" });
+      let deviceLabel = str(req.body?.deviceLabel);
+      if (source === "neolab_live") {
+        // Only a registered, password-protected pen, for an account allowed to test the pen.
+        const { canTestPen } = await import("./penRoutes");
+        if (!canTestPen(req.user.claims.sub)) return res.status(404).json({ message: "Not found" });
+        const { ownPen } = await import("./services/penRegister");
+        const pen = await ownPen(req.user.claims.sub, req.body?.macAddress, { requirePassword: true });
+        deviceLabel = [pen.subName || pen.deviceName, pen.label].filter(Boolean).join(" · ") || "Smartpen";
+      }
       const page = await createPage({
         storage,
         userId: req.user.claims.sub,
@@ -78,8 +89,8 @@ export async function registerInkRoutes(app: Express): Promise<void> {
         meetingImportId: str(req.body?.meetingImportId),
         recordingType: str(req.body?.recordingType),
         pageRef: str(req.body?.pageRef),
-        deviceLabel: str(req.body?.deviceLabel),
-        penClockMs: typeof req.body?.penClockMs === "number" ? req.body.penClockMs : null,
+        deviceLabel,
+        penClockMs: null,
       });
       res.status(201).json(view(page));
     } catch (error) {
@@ -185,13 +196,15 @@ export async function registerInkRoutes(app: Express): Promise<void> {
   app.post("/api/ink/pages/:id/file", isAuthenticated, async (req: any, res, next) => {
     try {
       const caseId = str(req.body?.caseId);
-      if (!caseId) return res.status(400).json({ message: "Choose a matter" });
+      const meetingImportId = str(req.body?.meetingImportId);
+      if (!caseId && !meetingImportId) return res.status(400).json({ message: "Choose a matter" });
       const page = await filePage({
         storage,
         userId: req.user.claims.sub,
         pageId: req.params.id,
-        caseId,
+        caseId: caseId ?? "",
         meetingSessionId: str(req.body?.meetingSessionId),
+        meetingImportId,
         recordingType: str(req.body?.recordingType) ?? undefined,
         sessionTitle: str(req.body?.sessionTitle) ?? undefined,
       });

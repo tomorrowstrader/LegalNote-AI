@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { inkApi, type InkPageView } from "@/lib/ink";
-import { INK_EVIDENCE_LABELS, INK_SOURCE_LABELS } from "@shared/ink";
+import { INK_EVIDENCE_LABELS, INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { RECORDING_TYPE_LABELS, type Case, type RecordingType } from "@shared/schema";
 
 const UNFILED_KEY = ["/api/ink/unfiled"];
@@ -88,11 +88,55 @@ function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => v
   );
 }
 
+const plainFirstLine = (page: InkPageView) =>
+  page.lines[0] ? struckParts(page.lines[0].text).map((p) => p.text).join("") : "";
+
+/** "Written 14:52–14:57 during 'Smith completion call'": the meeting the pen pages fall in, to confirm. */
+function suggestionText(page: InkPageView): string | null {
+  const s = page.suggestedTarget;
+  if (!s) return null;
+  const from = page.firstWrittenAt ? format(new Date(page.firstWrittenAt), "HH:mm") : null;
+  const to = page.lastWrittenAt ? format(new Date(page.lastWrittenAt), "HH:mm") : null;
+  const when = from ? `Written ${from}${to && to !== from ? `–${to}` : ""}` : "Written";
+  return s.afterEnd ? `${when}, just after '${s.title}' ended` : `${when} during '${s.title}'`;
+}
+
+/** One click to file a pen page to the meeting it was written in. */
+function useFileToSuggestion() {
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  return useMutation({
+    mutationFn: async (page: InkPageView) => {
+      const s = page.suggestedTarget!;
+      const body =
+        s.kind === "import"
+          ? { meetingImportId: s.id }
+          : s.kind === "session"
+            ? { caseId: s.caseId, meetingSessionId: s.id }
+            : { caseId: s.caseId, sessionTitle: s.title };
+      return inkApi.file(page.id, body);
+    },
+    onSuccess: (filed) => {
+      queryClient.invalidateQueries({ queryKey: UNFILED_KEY });
+      queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").includes("/ink") });
+      toast({ title: "Page filed", description: "It is with the meeting it was written in, under Handwritten." });
+      if (filed.caseId && filed.meetingSessionId) setLocation(`/case/${filed.caseId}?sessionId=${filed.meetingSessionId}&tab=handwritten`);
+    },
+    onError: (error) =>
+      toast({
+        title: "Not filed",
+        description: getApiErrorMessage(error, "The page is still in Unfiled pages. Try again, or choose the matter yourself."),
+        variant: "destructive",
+      }),
+  });
+}
+
 /** Handwritten pages written away from a matter (court, a police station, a photo), waiting to be filed. */
 export function UnfiledPagesCard() {
   const [filing, setFiling] = useState<InkPageView | null>(null);
   const { data } = useQuery<InkPageView[] | null>({ queryKey: UNFILED_KEY });
   const pages = Array.isArray(data) ? data : [];
+  const fileToSuggestion = useFileToSuggestion();
   if (pages.length === 0) return null;
 
   return (
@@ -113,14 +157,30 @@ export function UnfiledPagesCard() {
               <div className="w-12 h-16 rounded border border-dashed border-border" />
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{page.lines[0]?.text || INK_SOURCE_LABELS[page.source]}</p>
+              <p className="text-sm font-medium truncate">{plainFirstLine(page) || INK_SOURCE_LABELS[page.source]}</p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {page.firstWrittenAt ? `Written ${format(new Date(page.firstWrittenAt), "d MMM yyyy, HH:mm")} · ` : `Added ${format(new Date(page.createdAt), "d MMM yyyy, HH:mm")} · `}
                 {page.evidence ? INK_EVIDENCE_LABELS[page.evidence] : ""}
               </p>
+              {suggestionText(page) && (
+                <p className="text-xs text-foreground/80 mt-0.5" data-testid={`text-ink-suggestion-${page.id}`}>
+                  {suggestionText(page)}
+                  {page.suggestedTarget?.caseId ? "" : ". That meeting has no matter yet, so choose one."}
+                </p>
+              )}
             </div>
+            {page.suggestedTarget?.caseId && (
+              <Button
+                size="sm"
+                onClick={() => fileToSuggestion.mutate(page)}
+                disabled={page.status === "open" || fileToSuggestion.isPending}
+                data-testid={`button-file-ink-suggested-${page.id}`}
+              >
+                {fileToSuggestion.isPending && fileToSuggestion.variables?.id === page.id ? <Loader2 className="w-4 h-4 animate-spin" /> : "File to this meeting"}
+              </Button>
+            )}
             <Button size="sm" variant="outline" onClick={() => setFiling(page)} disabled={page.status === "open"} data-testid={`button-file-ink-${page.id}`}>
-              File to matter
+              {page.suggestedTarget ? "Somewhere else" : "File to matter"}
             </Button>
           </div>
         ))}
