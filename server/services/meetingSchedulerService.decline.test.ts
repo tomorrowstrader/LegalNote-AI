@@ -7,6 +7,7 @@ const { storageMock, recallMock } = vi.hoisted(() => ({
     updateMeetingImport: vi.fn(),
     createMeetingImport: vi.fn(),
     createAuditLog: vi.fn(),
+    getMeetingImportsByUser: vi.fn(async () => [] as unknown[]),
   },
   recallMock: {
     createBot: vi.fn(),

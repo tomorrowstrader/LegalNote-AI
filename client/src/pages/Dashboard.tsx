@@ -667,6 +667,11 @@ export default function Dashboard() {
           </div>
         )}
 
+        {/* Upcoming Meetings - above Case Files: the next meeting is what a solicitor needs first. */}
+        <div className="mb-6">
+          <ScheduledMeetingsViewer />
+        </div>
+
         <div id="case-files" className="bg-card border border-border rounded-lg overflow-hidden mb-6 scroll-mt-4">
           <p className="sr-only" aria-live="polite" data-testid="attention-spotlight-status">
             {spotlight?.message ?? ""}
@@ -873,10 +878,6 @@ export default function Dashboard() {
           </Tabs>
         </div>
 
-        {/* Upcoming Meetings Section */}
-        <div className="mb-6">
-          <ScheduledMeetingsViewer />
-        </div>
       </div>
 
       {/* Listen, then assign or delete. Closing leaves the recordings on the dashboard. */}

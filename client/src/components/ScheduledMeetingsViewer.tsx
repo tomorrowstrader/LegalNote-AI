@@ -71,6 +71,7 @@ import { isInMeetingLiveWindow } from "@shared/meetingBotRejoin";
 import { getSafeHttpsMeetingUrl } from "@/lib/meetingUrl";
 import { toTitleCase } from "@/lib/utils";
 import { LiveBotModal } from "@/components/LiveBotModal";
+import { useJoinWithLegalNote } from "@/hooks/useJoinWithLegalNote";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -845,6 +846,7 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
   const [refreshingJoinUrl, setRefreshingJoinUrl] = useState(false);
   /** URL passed into LiveBot for this open - avoids a race with resolvedJoinUrl state. */
   const [liveBotLaunchUrl, setLiveBotLaunchUrl] = useState<string | null>(null);
+  const joinWithLegalNote = useJoinWithLegalNote();
 
   const safeJoinUrl = getSafeHttpsMeetingUrl(meeting.meetingUrl) || resolvedJoinUrl;
 
@@ -989,7 +991,7 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
               )}
               {getMeetingStatusBadge(meeting.status)}
               {isActive && getConsentStatusBadge(meeting.consentStatus)}
-              {getBotStatusBadge(meeting.botStatus)}
+              {!(meeting.meetingImportId && liveWindow) && getBotStatusBadge(meeting.botStatus)}
               {getPlatformIcon(resolveMeetingPlatform(meeting))}
               
               {linkedCase && (
@@ -1082,62 +1084,60 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
             {isActive && (
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
                 {(safeJoinUrl || joinNow) ? (
-                  meeting.recallBotId && safeJoinUrl ? (
+                  <div className="flex items-stretch">
+                    {/* One click while the meeting is on: opens the meeting and sends LegalNote in.
+                        The server refuses a second bot, so pressing it again just reopens the meeting. */}
                     <Button
                       size="sm"
-                      className={joinNow ? "bg-emerald-600 hover:bg-emerald-700 text-white" : undefined}
-                      onClick={() => window.open(safeJoinUrl, '_blank', 'noopener,noreferrer')}
+                      className={`rounded-r-none ${joinNow ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
+                      onClick={() =>
+                        liveWindow && safeJoinUrl
+                          ? joinWithLegalNote.join(meeting, safeJoinUrl)
+                          : openLiveBot(false)
+                      }
+                      disabled={refreshingJoinUrl || joinWithLegalNote.pending}
                       data-testid={`button-join-with-legalnote-${meeting.id}`}
                     >
-                      <Video className="w-3 h-3 mr-1" />
-                      {joinNow ? "Join now" : "Join meeting"}
+                      {refreshingJoinUrl || joinWithLegalNote.pending ? (
+                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                      ) : (
+                        <Video className="w-3 h-3 mr-1" />
+                      )}
+                      {refreshingJoinUrl ? "Loading link…" : "Join with LegalNote"}
                     </Button>
-                  ) : (
-                    <div className="flex items-stretch">
-                      <Button
-                        size="sm"
-                        className={`rounded-r-none ${joinNow ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
-                        onClick={() => openLiveBot(false)}
-                        disabled={refreshingJoinUrl}
-                        data-testid={`button-join-with-legalnote-${meeting.id}`}
-                      >
-                        {refreshingJoinUrl ? (
-                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                        ) : (
-                          <Video className="w-3 h-3 mr-1" />
-                        )}
-                        {refreshingJoinUrl
-                          ? "Loading link…"
-                          : joinNow
-                            ? "Join now with LegalNote"
-                            : "Join with LegalNote"}
-                      </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            size="sm"
-                            className={`rounded-l-none border-l px-2 ${
-                              joinNow
-                                ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500"
-                                : ""
-                            }`}
-                            aria-label="More join options"
-                            data-testid={`button-join-options-${meeting.id}`}
-                          >
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          className={`rounded-l-none border-l px-2 ${
+                            joinNow
+                              ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500"
+                              : ""
+                          }`}
+                          aria-label="More join options"
+                          data-testid={`button-join-options-${meeting.id}`}
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuItem
+                          onClick={() => openLiveBot(true)}
+                          data-testid={`menu-join-allocate-later-${meeting.id}`}
+                        >
+                          Join &amp; allocate to matter later
+                        </DropdownMenuItem>
+                        {safeJoinUrl && (
                           <DropdownMenuItem
-                            onClick={() => openLiveBot(true)}
-                            data-testid={`menu-join-allocate-later-${meeting.id}`}
+                            onClick={() => window.open(safeJoinUrl, "_blank", "noopener,noreferrer")}
+                            data-testid={`menu-join-without-legalnote-${meeting.id}`}
                           >
-                            Join &amp; allocate to matter later
+                            Open meeting without LegalNote
                           </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  )
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 ) : null}
 
                 {/* Desktop: full secondary actions */}
@@ -1353,6 +1353,8 @@ function MeetingCompactRow({ meeting }: { meeting: ScheduledMeeting; onUpdate?: 
   const inProgress = isMeetingInProgress(meeting, now);
   const joinNow = isInJoinNowWindow(meeting, now);
   const safeJoinUrl = getSafeHttpsMeetingUrl(meeting.meetingUrl);
+  const joinWithLegalNote = useJoinWithLegalNote();
+  const compactLiveWindow = isInMeetingLiveWindow(meeting, Date.now());
 
   return (
     <>
@@ -1394,12 +1396,18 @@ function MeetingCompactRow({ meeting }: { meeting: ScheduledMeeting; onUpdate?: 
                 size="sm"
                 variant={joinNow ? "default" : "ghost"}
                 className={`h-8 px-2 ${joinNow ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
-                onClick={() => window.open(safeJoinUrl, "_blank", "noopener,noreferrer")}
+                // While the meeting is on, joining brings LegalNote in too.
+                onClick={() =>
+                  compactLiveWindow
+                    ? joinWithLegalNote.join(meeting, safeJoinUrl)
+                    : window.open(safeJoinUrl, "_blank", "noopener,noreferrer")
+                }
+                disabled={joinWithLegalNote.pending}
                 data-testid={`button-compact-join-${meeting.id}`}
               >
                 <Video className="w-3.5 h-3.5" />
                 <span className="sr-only sm:not-sr-only sm:ml-1 text-xs">
-                  {joinNow ? "Join now" : "Join"}
+                  {compactLiveWindow ? "Join with LegalNote" : "Join"}
                 </span>
               </Button>
             )}

@@ -12772,17 +12772,43 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       // continues the same meeting (one note; consent already given carries over).
       let linkedMeeting: Awaited<ReturnType<typeof storage.getScheduledMeeting>> | undefined;
       let continues: Awaited<ReturnType<typeof storage.getMeetingImport>> | undefined;
+      const { meetingSchedulerService } = await import("./services/meetingSchedulerService");
+      const { isBotStillActive, activeBotRefusalMessage, isSameMeetingLink } = await import("@shared/botSendGuard");
+
+      // One bot per meeting, wherever it was sent from: refuse a second bot for the same link
+      // and hand back the one already joining, waiting or in, so the app follows that bot.
+      const sameLink = await meetingSchedulerService.findActiveBotForLink(userId, meetingUrl);
+      if (sameLink) {
+        return res.status(409).json({
+          message: activeBotRefusalMessage(sameLink),
+          alreadyActive: true,
+          importId: sameLink.id,
+          botId: sameLink.recallBotId,
+        });
+      }
+
+      let meeting: Awaited<ReturnType<typeof storage.getScheduledMeeting>> | undefined;
       if (typeof scheduledMeetingId === 'string' && scheduledMeetingId) {
-        const meeting = await storage.getScheduledMeeting(scheduledMeetingId);
-        if (meeting && meeting.userId === userId) {
-          linkedMeeting = meeting;
-          const { meetingSchedulerService } = await import("./services/meetingSchedulerService");
-          const previous = meeting.meetingImportId ? await storage.getMeetingImport(meeting.meetingImportId) : undefined;
-          if (previous) {
-            const blocked = meetingSchedulerService.previousPartBlocksSend(previous);
-            if (blocked) return res.status(409).json({ message: blocked });
-            if (meetingSchedulerService.isContinuablePart(previous)) continues = previous;
+        meeting = await storage.getScheduledMeeting(scheduledMeetingId);
+      } else if (meetingUrl) {
+        // Sent without a meeting card (Capture, pasted link): link it to the user's meeting
+        // with the same join link that is on now, so the card shows it and won't send another.
+        const { isInMeetingLiveWindow } = await import("@shared/meetingBotRejoin");
+        const mine = await storage.getScheduledMeetingsByUser(userId);
+        meeting = mine.find((m) => isSameMeetingLink(m.meetingUrl, meetingUrl) && isInMeetingLiveWindow(m));
+      }
+      if (meeting && meeting.userId === userId) {
+        linkedMeeting = meeting;
+        const previous = meeting.meetingImportId ? await storage.getMeetingImport(meeting.meetingImportId) : undefined;
+        if (previous) {
+          const blocked = meetingSchedulerService.previousPartBlocksSend(previous);
+          if (blocked) {
+            return res.status(409).json({
+              message: blocked,
+              ...(isBotStillActive(previous) ? { alreadyActive: true, importId: previous.id, botId: previous.recallBotId } : {}),
+            });
           }
+          if (meetingSchedulerService.isContinuablePart(previous)) continues = previous;
         }
       }
       // The script shown to the solicitor; the sealed consent uses the same wording.
@@ -15213,7 +15239,12 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           message: result.rejoin ? "LegalNote is going back into the meeting" : "LegalNote is joining the meeting",
         });
       } else {
-        res.status(409).json({ success: false, message: result.reason || "LegalNote could not be sent to the meeting." });
+        res.status(409).json({
+          success: false,
+          message: result.reason || "LegalNote could not be sent to the meeting.",
+          // A bot is already joining, waiting or in: the app follows that one instead.
+          ...(result.alreadyActive ? { alreadyActive: true, importId: result.importId, botId: result.botId } : {}),
+        });
       }
     } catch (error) {
       next(error);

@@ -7,6 +7,7 @@ const { storageMock, recallMock } = vi.hoisted(() => ({
     updateMeetingImport: vi.fn(),
     createMeetingImport: vi.fn(),
     createAuditLog: vi.fn(),
+    getMeetingImportsByUser: vi.fn(async () => [] as unknown[]),
     getMeetingImport: vi.fn(),
     getCase: vi.fn(),
   },
@@ -74,6 +75,7 @@ describe("sending LegalNote back in from the meeting card", () => {
     vi.clearAllMocks();
     recallMock.createBot.mockResolvedValue({ id: "bot-new" });
     storageMock.createMeetingImport.mockResolvedValue({ id: "import-new" });
+    storageMock.getMeetingImportsByUser.mockResolvedValue([]);
   });
 
   it("works 25 minutes in, after the old 10-minute limit", async () => {
@@ -130,8 +132,48 @@ describe("sending LegalNote back in from the meeting card", () => {
   it("refuses while LegalNote is still in the meeting", async () => {
     storageMock.getMeetingImport.mockResolvedValue(part({ botStatus: "in_call_recording" }));
     const result = await meetingSchedulerService.sendBotFromCard(meeting());
-    expect(result).toEqual({ success: false, reason: "LegalNote is already in this meeting." });
+    expect(result).toMatchObject({
+      success: false,
+      reason: "LegalNote is already in this meeting.",
+      alreadyActive: true,
+      importId: "import-old",
+      botId: "bot-old",
+    });
     expect(recallMock.createBot).not.toHaveBeenCalled();
+  });
+
+  it("refuses a second bot when one sent from elsewhere is waiting for the same meeting", async () => {
+    storageMock.getMeetingImport.mockResolvedValue(part());
+    storageMock.getMeetingImportsByUser.mockResolvedValue([
+      part({
+        id: "import-prompt",
+        recallBotId: "bot-prompt",
+        botStatus: "in_waiting_room",
+        meetingUrl: "https://teams.microsoft.com/l/meetup-join/abc?context=x",
+        createdAt: new Date(),
+      } as Partial<MeetingImport>),
+    ]);
+    const result = await meetingSchedulerService.sendBotFromCard(meeting());
+    expect(result).toMatchObject({ success: false, alreadyActive: true, importId: "import-prompt", botId: "bot-prompt" });
+    expect(result.reason).toMatch(/waiting to be admitted/);
+    expect(recallMock.createBot).not.toHaveBeenCalled();
+    // The card now follows the bot that is actually waiting.
+    expect(storageMock.updateScheduledMeeting).toHaveBeenCalledWith("meeting-1", {
+      meetingImportId: "import-prompt",
+      recallBotId: "bot-prompt",
+    });
+  });
+
+  it("starts the picture on Recording for notes when consent carries over", async () => {
+    storageMock.getMeetingImport.mockResolvedValue(part({ consentConfirmed: true }));
+    await meetingSchedulerService.sendBotFromCard(meeting());
+    expect(recallMock.createBot).toHaveBeenCalledWith(expect.any(String), "LegalNote", { tile: "recording_for_notes" });
+  });
+
+  it("starts the picture on Awaiting consent when none was given before", async () => {
+    storageMock.getMeetingImport.mockResolvedValue(part({ consentConfirmed: false }));
+    await meetingSchedulerService.sendBotFromCard(meeting());
+    expect(recallMock.createBot).toHaveBeenCalledWith(expect.any(String), "LegalNote", { tile: "awaiting_consent" });
   });
 
   it("refuses after the client declined in this meeting", async () => {

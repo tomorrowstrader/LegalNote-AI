@@ -63,11 +63,6 @@ import { alertLegalNoteAdmitted, askForMeetingAlerts } from "@/lib/meetingAlerts
 import { PipPortal, useConsentPip } from "@/components/ConsentPip";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
 import { flushLiveBotNotesOnAssign, liveBotDraftKey } from "@/lib/meetingNotesDraft";
-import {
-  discardReservedMeetingNotesPopout,
-  openMeetingNotesPopout,
-  reserveMeetingNotesPopout,
-} from "@/lib/meetingNotesPopout";
 import { toTitleCase } from "@/lib/utils";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -278,8 +273,6 @@ export function LiveBotModal({
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const consentObtainedRef = useRef(false);
-  /** Notes companion reserved on Send click so popup blockers allow it after async deploy. */
-  const reservedNotesPopoutRef = useRef<Window | null>(null);
 
   // URL platform detection
   useEffect(() => {
@@ -600,25 +593,6 @@ export function LiveBotModal({
         consentMode,
       });
 
-      // Activate notes companion before Teams/Zoom deep-link steals focus.
-      // Window was reserved synchronously on Send so this survives the async deploy.
-      const reserved = reservedNotesPopoutRef.current;
-      reservedNotesPopoutRef.current = null;
-      const notesWin = openMeetingNotesPopout({
-        draftKey: liveBotDraftKey(data.importId),
-        caseTitle: titleForNotes,
-        liveLabel: "Waiting to join",
-        elapsedSeconds: 0,
-        reservedWindow: reserved,
-      });
-      if (!notesWin) {
-        toast({
-          title: "Notes window blocked",
-          description: "Allow pop-ups for LegalNote to keep notes beside your call - or use the pop-out control on the live panel.",
-          duration: 7000,
-        });
-      }
-
       // For pre_confirmed path, attest consent immediately. This records the
       // attestation on the import even when no case is selected yet (deferred/
       // "Listen & assign" flow) - the server marks consentConfirmed on the import
@@ -634,35 +608,12 @@ export function LiveBotModal({
         }
       }
 
-      // Attempt to open the meeting in the platform's native client
-      if (meetingUrl) {
-        const lower = meetingUrl.toLowerCase();
-        let deepLink: string | null = null;
-        if (lower.includes('zoom.us') || lower.includes('zoom.com')) {
-          // Convert https://zoom.us/j/MEETINGID to zoommtg:// scheme
-          const match = meetingUrl.match(/zoom\.us\/j\/(\d+)/);
-          if (match) {
-            deepLink = `zoommtg://zoom.us/join?confno=${match[1]}`;
-          }
-        } else if (lower.includes('teams.microsoft.com') || lower.includes('teams.live.com')) {
-          deepLink = meetingUrl.replace('https://', 'msteams://');
-        }
-        // Google Meet has no reliable deep-link scheme - open in browser tab
-        if (deepLink) {
-          window.location.href = deepLink;
-          // Fallback to browser tab after 2s if scheme did not open
-          setTimeout(() => window.open(meetingUrl, '_blank'), 2000);
-        } else {
-          window.open(meetingUrl, '_blank');
-        }
-      }
-
+      // The meeting was opened on the Send click (see handleSendBot), before this async work,
+      // so pop-up blockers allow it. Nothing else opens here.
       setStep("live");
       setElapsed(0);
     },
     onError: (error: Error) => {
-      discardReservedMeetingNotesPopout(reservedNotesPopoutRef.current);
-      reservedNotesPopoutRef.current = null;
       const raw = error.message || "";
       const withoutStatus = raw.replace(/^\d{3}:\s*/, "");
       let display = withoutStatus;
@@ -747,9 +698,11 @@ export function LiveBotModal({
   });
 
   const handleSendBot = () => {
-    // Reserve the notes companion in this click gesture - async deploy would otherwise be blocked.
-    discardReservedMeetingNotesPopout(reservedNotesPopoutRef.current);
-    reservedNotesPopoutRef.current = reserveMeetingNotesPopout();
+    // Open the meeting inside this click, before the bot is sent: browsers block a new
+    // tab opened after an await. The meeting notes pad no longer opens on its own.
+    if (meetingUrl && /^https:\/\//i.test(meetingUrl)) {
+      window.open(meetingUrl, "_blank", "noopener,noreferrer");
+    }
     // Ask now (needs this click) so the "LegalNote is in" alert can show later.
     void askForMeetingAlerts();
     deployMutation.mutate();

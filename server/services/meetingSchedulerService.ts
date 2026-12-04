@@ -20,6 +20,8 @@ import { isInMeetingLiveWindow } from '@shared/meetingBotRejoin';
 import type { MeetingImport } from '@shared/schema';
 import { isReceivedCalendarMeeting, withCalendarOrganizer } from '@shared/meetingAttendees';
 import { consentScriptFor } from '@shared/matterKinds';
+import { activeBotRefusalMessage, isBotStillActive, isSameMeetingLink } from '@shared/botSendGuard';
+import { initialBotTileState } from '@shared/botTile';
 import {
   detectMeetingPlatform,
   extractMeetingLink,
@@ -554,7 +556,7 @@ export class MeetingSchedulerService {
    */
   async sendBotFromCard(
     meeting: ScheduledMeeting,
-  ): Promise<{ success: boolean; reason?: string; importId?: string; botId?: string; rejoin?: boolean }> {
+  ): Promise<{ success: boolean; reason?: string; importId?: string; botId?: string; rejoin?: boolean; alreadyActive?: boolean }> {
     return this.sendBot(meeting, { manual: true });
   }
 
@@ -563,13 +565,20 @@ export class MeetingSchedulerService {
     if (previous.botStatus === 'left_consent_declined' || isConsentDeclinedImportMessage(previous.errorMessage)) {
       return 'The client declined recording earlier in this meeting, so LegalNote will not go back in.';
     }
-    const activeStatuses = ['joining', 'joining_call', 'in_waiting_room', 'in_call_not_recording', 'in_call_recording'];
-    if (previous.status === 'live' && previous.botStatus && activeStatuses.includes(previous.botStatus)) {
-      return previous.botStatus === 'in_waiting_room'
-        ? 'LegalNote is already waiting to be admitted. Ask the host to let it in.'
-        : 'LegalNote is already in this meeting.';
-    }
+    if (isBotStillActive(previous)) return activeBotRefusalMessage(previous);
     return null;
+  }
+
+  /**
+   * A bot of this user's that is joining, waiting or in the call for the same
+   * meeting link, wherever it was sent from (card, meeting prompt, Capture).
+   */
+  async findActiveBotForLink(userId: string, meetingUrl: string | null | undefined): Promise<MeetingImport | undefined> {
+    if (!meetingUrl) return undefined;
+    const imports = await storage.getMeetingImportsByUser(userId);
+    return imports
+      .filter((imp) => imp.recallBotId && isSameMeetingLink(imp.meetingUrl, meetingUrl) && isBotStillActive(imp))
+      .sort((a, b) => new Date(b.createdAt as any).getTime() - new Date(a.createdAt as any).getTime())[0];
   }
 
   /** The earlier part a new bot should continue: one that recorded and is not finished processing. */
@@ -585,7 +594,7 @@ export class MeetingSchedulerService {
   private async sendBot(
     meeting: ScheduledMeeting,
     opts: { manual: boolean },
-  ): Promise<{ success: boolean; reason?: string; importId?: string; botId?: string; rejoin?: boolean }> {
+  ): Promise<{ success: boolean; reason?: string; importId?: string; botId?: string; rejoin?: boolean; alreadyActive?: boolean }> {
     if (consentDeclinedBlocksBot(meeting.consentStatus)) {
       console.log(`[MEETING_SCHEDULER] Skipping bot deploy for meeting ${meeting.id} - recording declined by email`);
       return { success: false, reason: CONSENT_DECLINED_BOT_MESSAGE };
@@ -623,7 +632,25 @@ export class MeetingSchedulerService {
       : undefined;
     if (previous) {
       const blocked = this.previousPartBlocksSend(previous);
-      if (blocked) return { success: false, reason: blocked };
+      if (blocked) {
+        return isBotStillActive(previous)
+          ? { success: false, reason: blocked, alreadyActive: true, importId: previous.id, botId: previous.recallBotId || undefined }
+          : { success: false, reason: blocked };
+      }
+    }
+    // One bot per meeting: a bot sent for the same link from anywhere else counts too.
+    const sameLink = await this.findActiveBotForLink(meeting.userId, meeting.meetingUrl);
+    if (sameLink) {
+      if (meeting.meetingImportId !== sameLink.id) {
+        await storage.updateScheduledMeeting(meeting.id, { meetingImportId: sameLink.id, recallBotId: sameLink.recallBotId });
+      }
+      return {
+        success: false,
+        reason: activeBotRefusalMessage(sameLink),
+        alreadyActive: true,
+        importId: sameLink.id,
+        botId: sameLink.recallBotId || undefined,
+      };
     }
     const continues = opts.manual && this.isContinuablePart(previous) ? previous : undefined;
 
@@ -632,8 +659,10 @@ export class MeetingSchedulerService {
     try {
       await storage.updateScheduledMeeting(meeting.id, { botStatus: 'waiting' });
 
-      // Consent is taken in the meeting, so the bot's picture starts on "Awaiting consent".
-      const bot = await recallService.createBot(meeting.meetingUrl, 'LegalNote', { tile: 'awaiting_consent' });
+      // Consent is taken in the meeting, so the picture starts on "Awaiting consent",
+      // unless this is a rejoin where consent was already given.
+      const tile = initialBotTileState({ consentMode: 'in_meeting', consentConfirmed: continues?.consentConfirmed });
+      const bot = await recallService.createBot(meeting.meetingUrl, 'LegalNote', { tile });
       const platform = recallService.detectMeetingPlatform(meeting.meetingUrl);
 
       // Participant notice when the linked matter's meeting type means the client is not there.

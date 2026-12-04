@@ -18,6 +18,8 @@ import RecordingControlCenter, {
 } from "@/components/RecordingControlCenter";
 import { useLiveBotSession, type LiveBotPhase } from "@/contexts/LiveBotSessionContext";
 import { useMeetingNotesPopout } from "@/hooks/useMeetingNotesPopout";
+import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
+import { alertLegalNoteAdmitted, alertLegalNoteWaiting } from "@/lib/meetingAlerts";
 import { createProcessingStepTimer } from "@/lib/processingStepTimer";
 import {
   flushMeetingNotesToCase,
@@ -71,6 +73,8 @@ export function LiveBotSessionIndicator() {
   const {
     session,
     phase,
+    botStatus,
+    consentConfirmed,
     elapsedSeconds,
     waitRemainingLabel,
     panelOpen,
@@ -88,6 +92,8 @@ export function LiveBotSessionIndicator() {
   const [processingStep, setProcessingStep] = useState<ProcessingStep>("saving");
   const [didToastEnd, setDidToastEnd] = useState(false);
   const flushedRef = useRef<string | null>(null);
+  // The notes pad stays closed until the solicitor asks for it: the consent step comes first.
+  const [notesOpen, setNotesOpen] = useState(false);
   const autoMinimizedRef = useRef<string | null>(null);
 
   const notesActive =
@@ -160,7 +166,21 @@ export function LiveBotSessionIndicator() {
 
   useEffect(() => {
     if (!session) autoMinimizedRef.current = null;
+    setNotesOpen(false);
   }, [session?.importId]);
+
+  const consentInMeeting = !!session && session.consentMode !== "pre_confirmed";
+  const waitingToBeAdmitted = !!session && phase === "waiting" && botStatus === "in_waiting_room";
+
+  // Wherever the solicitor is, tell them when LegalNote needs admitting and when it's in.
+  useEffect(() => {
+    if (!session) return;
+    if (waitingToBeAdmitted) alertLegalNoteWaiting({ importId: session.importId });
+  }, [session?.importId, waitingToBeAdmitted]);
+  useEffect(() => {
+    if (!session || !consentInMeeting || consentConfirmed || phase !== "recording") return;
+    alertLegalNoteAdmitted({ importId: session.importId });
+  }, [session?.importId, consentInMeeting, consentConfirmed, phase]);
 
   // Flush solicitor notes into the matter Notes section when the call ends
   useEffect(() => {
@@ -378,6 +398,25 @@ export function LiveBotSessionIndicator() {
             )
           }
         >
+          {waitingToBeAdmitted && (
+            <p
+              className="mx-4 mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:text-amber-300"
+              data-testid="text-live-bot-waiting-admit"
+            >
+              LegalNote is waiting to be admitted. Let it in from your meeting's waiting room or lobby.
+            </p>
+          )}
+          {/* The consent script and buttons, wherever the solicitor is in the app. */}
+          {notesActive && consentInMeeting && (
+            <div className="px-4 pb-3" data-testid="live-bot-consent-step">
+              <InMeetingConsentPanel
+                key={session.importId}
+                importId={session.importId}
+                caseId={session.caseId}
+                compact
+              />
+            </div>
+          )}
           {notesActive && popoutOpen && (
             <div
               className="space-y-2.5 px-4 pb-4 pt-1"
@@ -406,7 +445,18 @@ export function LiveBotSessionIndicator() {
               </div>
             </div>
           )}
-          {notesActive && !popoutOpen && (
+          {notesActive && !popoutOpen && !notesOpen && (
+            <div className="px-4 pb-4">
+              <ControlCenterActionButton
+                variant="outline"
+                onClick={() => setNotesOpen(true)}
+                data-testid="button-open-meeting-notes"
+              >
+                Take meeting notes
+              </ControlCenterActionButton>
+            </div>
+          )}
+          {notesActive && !popoutOpen && notesOpen && (
             <div className="max-h-[min(48vh,400px)] overflow-hidden">
               <MeetingNotesCapture
                 draftKey={draftKey}
@@ -414,7 +464,7 @@ export function LiveBotSessionIndicator() {
                 elapsedSeconds={elapsedSeconds}
                 active
                 variant="inline"
-                defaultOpen={phase === "recording"}
+                defaultOpen
                 liveLabel={phase === "recording" ? "Recording" : phaseLabel(phase)}
                 onPopOut={handlePopOut}
                 className="min-h-[240px] h-[min(44vh,360px)] rounded-none border-0 shadow-none"

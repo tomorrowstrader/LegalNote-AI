@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useJoinWithLegalNote } from "@/hooks/useJoinWithLegalNote";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
@@ -91,7 +92,9 @@ export function UpcomingMeetingPrompt({ blocked = false }: { blocked?: boolean }
   const [now, setNow] = useState(() => Date.now());
   const [suppressed, setSuppressed] = useState(false);
   const [liveBotOpen, setLiveBotOpen] = useState(false);
+  const joinWithLegalNote = useJoinWithLegalNote();
   const [joinTarget, setJoinTarget] = useState<{
+    meetingId: string;
     meetingUrl: string;
     caseId?: string;
     caseTitle?: string;
@@ -179,6 +182,7 @@ export function UpcomingMeetingPrompt({ blocked = false }: { blocked?: boolean }
       }
     }
     setJoinTarget({
+      meetingId: active.meeting.id,
       meetingUrl: url || "",
       caseId: allocateLater ? undefined : (active.meeting.caseId || undefined),
       caseTitle: allocateLater ? undefined : (linkedCase?.title || active.meeting.title || undefined),
@@ -245,7 +249,7 @@ export function UpcomingMeetingPrompt({ blocked = false }: { blocked?: boolean }
                   </div>
                   {active!.offset === 1 && (
                     <p className="text-xs text-amber-700 dark:text-amber-400">
-                      LegalNote is not in the call until you send it. Continue to send LegalNote and join the meeting.
+                      Join now with LegalNote opens the meeting and sends LegalNote in. Admit it when it arrives.
                     </p>
                   )}
                 </div>
@@ -284,7 +288,16 @@ export function UpcomingMeetingPrompt({ blocked = false }: { blocked?: boolean }
                   </Button>
                   <Button
                     className="w-full sm:w-auto"
-                    onClick={() => handleJoinWithLegalNote(false)}
+                    onClick={() => {
+                      // One click: open the meeting and send LegalNote in. Only when the link
+                      // is missing does it fall back to the step-by-step window.
+                      const url = getSafeHttpsMeetingUrl(active!.meeting.meetingUrl);
+                      if (!url) return handleJoinWithLegalNote(false);
+                      markDismissed(active!.meeting.id, active!.offset);
+                      setSuppressed(true);
+                      void joinWithLegalNote.join(active!.meeting, url);
+                    }}
+                    disabled={joinWithLegalNote.pending}
                     data-testid="button-meeting-prompt-join"
                   >
                     <Video className="w-4 h-4 mr-1" />
@@ -308,6 +321,7 @@ export function UpcomingMeetingPrompt({ blocked = false }: { blocked?: boolean }
         initialMeetingUrl={joinTarget?.meetingUrl}
         suggestedClientName={joinTarget?.suggestedClientName}
         allocateLater={joinTarget?.allocateLater}
+        scheduledMeetingId={joinTarget?.meetingId}
       />
     </>
   );
