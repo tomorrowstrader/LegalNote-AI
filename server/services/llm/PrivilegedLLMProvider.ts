@@ -14,6 +14,12 @@ export interface PrivilegedLLMResult {
   stopReason?: string;
 }
 
+/** A page image sent with the prompt (handwritten notes). PNG or JPEG only. */
+export interface PrivilegedLLMImage {
+  format: 'png' | 'jpeg';
+  bytes: Uint8Array;
+}
+
 export interface PrivilegedLLMGenerateOptions {
   systemPrompt: string;
   userPrompt: string;
@@ -23,6 +29,8 @@ export interface PrivilegedLLMGenerateOptions {
   /** Omitted when the target model rejects sampling params. */
   temperature?: number;
   responseFormat?: 'json_object';
+  /** Images placed before the prompt text. */
+  images?: PrivilegedLLMImage[];
 }
 
 export interface PrivilegedLLMProvider {

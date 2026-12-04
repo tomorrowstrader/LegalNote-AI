@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileText, Gavel, ListTodo, Loader2, Undo2, Lightbulb } from "lucide-react";
+import { FileText, Gavel, ListTodo, Loader2, Undo2, Lightbulb, PenLine } from "lucide-react";
 import "./meetingStrip.css";
 import { useLiveImport } from "@/hooks/useLiveImport";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
@@ -157,6 +157,16 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
               </button>
             ))}
           </div>
+          <a
+            className="lns-flag lns-wg"
+            href={`/write?importId=${importId}&window=1`}
+            target="_blank"
+            rel="noopener"
+            data-testid="link-strip-write"
+          >
+            <span className="lns-flag-ic"><PenLine /></span>
+            Write by hand
+          </a>
           <form
             className="lns-noteform"
             onSubmit={(e) => {
@@ -188,6 +198,19 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         <p className="lns-msg" data-error={message.error ? "1" : undefined} role="status">
           {message.text}
         </p>
+      )}
+
+      {imp && !live && (
+        <a
+          className="lns-flag lns-wg"
+          href={`/write?importId=${importId}&window=1`}
+          target="_blank"
+          rel="noopener"
+          data-testid="link-strip-write-after"
+        >
+          <span className="lns-flag-ic"><PenLine /></span>
+          Write up by hand
+        </a>
       )}
 
       {moments.length > 0 && (

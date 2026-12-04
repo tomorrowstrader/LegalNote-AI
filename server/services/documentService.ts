@@ -1,5 +1,6 @@
 import { getPrivilegedLLMProvider } from './llm/providerFactory';
 import { formatMarkedMomentsForNote, type MarkedMoment } from "@shared/markedMoments";
+import { formatHandwrittenNotesForNote, HANDWRITTEN_SPEAKER, type HandwrittenPageForNote } from "@shared/ink";
 import { privilegedComplete } from './llm/privilegedComplete';
 import { ALL_RECORDING_TYPES } from '@shared/recordingTypes';
 import {
@@ -784,6 +785,8 @@ export interface CaseMetadata {
   relationshipDurations?: RelationshipDurationResult;
   /** Points the fee earner flagged during the meeting, placed on the audio. */
   markedMoments?: MarkedMoment[];
+  /** The fee earner's own handwritten notes for this meeting (shared/ink.ts). Attendance notes only. */
+  handwrittenNotes?: HandwrittenPageForNote[];
 }
 
 const NOT_DISCUSSED_PHRASE = 'This was not discussed on this occasion.';
@@ -1919,6 +1922,14 @@ ${transcript}`,
         ? formatMarkedMomentsForNote(metadata.markedMoments, utterances)
         : "";
     if (flaggedBlock) transcript = `${transcript}\n\n${flaggedBlock}`;
+
+    // The fee earner's handwritten notes, attributed to them. Skipped when the handwriting is
+    // already the source text (a meeting with no recording). Client letters never get this block.
+    const handwrittenBlock =
+      metadata.handwrittenNotes?.length && !transcript.includes(`[${HANDWRITTEN_SPEAKER}]`)
+        ? formatHandwrittenNotesForNote(metadata.handwrittenNotes)
+        : "";
+    if (handwrittenBlock) transcript = `${transcript}\n\n${handwrittenBlock}`;
 
     let result: DocumentGenerationResult;
     switch (recordingType) {

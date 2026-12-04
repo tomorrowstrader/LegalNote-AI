@@ -1,4 +1,5 @@
 import { ParkedRecordingsCard } from "@/components/ParkedRecordingsCard";
+import { UnfiledPagesCard } from "@/components/ink/UnfiledPagesCard";
 import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { useState, useMemo, useEffect } from "react";
 import { FileText, Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ClipboardCheck, Eye, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
@@ -607,6 +608,9 @@ export default function Dashboard() {
 
         {/* Quick Records set aside with "File later" */}
         <ParkedRecordingsCard />
+
+        {/* Handwritten pages written away from a matter, waiting to be filed */}
+        <UnfiledPagesCard />
 
         {/* Unassigned Recordings - above Case Files so assignment isn't buried */}
         {unassignedImports && unassignedImports.length > 0 && (

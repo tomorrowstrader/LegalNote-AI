@@ -87,6 +87,7 @@ import BookedPage from "@/pages/talk/BookedPage";
 import DemoGenerator from "@/pages/DemoGenerator";
 import MeetingNotesPopout from "@/pages/MeetingNotesPopout";
 import MeetingStripPage from "@/pages/MeetingStripPage";
+import InkWritePage from "@/pages/InkWritePage";
 import { isMeetingStripRoute } from "@/lib/meetingStrip";
 import { isFeatureVisible } from "@/lib/features";
 import { useFeatureVisibility } from "@/hooks/useFeatureVisibility";
@@ -255,6 +256,7 @@ function Router() {
         <>
           <Route path="/meeting-notes-popout" component={MeetingNotesPopout} />
           <Route path="/meeting-strip" component={MeetingStripPage} />
+          <Route path="/write" component={InkWritePage} />
           <Route path="/" component={Dashboard} />
           <Route path="/capture" component={Capture} />
           <Route path="/new-note" component={() => <RedirectTo to="/capture" />} />

@@ -18,3 +18,12 @@ describe('resolveBedrockRequestTimeoutMs', () => {
     expect(resolveBedrockRequestTimeoutMs(undefined, 'not-a-number')).toBe(900_000);
   });
 });
+
+describe('buildUserContentBlocks with images', () => {
+  it('puts page images before the prompt text', async () => {
+    const { buildUserContentBlocks } = await import('./BedrockProvider');
+    const bytes = new Uint8Array([1, 2, 3]);
+    const blocks = buildUserContentBlocks('Read this page', undefined, [{ format: 'png', bytes }]);
+    expect(blocks).toEqual([{ image: { format: 'png', source: { bytes } } }, { text: 'Read this page' }]);
+  });
+});

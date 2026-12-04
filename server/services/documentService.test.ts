@@ -516,3 +516,27 @@ describe('DocumentService further version revision', () => {
     expect(request.userPrompt).not.toContain('FEE EARNER INSTRUCTION FOR THIS FURTHER VERSION:');
   });
 });
+
+describe('handwritten notes in the attendance note', () => {
+  const pages = [{ source: 'stylus' as const, lines: [{ text: 'Client to send ID by Friday', uncertain: [], y: 0.1 }] }];
+
+  it('adds the fee earner\'s handwriting, attributed, to the note input', async () => {
+    const service = new DocumentService();
+    const spy = vi.spyOn(service, 'generateFileNote').mockResolvedValue({ content: 'x' } as any);
+    await service.generateDocumentByRecordingType('file_note', '[Speaker A]: Hello', { ...metadata, handwrittenNotes: pages });
+    const sent = spy.mock.calls[0][0] as string;
+    expect(sent).toContain("THE FEE EARNER'S OWN HANDWRITTEN NOTES");
+    expect(sent).toContain('- Client to send ID by Friday');
+  });
+
+  it('does not repeat handwriting that is already the source text', async () => {
+    const service = new DocumentService();
+    const spy = vi.spyOn(service, 'generateFileNote').mockResolvedValue({ content: 'x' } as any);
+    await service.generateDocumentByRecordingType(
+      'file_note',
+      '[Fee earner (handwritten note)]: Client to send ID by Friday',
+      { ...metadata, handwrittenNotes: pages },
+    );
+    expect(spy.mock.calls[0][0] as string).not.toContain("THE FEE EARNER'S OWN HANDWRITTEN NOTES");
+  });
+});

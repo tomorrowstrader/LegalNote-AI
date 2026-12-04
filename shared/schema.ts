@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, text, varchar, timestamp, boolean, integer, jsonb, unique, numeric } from "drizzle-orm/pg-core";
 import type { MarkedMoment } from "./markedMoments";
+import type { AudioClock, ClockCheck, InkLine, InkStroke } from "./ink";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { verificationWarningSchema, type VerificationWarning } from "./verificationWarnings";
@@ -396,6 +397,8 @@ export const meetingSessions = pgTable("meeting_sessions", {
   createdBy: varchar("created_by").notNull().references(() => users.id),
   /** Flagged points placed on the kept audio, used when the attendance note is written. */
   markedMoments: jsonb("marked_moments").$type<MarkedMoment[]>().default([]),
+  /** Server time to kept-audio mapping, for placing handwritten lines (shared/ink.ts). */
+  audioClock: jsonb("audio_clock").$type<AudioClock | null>(),
 });
 
 export const transcripts = pgTable("transcripts", {
@@ -727,7 +730,47 @@ export const meetingImports = pgTable("meeting_imports", {
   holdForRejoinUntil: timestamp("hold_for_rejoin_until"),
   /** Points the solicitor flagged from the meeting strip (shared/markedMoments.ts). */
   markedMoments: jsonb("marked_moments").$type<MarkedMoment[]>().default([]),
+  /** Server time to kept-audio mapping, for placing handwritten lines (shared/ink.ts). */
+  audioClock: jsonb("audio_clock").$type<AudioClock | null>(),
 });
+
+/**
+ * Handwritten pages (shared/ink.ts): stylus, photographed page or smart pen.
+ * The strokes or photo are the record; recognised text is an index to them.
+ * caseId is null while a page waits in the fee earner's Unfiled pages tray.
+ */
+export const inkPages = pgTable("ink_pages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  caseId: varchar("case_id").references(() => cases.id),
+  meetingSessionId: varchar("meeting_session_id").references(() => meetingSessions.id),
+  /** A live bot meeting whose session is made when the recording is processed. */
+  meetingImportId: varchar("meeting_import_id"),
+  source: text("source").notNull(), // stylus | photo | neolab_live | neolab_offline
+  pageRef: text("page_ref"), // Ncode section.owner.note.page, or null
+  pageNumber: integer("page_number").notNull().default(1),
+  status: text("status").notNull().default("open"), // open | closed
+  strokes: jsonb("strokes").$type<InkStroke[]>().notNull().default([]),
+  strokeCount: integer("stroke_count").notNull().default(0),
+  dotCount: integer("dot_count").notNull().default(0),
+  firstWrittenAt: timestamp("first_written_at"),
+  lastWrittenAt: timestamp("last_written_at"),
+  closedAt: timestamp("closed_at"),
+  contentHash: text("content_hash"),
+  imageKey: text("image_key"),
+  imageMime: text("image_mime"),
+  clockCheck: jsonb("clock_check").$type<ClockCheck | null>(),
+  evidence: text("evidence"),
+  recognitionStatus: text("recognition_status").notNull().default("not_run"), // not_run | processing | done | failed
+  recognisedLines: jsonb("recognised_lines").$type<InkLine[]>(),
+  correctedLines: jsonb("corrected_lines").$type<InkLine[]>(),
+  verifiedAt: timestamp("verified_at"),
+  includeInNote: boolean("include_in_note").notNull().default(true),
+  deviceLabel: text("device_label"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type InkPage = typeof inkPages.$inferSelect;
 
 /** Fee-earner uploaded/pasted transcripts for derivation (no audio / AssemblyAI). */
 export const transcriptImports = pgTable("transcript_imports", {

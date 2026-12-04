@@ -368,6 +368,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Setup Replit Auth
   await setupAuth(app);
 
+  // Handwritten notes (shared/ink.ts): stylus, photographed pages and, later, the smart pen.
+  const { registerInkRoutes } = await import("./inkRoutes");
+  await registerInkRoutes(app);
+
   // Email deep links to /support — unauthenticated users must sign in first.
   // Server redirect works even when an older client bundle lacks SupportRoute.
   app.get("/support", (req, res, next) => {
