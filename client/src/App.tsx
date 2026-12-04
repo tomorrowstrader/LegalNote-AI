@@ -84,6 +84,8 @@ import TalkPage from "@/pages/talk/TalkPage";
 import BookedPage from "@/pages/talk/BookedPage";
 import DemoGenerator from "@/pages/DemoGenerator";
 import MeetingNotesPopout from "@/pages/MeetingNotesPopout";
+import MeetingStripPage from "@/pages/MeetingStripPage";
+import { isMeetingStripRoute } from "@/lib/meetingStrip";
 import { isFeatureVisible } from "@/lib/features";
 import { useFeatureVisibility } from "@/hooks/useFeatureVisibility";
 import { isMeetingNotesPopoutRoute } from "@/lib/meetingNotesPopout";
@@ -239,6 +241,7 @@ function Router() {
       ) : (
         <>
           <Route path="/meeting-notes-popout" component={MeetingNotesPopout} />
+          <Route path="/meeting-strip" component={MeetingStripPage} />
           <Route path="/" component={Dashboard} />
           <Route path="/capture" component={Capture} />
           <Route path="/new-note" component={() => <RedirectTo to="/capture" />} />
@@ -296,7 +299,7 @@ function AuthenticatedAppContent() {
 
   // The public showroom and the booking pages show no app chrome, even when signed in.
   const isChromelessPublicRoute = location.startsWith("/demo/") || location === "/talk" || location === "/booked" || location.startsWith("/call/");
-  const isNotesPopout = isMeetingNotesPopoutRoute(location);
+  const isNotesPopout = isMeetingNotesPopoutRoute(location) || isMeetingStripRoute(location);
   const isOAuthPopup = isCalendarOAuthPopupWindow();
   const hideAppChrome = isChromelessPublicRoute || isNotesPopout || isFocusMode || isOAuthPopup;
   const recoveryBlocking = showRecoveryModal || showVideoBotRecovery;

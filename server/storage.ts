@@ -93,6 +93,7 @@ import {
 import crypto, { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq, and, or, gte, lte, lt, desc, isNull, isNotNull, not, sql, count, inArray } from "drizzle-orm";
+import type { MarkedMoment } from "@shared/markedMoments";
 import { isNotSupersededDemoMatter, isSupersededDemoMatter } from "./services/demoMatters";
 import { generateDocumentHash } from "./utils/documentHash";
 import { looksLikeRtf, stripRtfToPlainText } from "@shared/stripRtf";
@@ -732,6 +733,10 @@ export interface IStorage {
   getLiveMeetingImports(): Promise<MeetingImport[]>;
   getUnassignedMeetingImports(userId: string): Promise<MeetingImport[]>;
   updateMeetingImport(id: string, updates: Partial<MeetingImport>): Promise<MeetingImport | undefined>;
+  /** Add a flagged point to a live recording, scoped to its owner. Atomic, so quick presses don't overwrite each other. */
+  appendMarkedMoment(importId: string, userId: string, moment: MarkedMoment): Promise<MeetingImport | undefined>;
+  /** Remove a flagged point (undo), scoped to its owner. */
+  removeMarkedMoment(importId: string, userId: string, momentId: string): Promise<MeetingImport | undefined>;
   
   // Pre-Consent Email methods
   createPreConsentEmail(emailData: InsertPreConsentEmail): Promise<PreConsentEmail>;
@@ -2695,6 +2700,12 @@ export class MemStorage implements IStorage {
   }
   
   async updateMeetingImport(_id: string, _updates: Partial<MeetingImport>): Promise<MeetingImport | undefined> {
+    throw new Error("MemStorage does not support meeting imports - use DbStorage");
+  }
+  async appendMarkedMoment(_importId: string, _userId: string, _moment: MarkedMoment): Promise<MeetingImport | undefined> {
+    throw new Error("MemStorage does not support meeting imports - use DbStorage");
+  }
+  async removeMarkedMoment(_importId: string, _userId: string, _momentId: string): Promise<MeetingImport | undefined> {
     throw new Error("MemStorage does not support meeting imports - use DbStorage");
   }
   
@@ -6176,6 +6187,31 @@ export class DbStorage implements IStorage {
       .update(meetingImports)
       .set(updates)
       .where(eq(meetingImports.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async appendMarkedMoment(importId: string, userId: string, moment: MarkedMoment): Promise<MeetingImport | undefined> {
+    const result = await db
+      .update(meetingImports)
+      .set({
+        markedMoments: sql`coalesce(${meetingImports.markedMoments}, '[]'::jsonb) || ${JSON.stringify([moment])}::jsonb`,
+      })
+      .where(and(eq(meetingImports.id, importId), eq(meetingImports.userId, userId)))
+      .returning();
+    return result[0];
+  }
+
+  async removeMarkedMoment(importId: string, userId: string, momentId: string): Promise<MeetingImport | undefined> {
+    const result = await db
+      .update(meetingImports)
+      .set({
+        markedMoments: sql`coalesce((
+          select jsonb_agg(m) from jsonb_array_elements(coalesce(${meetingImports.markedMoments}, '[]'::jsonb)) m
+          where m->>'id' <> ${momentId}
+        ), '[]'::jsonb)`,
+      })
+      .where(and(eq(meetingImports.id, importId), eq(meetingImports.userId, userId)))
       .returning();
     return result[0];
   }

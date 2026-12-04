@@ -1,4 +1,5 @@
 import { clientNameForNote, parseMeetingCast } from "@shared/meetingCast";
+import { parseMarkedMoments } from "@shared/markedMoments";
 import { earliestMeetingTime, formatUkLongDate, toUkIsoDate } from "@shared/meetingTime";
 import { parseInstructionStatus, resolveInstructionsTaken } from "@shared/instructionStatus";
 import { shouldGenerateClientLetter } from "@shared/recordingTypes";
@@ -123,6 +124,7 @@ async function buildMetadata(
       parseInstructionStatus(caseData.instructionStatus),
       meetingSession?.instructionsTaken,
     ),
+    markedMoments: parseMarkedMoments(meetingSession?.markedMoments),
     matterReference: caseData.matterReference || undefined,
     recordingDate: meetingTimestamp
       ? formatUkLongDate(meetingTimestamp)

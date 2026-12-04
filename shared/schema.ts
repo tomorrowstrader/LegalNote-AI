@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, text, varchar, timestamp, boolean, integer, jsonb, unique, numeric } from "drizzle-orm/pg-core";
+import type { MarkedMoment } from "./markedMoments";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { verificationWarningSchema, type VerificationWarning } from "./verificationWarnings";
@@ -386,6 +387,8 @@ export const meetingSessions = pgTable("meeting_sessions", {
   /** Null inherits the matter. True or false is this meeting's own answer. */
   instructionsTaken: boolean("instructions_taken"),
   createdBy: varchar("created_by").notNull().references(() => users.id),
+  /** Flagged points placed on the kept audio, used when the attendance note is written. */
+  markedMoments: jsonb("marked_moments").$type<MarkedMoment[]>().default([]),
 });
 
 export const transcripts = pgTable("transcripts", {
@@ -711,6 +714,8 @@ export const meetingImports = pgTable("meeting_imports", {
   consentConfirmedAt: timestamp("consent_confirmed_at"),
   /** The bot left before the scheduled end: hold processing so a rejoin joins the same note. */
   holdForRejoinUntil: timestamp("hold_for_rejoin_until"),
+  /** Points the solicitor flagged from the meeting strip (shared/markedMoments.ts). */
+  markedMoments: jsonb("marked_moments").$type<MarkedMoment[]>().default([]),
 });
 
 /** Fee-earner uploaded/pasted transcripts for derivation (no audio / AssemblyAI). */

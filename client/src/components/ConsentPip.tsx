@@ -13,7 +13,7 @@ type DocumentPip = {
   window: Window | null;
 };
 
-function documentPip(): DocumentPip | null {
+export function documentPip(): DocumentPip | null {
   if (typeof window === "undefined") return null;
   return (window as unknown as { documentPictureInPicture?: DocumentPip }).documentPictureInPicture ?? null;
 }
@@ -23,7 +23,7 @@ export function consentPipSupported(): boolean {
 }
 
 /** Bring the app's styles (Tailwind, theme class) into the small window. */
-function copyStyles(target: Window): void {
+export function copyStyles(target: Window): void {
   for (const sheet of Array.from(document.styleSheets)) {
     try {
       const css = Array.from(sheet.cssRules).map((r) => r.cssText).join("\n");
@@ -43,15 +43,18 @@ function copyStyles(target: Window): void {
   target.document.body.className = "bg-background text-foreground p-3";
 }
 
-export function useConsentPip() {
+export function useConsentPip(options: { width?: number; height?: number; title?: string } = {}) {
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
+  const width = options.width ?? 380;
+  const height = options.height ?? 360;
+  const title = options.title ?? "LegalNote consent";
 
   const open = useCallback(async () => {
     const api = documentPip();
     if (!api) return false;
     try {
-      const win = await api.requestWindow({ width: 380, height: 360 });
-      win.document.title = "LegalNote consent";
+      const win = await api.requestWindow({ width, height });
+      win.document.title = title;
       copyStyles(win);
       win.addEventListener("pagehide", () => setPipWindow(null), { once: true });
       setPipWindow(win);
@@ -60,7 +63,7 @@ export function useConsentPip() {
       // Needs a click, and only one small window per tab.
       return false;
     }
-  }, []);
+  }, [width, height, title]);
 
   const close = useCallback(() => {
     pipWindow?.close();

@@ -12408,6 +12408,57 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
   // The solicitor is about to read the consent script. Audio before this moment
   // (small talk) is not kept; the consent clip starts here. First press counts.
+  // Flag a point from the meeting strip ("Undertaking given", ...). Stamped with server time,
+  // placed on the kept audio when the recording is processed, and used by the attendance note.
+  app.post("/api/recall/import/:importId/moments", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { isMarkedMomentKind, cleanMomentText, parseMarkedMoments, MAX_MARKED_MOMENTS } = await import("@shared/markedMoments");
+      const importData = await storage.getMeetingImport(req.params.importId);
+      if (!importData || importData.userId !== userId) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+      if (importData.status !== "live") {
+        return res.status(409).json({ message: "This meeting has finished, so points can no longer be flagged." });
+      }
+      const kind = req.body?.kind;
+      if (!isMarkedMomentKind(kind)) {
+        return res.status(400).json({ message: "Unknown kind of point" });
+      }
+      const text = cleanMomentText(req.body?.text);
+      if (kind === "note" && !text) {
+        return res.status(400).json({ message: "Type a note first" });
+      }
+      if (parseMarkedMoments(importData.markedMoments).length >= MAX_MARKED_MOMENTS) {
+        return res.status(409).json({ message: "That's the most points one meeting can hold." });
+      }
+      const { randomUUID } = await import("crypto");
+      const moment = { id: randomUUID(), kind, at: new Date().toISOString(), ...(text ? { text } : {}) };
+      const updated = await storage.appendMarkedMoment(importData.id, userId, moment);
+      res.json({ moment, moments: parseMarkedMoments(updated?.markedMoments) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/recall/import/:importId/moments/:momentId", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { parseMarkedMoments } = await import("@shared/markedMoments");
+      const importData = await storage.getMeetingImport(req.params.importId);
+      if (!importData || importData.userId !== userId) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+      if (importData.status !== "live") {
+        return res.status(409).json({ message: "This meeting has finished, so points can no longer be changed." });
+      }
+      const updated = await storage.removeMarkedMoment(importData.id, userId, String(req.params.momentId));
+      res.json({ moments: parseMarkedMoments(updated?.markedMoments) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/recall/import/:importId/consent-script-started", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;

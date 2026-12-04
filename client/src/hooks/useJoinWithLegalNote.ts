@@ -3,6 +3,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { askForMeetingAlerts } from "@/lib/meetingAlerts";
 import { useLiveBotSessionOptional } from "@/contexts/LiveBotSessionContext";
+import { closeMeetingStrip, openMeetingStripOnTop } from "@/lib/meetingStrip";
 
 type JoinableMeeting = {
   id: string;
@@ -65,6 +66,9 @@ export function useJoinWithLegalNote() {
         // Cross-origin once loaded; nothing to clear.
       }
     }
+    // Try to put the strip beside the meeting in the same click. Browsers that allow only
+    // one window per click refuse quietly, and the widget offers it with its own button.
+    void openMeetingStripOnTop();
     void askForMeetingAlerts();
     setPending(true);
     try {
@@ -90,6 +94,7 @@ export function useJoinWithLegalNote() {
         }
       } else {
         if (meetingTab && !meetingUrl) meetingTab.close();
+        closeMeetingStrip();
         toast({
           title: "LegalNote couldn't join",
           description: getApiErrorMessage(error, "Please try again in a moment."),

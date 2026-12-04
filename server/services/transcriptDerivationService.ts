@@ -1,4 +1,5 @@
 import { clientNameForNote, parseMeetingCast } from "@shared/meetingCast";
+import { parseMarkedMoments } from "@shared/markedMoments";
 import { earliestMeetingTime, formatUkLongDate, toUkIsoDate } from "@shared/meetingTime";
 import { parseInstructionStatus, resolveInstructionsTaken } from "@shared/instructionStatus";
 import { DocumentService, type CaseMetadata } from "./documentService";
@@ -196,6 +197,7 @@ async function buildMetadata(
     clientName: clientNameForNote(params.caseData.clientName, meetingCast),
     matterClientName: params.caseData.clientName,
     meetingCast,
+    markedMoments: parseMarkedMoments(params.meetingSession?.markedMoments),
     instructionsTaken: resolveInstructionsTaken(
       parseInstructionStatus(params.caseData.instructionStatus),
       params.meetingSession?.instructionsTaken,

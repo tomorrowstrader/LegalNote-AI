@@ -12,13 +12,20 @@ import {
 import MeetingToMatterProcessingOverlay, {
   type ProcessingStep,
 } from "@/components/MeetingToMatterProcessingOverlay";
-import MeetingNotesCapture from "@/components/MeetingNotesCapture";
 import RecordingControlCenter, {
   ControlCenterActionButton,
 } from "@/components/RecordingControlCenter";
 import { useLiveBotSession, type LiveBotPhase } from "@/contexts/LiveBotSessionContext";
 import { useMeetingNotesPopout } from "@/hooks/useMeetingNotesPopout";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
+import { MeetingStrip } from "@/components/MeetingStrip";
+import { PipPortal } from "@/components/ConsentPip";
+import {
+  closeMeetingStrip,
+  openMeetingStripOnTop,
+  openMeetingStripWindow,
+  useMeetingStripWindow,
+} from "@/lib/meetingStrip";
 import { alertLegalNoteAdmitted, alertLegalNoteWaiting } from "@/lib/meetingAlerts";
 import { createProcessingStepTimer } from "@/lib/processingStepTimer";
 import {
@@ -92,8 +99,7 @@ export function LiveBotSessionIndicator() {
   const [processingStep, setProcessingStep] = useState<ProcessingStep>("saving");
   const [didToastEnd, setDidToastEnd] = useState(false);
   const flushedRef = useRef<string | null>(null);
-  // The notes pad stays closed until the solicitor asks for it: the consent step comes first.
-  const [notesOpen, setNotesOpen] = useState(false);
+  const stripWindow = useMeetingStripWindow();
   const autoMinimizedRef = useRef<string | null>(null);
 
   const notesActive =
@@ -103,7 +109,6 @@ export function LiveBotSessionIndicator() {
   const draftKey = session ? liveBotDraftKey(session.importId) : null;
   const {
     popoutOpen,
-    openPopout,
     focusPopout,
     closePopout,
   } = useMeetingNotesPopout(draftKey, {
@@ -113,17 +118,25 @@ export function LiveBotSessionIndicator() {
     elapsedSeconds,
   });
 
-  const handlePopOut = () => {
-    const ok = openPopout();
-    if (!ok) {
-      toast({
-        title: "Could not open notes window",
-        description: "Allow pop-ups for LegalNote, then try again.",
-        variant: "destructive",
-        duration: 6000,
-      });
-    }
+  // On-top strip on Chrome and Edge; an ordinary window at the screen's right edge elsewhere.
+  const handleOpenStrip = () => {
+    if (!session) return;
+    void openMeetingStripOnTop().then((ok) => {
+      if (ok) return;
+      if (!openMeetingStripWindow(session.importId, session.caseTitle)) {
+        toast({
+          title: "Couldn't open the LegalNote strip",
+          description: "Allow pop-ups for LegalNote, then try again.",
+          variant: "destructive",
+        });
+      }
+    });
   };
+
+  // Close the strip once the meeting is over.
+  useEffect(() => {
+    if (!notesActive && stripWindow) closeMeetingStrip();
+  }, [notesActive, stripWindow]);
 
   const showFloating =
     !!session &&
@@ -166,7 +179,6 @@ export function LiveBotSessionIndicator() {
 
   useEffect(() => {
     if (!session) autoMinimizedRef.current = null;
-    setNotesOpen(false);
   }, [session?.importId]);
 
   const consentInMeeting = !!session && session.consentMode !== "pre_confirmed";
@@ -406,16 +418,45 @@ export function LiveBotSessionIndicator() {
               LegalNote is waiting to be admitted. Let it in from your meeting's waiting room or lobby.
             </p>
           )}
-          {/* The consent script and buttons, wherever the solicitor is in the app. */}
-          {notesActive && consentInMeeting && (
-            <div className="px-4 pb-3" data-testid="live-bot-consent-step">
-              <InMeetingConsentPanel
-                key={session.importId}
-                importId={session.importId}
-                caseId={session.caseId}
-                compact
-              />
+          {/* The strip beside the meeting: status, consent, and flags for the moments that matter. */}
+          {notesActive && stripWindow && (
+            <PipPortal pipWindow={stripWindow}>
+              <MeetingStrip importId={session.importId} caseTitle={session.caseTitle} />
+            </PipPortal>
+          )}
+          {notesActive && stripWindow ? (
+            <div className="space-y-2 px-4 pb-4" data-testid="live-bot-strip-open">
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                The LegalNote strip is beside your meeting, with the consent step and the flag buttons.
+              </p>
+              <ControlCenterActionButton variant="outline" onClick={closeMeetingStrip} data-testid="button-close-meeting-strip">
+                Bring it back here
+              </ControlCenterActionButton>
             </div>
+          ) : (
+            notesActive && (
+              <div className="space-y-3 px-4 pb-4">
+                <ControlCenterActionButton
+                  variant="outline"
+                  onClick={handleOpenStrip}
+                  data-testid="button-open-meeting-strip"
+                >
+                  Keep LegalNote beside meeting
+                </ControlCenterActionButton>
+                {/* The consent script and buttons, wherever the solicitor is in the app. */}
+                {consentInMeeting && (
+                  <div data-testid="live-bot-consent-step">
+                    <InMeetingConsentPanel
+                      key={session.importId}
+                      importId={session.importId}
+                      caseId={session.caseId}
+                      compact
+                      pipMode
+                    />
+                  </div>
+                )}
+              </div>
+            )
           )}
           {notesActive && popoutOpen && (
             <div
@@ -443,32 +484,6 @@ export function LiveBotSessionIndicator() {
                   Dock notes here
                 </ControlCenterActionButton>
               </div>
-            </div>
-          )}
-          {notesActive && !popoutOpen && !notesOpen && (
-            <div className="px-4 pb-4">
-              <ControlCenterActionButton
-                variant="outline"
-                onClick={() => setNotesOpen(true)}
-                data-testid="button-open-meeting-notes"
-              >
-                Take meeting notes
-              </ControlCenterActionButton>
-            </div>
-          )}
-          {notesActive && !popoutOpen && notesOpen && (
-            <div className="max-h-[min(48vh,400px)] overflow-hidden">
-              <MeetingNotesCapture
-                draftKey={draftKey}
-                caseTitle={session.caseTitle}
-                elapsedSeconds={elapsedSeconds}
-                active
-                variant="inline"
-                defaultOpen
-                liveLabel={phase === "recording" ? "Recording" : phaseLabel(phase)}
-                onPopOut={handlePopOut}
-                className="min-h-[240px] h-[min(44vh,360px)] rounded-none border-0 shadow-none"
-              />
             </div>
           )}
         </RecordingControlCenter>

@@ -1,4 +1,5 @@
 import { getPrivilegedLLMProvider } from './llm/providerFactory';
+import { formatMarkedMomentsForNote, type MarkedMoment } from "@shared/markedMoments";
 import { privilegedComplete } from './llm/privilegedComplete';
 import { ALL_RECORDING_TYPES } from '@shared/recordingTypes';
 import {
@@ -781,6 +782,8 @@ export interface CaseMetadata {
   practiceArea?: string;
   /** Code-computed relationship durations — injected as authoritative facts when present */
   relationshipDurations?: RelationshipDurationResult;
+  /** Points the fee earner flagged during the meeting, placed on the audio. */
+  markedMoments?: MarkedMoment[];
 }
 
 const NOT_DISCUSSED_PHRASE = 'This was not discussed on this occasion.';
@@ -1909,6 +1912,14 @@ ${transcript}`,
     utterances?: Array<{ text: string; start: number; end: number }>,
     revision?: DocumentRevisionContext,
   ): Promise<DocumentGenerationResult> {
+    // Points the fee earner flagged during the meeting, with what was said around each,
+    // so they are recorded accurately. Only what was said is used; see shared/markedMoments.ts.
+    const flaggedBlock =
+      metadata.markedMoments?.length && utterances?.length
+        ? formatMarkedMomentsForNote(metadata.markedMoments, utterances)
+        : "";
+    if (flaggedBlock) transcript = `${transcript}\n\n${flaggedBlock}`;
+
     let result: DocumentGenerationResult;
     switch (recordingType) {
       case 'telephone_call':

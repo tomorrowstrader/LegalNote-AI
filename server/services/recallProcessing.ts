@@ -3,6 +3,7 @@
  * Called by: webhook, cron poller, and manual trigger route.
  */
 import { storage } from '../storage';
+import { parseMarkedMoments, placeMomentsOnAudio, type MarkedMoment } from '@shared/markedMoments';
 import { ObjectStorageService } from '../objectStorage';
 import { applyObjectLegalHoldForNewRecording } from './litigationHoldObjectLockService';
 import { preserveConsentSegmentFromFullAudio } from './consentSegmentService';
@@ -397,6 +398,8 @@ export type PreparedMeetingAudio = {
   /** Seconds of small talk dropped before the consent script. */
   trimmedSeconds: number;
   partIds: string[];
+  /** Points flagged from the meeting strip, placed on the kept audio. */
+  markedMoments: MarkedMoment[];
 };
 
 /**
@@ -410,6 +413,7 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
   const buffers: Buffer[] = [];
   const timing: RecordingPart[] = [];
   const usedIds: string[] = [];
+  const usedMoments: MarkedMoment[][] = [];
   let tailRecordingId: string | undefined;
 
   for (const part of parts) {
@@ -460,6 +464,7 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
 
     buffers.push(buffer);
     usedIds.push(part.id);
+    usedMoments.push(parseMarkedMoments(part.markedMoments));
     timing.push({
       durationSeconds,
       recordingStartedAt: startedAt,
@@ -520,6 +525,22 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
     });
   }
 
+  // A part's offset is only right when every earlier part's length is known.
+  let lengthsKnown = true;
+  const markedMoments = placeMomentsOnAudio(
+    usedMoments.map((moments, i) => {
+      const offsetSeconds = lengthsKnown ? timeline.partOffsets[i] : null;
+      const length = timing[i].durationSeconds;
+      if (!(typeof length === 'number' && length > 0)) lengthsKnown = false;
+      return { moments, recordingStartedAt: timing[i].recordingStartedAt, offsetSeconds };
+    }),
+    trimmedSeconds,
+  );
+  if (markedMoments.length > 0) {
+    // Kept on the last part so a recording filed later (assign) still has them.
+    await storage.updateMeetingImport(tail.id, { markedMoments });
+  }
+
   const firstStart = timing.find((t) => t.recordingStartedAt)?.recordingStartedAt;
   return {
     buffer,
@@ -529,6 +550,7 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
     consentClipSeconds: cut.consentClipSeconds,
     trimmedSeconds,
     partIds: usedIds,
+    markedMoments,
   };
 }
 
@@ -766,6 +788,11 @@ export async function processBotRecording(
     });
     sessionId = resolved.sessionId;
     meetingStart = resolved.meetingStart;
+    // Points flagged from the meeting strip go with the session, for the attendance note.
+    const flagged = parseMarkedMoments(latestImport.markedMoments).filter((m) => m.audioSecond != null);
+    if (flagged.length > 0) {
+      await storage.updateMeetingSession(sessionId, { markedMoments: flagged });
+    }
     if (resolved.created) {
       await storage.createAuditLog({
         eventType: 'meeting_session_created',
