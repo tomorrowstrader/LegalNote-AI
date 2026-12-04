@@ -38,6 +38,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { getSafeHttpsMeetingUrl } from "@/lib/meetingUrl";
+import { isNoReplyFromServer, scheduleIdempotencyKey } from "@shared/scheduleIdempotency";
 import { format } from "date-fns";
 import type { Case, Client, MatterKind, ScheduledMeeting } from "@shared/schema";
 import {
@@ -166,6 +167,8 @@ export default function ScheduleMeetingModal({
   const { toast } = useToast();
   const { user } = useAuth();
   const providerTouched = useRef(false);
+  /** Fresh per opening of the dialog; see scheduleIdempotencyKey. */
+  const scheduleAttemptNonce = useRef(newAttemptNonce());
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("fixed");
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
@@ -224,6 +227,7 @@ export default function ScheduleMeetingModal({
       providerTouched.current = false;
       return;
     }
+    scheduleAttemptNonce.current = newAttemptNonce();
     const slot = nextHalfHourSlot();
     setScheduleMode("fixed");
     setTitle("");
@@ -374,7 +378,7 @@ export default function ScheduleMeetingModal({
         ? selectedClient!.name
         : filledAttendeeRows(attendees)[0]?.name.trim() || guestList[0]?.name;
 
-      return apiRequest<ScheduledMeeting>("POST", "/api/scheduled-meetings", {
+      const payload = {
         title: title.trim(),
         description: description.trim() || undefined,
         startTime: start.toISOString(),
@@ -386,6 +390,10 @@ export default function ScheduleMeetingModal({
         attendees: guestList,
         clientEmail: guestList[0]?.email,
         clientName: primaryName,
+      };
+      return apiRequest<ScheduledMeeting>("POST", "/api/scheduled-meetings", {
+        ...payload,
+        idempotencyKey: scheduleIdempotencyKey(scheduleAttemptNonce.current, payload),
       });
     },
     onSuccess: (meeting) => {
@@ -416,12 +424,40 @@ export default function ScheduleMeetingModal({
       onOpenChange(false);
     },
     onError: (error: Error & { needsCalendarConnection?: boolean }) => {
+      if (error.message?.includes("calendar_reconnect_required")) {
+        // The saved calendar sign-in was revoked or expired: send them to reconnect.
+        queryClient.invalidateQueries({ queryKey: ["/api/oauth/connections"] });
+        toast({
+          title: "Reconnect your calendar",
+          description: getApiErrorMessage(
+            error,
+            "Your calendar connection has expired. Reconnect it, then schedule again.",
+          ),
+          variant: "destructive",
+        });
+        onOpenChange(false);
+        onNeedsCalendarConnection?.();
+        return;
+      }
       if (
         error.message?.includes("not connected") ||
         (error as { needsCalendarConnection?: boolean }).needsCalendarConnection
       ) {
         onOpenChange(false);
         onNeedsCalendarConnection?.();
+        return;
+      }
+      if (isNoReplyFromServer(error?.message)) {
+        // The server may have finished after the proxy gave up. Show what exists now.
+        queryClient.invalidateQueries({ queryKey: ["/api/scheduled-meetings"] });
+        toast({
+          title: "No reply from the server",
+          description:
+            activeProvider === "google"
+              ? "The meeting may have been created. Check Upcoming Meetings first. If it is not there, click Schedule again: it will not make a second meeting."
+              : "The meeting may have been created. Check Upcoming Meetings and your calendar before trying again.",
+          variant: "destructive",
+        });
         return;
       }
       toast({
@@ -1222,3 +1258,11 @@ export default function ScheduleMeetingModal({
     </Dialog>
   );
 }
+
+function newAttemptNonce(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+}
+

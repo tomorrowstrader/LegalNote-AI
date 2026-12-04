@@ -6,6 +6,8 @@ import { computeReminderSchedule } from './reminderScheduler';
 import { ensureFreshOutlookToken } from './oauth';
 import { formatGraphLocalDateTime } from './graphDateTime';
 import { zonedTimeToUtc } from '@shared/discoveryBooking';
+import { isGoogleEventAlreadyExistsError } from './services/meetingIdempotency';
+import { reportCalendarTokenFailure } from './calendarConnectionHealth';
 
 // Calendar integration types
 export interface CalendarEventData {
@@ -102,7 +104,13 @@ async function getValidAccessToken(
   const needsRefresh = !expiresAt || expiresAt.getTime() - now.getTime() < 5 * 60 * 1000;
 
   if (needsRefresh && integration.refreshToken) {
-    const newToken = await refreshGoogleToken(integration.refreshToken, storage, integration);
+    let newToken: string;
+    try {
+      newToken = await refreshGoogleToken(integration.refreshToken, storage, integration);
+    } catch (refreshErr) {
+      void reportCalendarTokenFailure(storage, userId, 'google', refreshErr);
+      throw refreshErr;
+    }
     
     // Fetch updated integration with new token
     const updated = await storage.getCalendarIntegration(userId, 'google');
@@ -357,6 +365,11 @@ export interface MeetingEventData {
   attendees?: Array<{ email: string; name?: string }>;
   /** When true (default if no meetingUrl), mint a Google Meet link on the event */
   createConference?: boolean;
+  /**
+   * Google only: our own event id, derived from the dialog's idempotency key. A retry
+   * of the same click reuses the event Google already made instead of adding another.
+   */
+  googleEventId?: string;
 }
 
 /** Include the join URL in the calendar body so invitees can find it outside the Join button. */
@@ -507,16 +520,41 @@ export async function createMeetingCalendarEvent(
 
     // sendUpdates: none keeps this under the proxy timeout; Google Calendar invites
     // are dispatched below once the Meet URL is known.
-    const response = await withTimeout(
-      calendar.events.insert({
-        calendarId: 'primary',
-        conferenceDataVersion: createConference ? 1 : undefined,
-        sendUpdates: 'none',
-        requestBody: eventBody,
-      }),
-      15000,
-      'Google Meet calendar event create',
-    );
+    const insertEvent = (id?: string) =>
+      withTimeout(
+        calendar.events.insert({
+          calendarId: 'primary',
+          conferenceDataVersion: createConference ? 1 : undefined,
+          sendUpdates: 'none',
+          requestBody: id ? { ...eventBody, id } : eventBody,
+        }),
+        15000,
+        'Google Meet calendar event create',
+      );
+
+    let response: Awaited<ReturnType<typeof insertEvent>>;
+    try {
+      response = await insertEvent(data.googleEventId);
+    } catch (insertErr) {
+      if (!data.googleEventId || !isGoogleEventAlreadyExistsError(insertErr)) throw insertErr;
+      // A previous attempt of this same click already made the event (the browser
+      // never saw the answer). Reuse it rather than creating a duplicate.
+      const existing = await withTimeout(
+        calendar.events.get({
+          calendarId: 'primary',
+          eventId: data.googleEventId,
+        }),
+        8000,
+        'Google Calendar existing event fetch',
+      );
+      if (existing.data.status === 'cancelled') {
+        // The earlier attempt was cleaned up (for example, no Meet link). Start fresh.
+        response = await insertEvent(undefined);
+      } else {
+        console.warn('[CALENDAR] Reusing Google event from an earlier attempt of the same schedule request.');
+        response = existing as typeof response;
+      }
+    }
 
     const eventId = response.data.id || undefined;
     let meetingUrl: string | undefined = data.meetingUrl;
@@ -1180,8 +1218,8 @@ export async function getConnectedProviders(
   userId: string,
   storage: IStorage
 ): Promise<{ 
-  google: { connected: boolean; email?: string; connectedAt?: string }; 
-  outlook: { connected: boolean; email?: string; connectedAt?: string };
+  google: { connected: boolean; needsReconnect: boolean; email?: string; connectedAt?: string }; 
+  outlook: { connected: boolean; needsReconnect: boolean; email?: string; connectedAt?: string };
 }> {
   const googleIntegration = await storage.getCalendarIntegration(userId, 'google');
   const outlookIntegration = await storage.getCalendarIntegration(userId, 'outlook');
@@ -1189,11 +1227,13 @@ export async function getConnectedProviders(
   return {
     google: {
       connected: !!(googleIntegration?.accessToken && googleIntegration.accessToken !== 'replit-managed'),
+      needsReconnect: !!googleIntegration?.needsReconnectSince,
       email: googleIntegration?.accessToken === 'replit-managed' ? undefined : (googleIntegration?.email || undefined),
       connectedAt: googleIntegration?.accessToken === 'replit-managed' ? undefined : googleIntegration?.connectedAt?.toISOString(),
     },
     outlook: {
       connected: !!(outlookIntegration?.accessToken && outlookIntegration.accessToken !== 'replit-managed'),
+      needsReconnect: !!outlookIntegration?.needsReconnectSince,
       email: outlookIntegration?.accessToken === 'replit-managed' ? undefined : (outlookIntegration?.email || undefined),
       connectedAt: outlookIntegration?.accessToken === 'replit-managed' ? undefined : outlookIntegration?.connectedAt?.toISOString(),
     },

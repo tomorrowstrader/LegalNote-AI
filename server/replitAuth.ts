@@ -7,6 +7,7 @@ import session from "express-session";
 import type { Express, RequestHandler, Request, Response } from "express";
 import connectPg from "connect-pg-simple";
 import { AuthEmailCollisionError, AuthEmailRequiredError, storage } from "./storage";
+import { selfServeFirmHasAccess } from "@shared/selfServeSignup";
 
 const SESSION_TTL = 4 * 60 * 60 * 1000;
 const MICROSOFT_LOGIN_SCOPES = "openid profile email https://graph.microsoft.com/User.Read";
@@ -108,15 +109,19 @@ export async function resolveUserAccessAllowed(
 }
 
 /** Firm membership that intentionally grants product access (not auto-created personal shells). */
-function isIntentionalFirmAccess(
+export function isIntentionalFirmAccess(
   firm: {
     isEvaluation?: boolean | null;
     provisionedLeadEmail?: string | null;
     subscriptionStatus?: string | null;
     convertedAt?: Date | string | null;
+    selfServeSignupAt?: Date | string | null;
   },
   user: { invitedBy?: string | null },
 ): boolean {
+  // Self-serve firms: access follows the live subscription only (a refund or cancellation ends it,
+  // for the admin and for every colleague they invited).
+  if (firm.selfServeSignupAt) return selfServeFirmHasAccess(firm.subscriptionStatus);
   if (firm.isEvaluation) return true;
   if (firm.provisionedLeadEmail) return true;
   if (firm.convertedAt) return true;
@@ -132,8 +137,12 @@ function isIntentionalFirmAccess(
  * Everything else that uses isAuthenticated is denied with 403.
  * Logout is not listed - it never uses isAuthenticated.
  */
-function isAllowlistExemptPath(method: string, path: string): boolean {
+export function isAllowlistExemptPath(method: string, path: string): boolean {
   if (path === "/api/auth/user") return true;
+  // Self-serve signup: a signed-in person who hasn't paid yet may create their firm, accept the
+  // terms and start checkout. Nothing else (no recording, matters or clients) until the firm pays.
+  if (/^\/api\/signup(\/|$)/.test(path)) return true;
+  if (method === "POST" && path === "/api/billing/checkout") return true;
   // Invite accept: POST /api/invite/:token/accept
   if (method === "POST" && /^\/api\/invite\/[^/]+\/accept\/?$/.test(path)) {
     return true;

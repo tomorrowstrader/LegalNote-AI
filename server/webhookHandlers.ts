@@ -4,10 +4,15 @@
 import { getStripeSync, getUncachableStripeClient } from './stripeClient';
 import {
   applyFirmSubscriptionFromStripe,
+  clearFoundingCountCache,
+  invoiceSubscriptionId,
+  isPaidSubscriptionStatus,
+  recordFirstPayment,
   resolveFirmIdFromStripeObject,
 } from './services/firmBillingService';
+import { storage } from './storage';
 
-async function handleFirmBillingEvent(eventType: string, dataObject: any): Promise<void> {
+export async function handleFirmBillingEvent(eventType: string, dataObject: any): Promise<void> {
   try {
     if (eventType === 'checkout.session.completed') {
       const session = dataObject;
@@ -38,6 +43,37 @@ async function handleFirmBillingEvent(eventType: string, dataObject: any): Promi
         status: sub.status,
         seatQuantity: quantity,
         plan: session.metadata?.plan || sub.metadata?.plan || 'boutique',
+      });
+      // A new firm may have taken a founding place: count again on the next checkout.
+      if (isPaidSubscriptionStatus(sub.status)) clearFoundingCountCache();
+      return;
+    }
+
+    if (eventType === 'invoice.paid') {
+      const invoice = dataObject;
+      // Only the invoice that started the subscription opens the first-month refund window.
+      if (invoice.billing_reason !== 'subscription_create') return;
+      const subscriptionId = invoiceSubscriptionId(invoice);
+      let firmId: string | null =
+        invoice.parent?.subscription_details?.metadata?.firmId ||
+        invoice.subscription_details?.metadata?.firmId ||
+        (await resolveFirmIdFromStripeObject(invoice));
+      if (!firmId && subscriptionId) {
+        const stripe = await getUncachableStripeClient();
+        const sub = await stripe.subscriptions.retrieve(subscriptionId);
+        firmId = sub.metadata?.firmId || null;
+      }
+      if (!firmId) {
+        console.warn('[STRIPE] invoice.paid (subscription_create) without a firm');
+        return;
+      }
+      const firm = await storage.getFirm(firmId);
+      if (firm?.stripeSubscriptionId && subscriptionId && firm.stripeSubscriptionId !== subscriptionId) return;
+      const paidAtUnix = invoice.status_transitions?.paid_at ?? invoice.created;
+      await recordFirstPayment({
+        firmId,
+        invoiceId: invoice.id,
+        paidAt: new Date(paidAtUnix * 1000),
       });
       return;
     }

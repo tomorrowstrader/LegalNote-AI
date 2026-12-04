@@ -21,6 +21,8 @@ export interface DiarizedTranscriptionResult {
   speakerCount: number;
   duration: number;
   cost: number;
+  /** AssemblyAI's id for this job. Delete it once LegalNote has saved its own copy. */
+  providerTranscriptId: string;
 }
 
 interface AssemblyAITranscript {
@@ -100,10 +102,52 @@ export class AssemblyAIService {
     const transcriptId = await this.createPlainTranscript(uploadUrl);
     console.log(`[AssemblyAI] Plain transcript job created: ${transcriptId}`);
 
-    const result = await this.pollForCompletion(transcriptId, 0);
-    console.log(`[AssemblyAI] Buffer transcription completed (${result.text?.length ?? 0} chars)`);
+    try {
+      const result = await this.pollForCompletion(transcriptId, 0);
+      console.log(`[AssemblyAI] Buffer transcription completed (${result.text?.length ?? 0} chars)`);
+      return result.text || '';
+    } finally {
+      // Quick notes are never resumed, and the text is already in memory, so
+      // AssemblyAI's copy (and the uploaded audio with it) goes whatever the outcome.
+      await this.deleteTranscriptQuietly(transcriptId);
+    }
+  }
 
-    return result.text || '';
+  /**
+   * Permanently delete a transcript from AssemblyAI. Per AssemblyAI's docs this also
+   * deletes the file uploaded through /upload for it. A 404 means it is already gone.
+   */
+  async deleteTranscript(transcriptId: string): Promise<void> {
+    const response = await fetch(`${ASSEMBLYAI_API_URL}/transcript/${encodeURIComponent(transcriptId)}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': this.apiKey,
+      },
+      signal: AbortSignal.timeout(POLL_REQUEST_TIMEOUT_MS),
+    });
+
+    if (response.status === 404) {
+      console.warn(`[AssemblyAI] Transcript ${transcriptId} not found on delete; treating as already deleted`);
+      return;
+    }
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Failed to delete transcript: ${response.status} ${error}`);
+    }
+  }
+
+  /** deleteTranscript that logs instead of throwing. Returns whether it succeeded. */
+  async deleteTranscriptQuietly(transcriptId: string): Promise<boolean> {
+    try {
+      await this.deleteTranscript(transcriptId);
+      console.log(`[AssemblyAI] Deleted transcript ${transcriptId} from AssemblyAI`);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[AssemblyAI] Transcript ${transcriptId} not deleted from AssemblyAI: ${message}`);
+      return false;
+    }
   }
 
   async transcribeWithDiarization(
@@ -154,7 +198,7 @@ export class AssemblyAIService {
       const reportedModel = result.speech_model_used || modelUsed;
       console.log(`[AssemblyAI] Transcription completed with ${result.utterances?.length || 0} utterances (model: ${reportedModel})`);
 
-      return this.toDiarizedResult(result, audioDuration, reportedModel);
+      return this.toDiarizedResult(transcriptId, result, audioDuration, reportedModel);
     } catch (error: any) {
       console.error('[AssemblyAI] Transcription failed:', error);
       throw new Error(`AssemblyAI transcription failed: ${error.message}`);
@@ -181,6 +225,7 @@ export class AssemblyAIService {
 
     if (existing.status === 'error') {
       console.warn(`[AssemblyAI] Saved transcript ${resumeId} failed (${existing.error}); starting a new job`);
+      await this.deleteTranscriptQuietly(resumeId);
       return null;
     }
 
@@ -190,10 +235,11 @@ export class AssemblyAIService {
       ? existing
       : await this.pollForCompletion(resumeId, audioDuration, options?.onPollTick);
     const reportedModel = result.speech_model_used || 'universal-3-pro';
-    return this.toDiarizedResult(result, audioDuration, reportedModel);
+    return this.toDiarizedResult(resumeId, result, audioDuration, reportedModel);
   }
 
   private toDiarizedResult(
+    providerTranscriptId: string,
     result: AssemblyAITranscript,
     audioDuration: number,
     model: string,
@@ -213,6 +259,7 @@ export class AssemblyAIService {
       speakerCount: speakerSet.size,
       duration: result.audio_duration || audioDuration,
       cost,
+      providerTranscriptId,
     };
   }
 

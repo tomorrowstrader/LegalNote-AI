@@ -1,4 +1,5 @@
 import { OAuth2Client } from 'google-auth-library';
+import { reportCalendarTokenFailure } from './calendarConnectionHealth';
 import type { IStorage } from './storage';
 import type { InsertCalendarIntegration } from '@shared/schema';
 import crypto from 'crypto';
@@ -403,7 +404,13 @@ export async function ensureFreshOutlookToken(
       throw new Error('Cannot refresh Outlook token - no refresh token available');
     }
 
-    const newTokens = await refreshMicrosoftToken(connection.refreshToken, baseUrl);
+    let newTokens: Awaited<ReturnType<typeof refreshMicrosoftToken>>;
+    try {
+      newTokens = await refreshMicrosoftToken(connection.refreshToken, baseUrl);
+    } catch (refreshErr) {
+      void reportCalendarTokenFailure(storage, userId, 'outlook', refreshErr);
+      throw refreshErr;
+    }
 
     await storage.saveCalendarIntegration({
       userId: connection.userId,

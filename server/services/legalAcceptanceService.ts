@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Request } from "express";
 import { db } from "../db";
 import {
@@ -452,4 +452,182 @@ export async function getDocumentsForAcceptance(row: LegalAgreementAcceptance): 
         }
       : null,
   };
+}
+
+/**
+ * Self-serve: the firm's admin accepts the Subscription Agreement and the DPA in-app.
+ * The signed-in Google/Microsoft identity stands in for the email-confirmation round trip
+ * (identityMethod "sso_signed_in"). The row is sealed exactly like an evaluation acceptance;
+ * the commercial agreement (here the Subscription Agreement) sits in the evaluation* columns.
+ */
+export async function acceptSubscriptionInApp(input: {
+  firmId: string;
+  firmName: string;
+  sraNumber: string | null;
+  signerName: string;
+  signerTitle: string;
+  email: string;
+  userId: string;
+  feeEarnerCount: number;
+  subscriptionAccepted: boolean;
+  dpaAccepted: boolean;
+  req?: Request;
+}): Promise<LegalAgreementAcceptance> {
+  if (input.subscriptionAccepted !== true || input.dpaAccepted !== true) {
+    throw new LegalAcceptanceError(
+      400,
+      "ASSENT_REQUIRED",
+      "Both agreements must be accepted. Tick both boxes to continue.",
+    );
+  }
+
+  const dpa = loadLegalDocument("dpa");
+  const subscription = loadLegalDocument("subscription");
+  const acceptedAt = new Date();
+  const ip = clientIp(input.req);
+  const ua = clientUa(input.req);
+  const verifyToken = crypto.randomBytes(32).toString("hex");
+  const identityMethod = "sso_signed_in";
+
+  const sealed = await db.transaction(async (tx) => {
+    for (const doc of [dpa, subscription]) {
+      await tx
+        .insert(legalDocumentSnapshots)
+        .values({
+          contentHash: doc.contentHash,
+          documentSlug: doc.slug,
+          text: doc.text,
+          byteLength: doc.bytes.length,
+        })
+        .onConflictDoNothing({ target: legalDocumentSnapshots.contentHash });
+    }
+
+    const inserted = await tx
+      .insert(legalAgreementAcceptances)
+      .values({
+        status: "pending_email",
+        // Never emailed: the token only satisfies the column's not-null/unique contract.
+        confirmationToken: crypto.randomBytes(32).toString("hex"),
+        confirmationExpiresAt: acceptedAt,
+        firmName: input.firmName,
+        signerName: input.signerName,
+        signerTitle: input.signerTitle,
+        email: input.email,
+        sraNumber: input.sraNumber,
+        evaluationPeriodDays: 0,
+        feeEarnerCount: input.feeEarnerCount,
+        identityMethod,
+        requestIpAddress: ip,
+        requestUserAgent: ua,
+        agreementKind: "subscription",
+        firmId: input.firmId,
+      })
+      .returning();
+    const row = inserted[0];
+
+    const canonical = buildLegalAcceptanceCanonicalPayload({
+      acceptanceId: row.id,
+      firmName: row.firmName,
+      signerName: row.signerName,
+      signerTitle: row.signerTitle,
+      email: row.email,
+      sraNumber: row.sraNumber,
+      ref: null,
+      evaluationPeriodDays: 0,
+      feeEarnerCount: row.feeEarnerCount,
+      acceptedAt,
+      affirmativeAssent: true,
+      dpaAccepted: true,
+      evaluationAccepted: true,
+      dpaContentHash: dpa.contentHash,
+      evaluationContentHash: subscription.contentHash,
+      identityMethod,
+      requestIpAddress: ip,
+      confirmIpAddress: ip,
+    });
+    const acceptancePayloadHash = hashLegalAcceptancePayload(canonical);
+    const acceptanceContentSignature = signLegalAcceptanceHash(acceptancePayloadHash);
+
+    const updated = await tx
+      .update(legalAgreementAcceptances)
+      .set({
+        status: "accepted",
+        confirmedAt: acceptedAt,
+        acceptedAt,
+        affirmativeAssent: true,
+        dpaAccepted: true,
+        evaluationAccepted: true,
+        dpaContentHash: dpa.contentHash,
+        evaluationContentHash: subscription.contentHash,
+        acceptancePayloadHash,
+        acceptanceContentSignature,
+        confirmIpAddress: ip,
+        confirmUserAgent: ua,
+        acceptedByUserId: input.userId,
+        verifyToken,
+      })
+      .where(eq(legalAgreementAcceptances.id, row.id))
+      .returning();
+    return updated[0];
+  });
+
+  try {
+    const auditEntry = await storage.createAuditLog({
+      eventType: "legal_agreement_accepted",
+      userId: input.userId,
+      severity: "info",
+      ipAddress: ip ?? undefined,
+      userAgent: ua ?? undefined,
+      metadata: {
+        acceptanceId: sealed.id,
+        agreementKind: "subscription",
+        firmId: input.firmId,
+        firmName: sealed.firmName,
+        signerName: sealed.signerName,
+        signerTitle: sealed.signerTitle,
+        email: sealed.email,
+        sraNumber: sealed.sraNumber,
+        feeEarnerCount: sealed.feeEarnerCount,
+        identityMethod,
+        affirmativeAssent: true,
+        assentedAt: acceptedAt.toISOString(),
+        dpaContentHash: sealed.dpaContentHash,
+        subscriptionContentHash: sealed.evaluationContentHash,
+        acceptancePayloadHash: sealed.acceptancePayloadHash,
+        acceptanceContentSignature: sealed.acceptanceContentSignature,
+      },
+    });
+    const withAudit = await db
+      .update(legalAgreementAcceptances)
+      .set({ auditTrailEntryId: auditEntry.id })
+      .where(eq(legalAgreementAcceptances.id, sealed.id))
+      .returning();
+    return withAudit[0] ?? sealed;
+  } catch (auditErr) {
+    console.error(
+      `[AUDIT-FAILURE-CRITICAL] subscription legal_agreement_accepted chain write failed after row seal - ` +
+        `acceptanceId=${sealed.id} firmId=${input.firmId} payloadHash=${sealed.acceptancePayloadHash}`,
+      auditErr,
+    );
+    return sealed;
+  }
+}
+
+/** Latest accepted subscription acceptance for a firm, if any. */
+export async function getSubscriptionAcceptanceForFirm(
+  firmId: string,
+): Promise<LegalAgreementAcceptance | undefined> {
+  const rows = await db
+    .select()
+    .from(legalAgreementAcceptances)
+    .where(
+      and(
+        eq(legalAgreementAcceptances.firmId, firmId),
+        eq(legalAgreementAcceptances.agreementKind, "subscription"),
+        eq(legalAgreementAcceptances.status, "accepted"),
+      ),
+    )
+    .orderBy(desc(legalAgreementAcceptances.acceptedAt))
+    .limit(1);
+  return rows[0];
 }

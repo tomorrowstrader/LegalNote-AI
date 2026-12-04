@@ -1,7 +1,7 @@
 /**
  * Which Boutique per-seat price a new subscription gets (agreed 28 Nov 2026):
  * - list: £149 per fee earner a month (£1,490 a year)
- * - founding: £99 per fee earner a month (£990 a year), held for 24 months, for the first 50 firms
+ * - founding: £99 per fee earner a month (£990 a year), fixed for now (no step-up; Jazz, 4 Dec 2026), for the first 50 firms
    (STRIPE_FOUNDING_CAP) and, if a date is set, until STRIPE_FOUNDING_OPEN_UNTIL
  *
  * Price ids come from env. Until they are set, the legacy Boutique price is used, so nothing changes

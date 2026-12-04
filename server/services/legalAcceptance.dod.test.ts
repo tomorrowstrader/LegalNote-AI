@@ -46,6 +46,18 @@ describe("legal click-to-accept - definition of done", () => {
     expect(hashSnapshotText(evaluation.text)).toBe(evaluation.contentHash);
   });
 
+  it("hash-gates the Subscription Agreement master like the others", () => {
+    const subscription = loadLegalDocument("subscription");
+    expect(subscription.contentHash).toBe(EXPECTED_LEGAL_MASTER_HASHES.subscription);
+    expect(hashSnapshotText(subscription.text)).toBe(subscription.contentHash);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "legal-sub-"));
+    const changed = path.join(tmpDir, "sub.md");
+    fs.writeFileSync(changed, subscription.text + " ", "utf8");
+    setLegalDocumentPathOverrides({ subscription: changed });
+    expect(loadLegalDocument("subscription").contentHash).not.toBe(EXPECTED_LEGAL_MASTER_HASHES.subscription);
+  });
+
   /**
    * DoD gate 1 + 2: snapshot text re-hashes to stored hash; after master
    * mutation, old hash still resolves to old bytes (not live file).

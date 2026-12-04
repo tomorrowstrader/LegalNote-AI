@@ -28,6 +28,7 @@ import { ensureEvaluationStartsAtColumn } from "./evaluationStartsAtMigration";
 import { ensurePaymentSafetyColumns } from "./paymentSafetyMigration";
 import { ensureFirmProfileScopedToFirm } from "./firmProfileScopeMigration";
 import { ensureFirmBillingColumns } from "./firmBillingMigration";
+import { ensureSelfServeSignupColumns } from "./selfServeSignupMigration";
 import { ensureScheduledEmailsTable } from "./scheduledEmailsMigration";
 import { ensureSupportTicketsTable } from "./supportTicketsMigration";
 import { ensureScheduledMeetingClientReminderColumns } from "./scheduledMeetingClientRemindersMigration";
@@ -38,6 +39,8 @@ import { assertSealTriggersInstalled } from "./sealTriggerAssertion";
 import { assertLegalMasterHashes } from "./services/legalDocumentLoader";
 import { assertNotLiveDatabaseOutsideProduction } from "./liveDatabaseGuard";
 import { markMovedRecoveredRecordings } from "./recoveredMoveStatusMigration";
+import { installShutdownHandlers } from "./gracefulShutdown";
+import { ensureCalendarReconnectColumns } from "./calendarReconnectMigration";
 
 // Development-only fallback when AUDIT_SIGNING_KEY is unset (production gate is in envValidation).
 if (!process.env.AUDIT_SIGNING_KEY && process.env.NODE_ENV !== "production") {
@@ -51,6 +54,12 @@ if (!process.env.AUDIT_SIGNING_KEY && process.env.NODE_ENV !== "production") {
 await assertNotLiveDatabaseOutsideProduction();
 
 const app = express();
+
+// Health check for Railway. The server only listens after the startup checks and
+// migrations below, so a new deploy is not sent traffic until it can answer.
+app.get("/healthz", (_req, res) => {
+  res.status(200).type("text/plain").send("ok");
+});
 
 // Security headers and CORS (must be first)
 configureSecurityHeaders(app);
@@ -313,12 +322,15 @@ app.use((req, res, next) => {
 
   await ensureFirmBillingColumns();
 
+  await ensureSelfServeSignupColumns();
+
   await ensureScheduledEmailsTable();
 
   await ensureSupportTicketsTable();
 
   // Ensure client meeting reminder dedupe columns (idempotent)
   await ensureScheduledMeetingClientReminderColumns();
+  await ensureCalendarReconnectColumns();
 
   // Remove calendar-scraped consent recipients (solicitor must choose explicitly)
   await clearScheduledMeetingGuessedRecipients();
@@ -380,4 +392,6 @@ app.use((req, res, next) => {
   }, () => {
     log(`serving on port ${port}`);
   });
+
+  installShutdownHandlers(server);
 })();

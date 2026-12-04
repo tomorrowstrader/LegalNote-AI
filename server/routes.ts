@@ -12,6 +12,11 @@ import path, { dirname } from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import crypto from "crypto";
+import { isCalendarTokenExpiredError } from "./calendarTokenErrors";
+import {
+  SCHEDULE_IDEMPOTENCY_KEY_PATTERN,
+  googleEventIdForScheduleRequest,
+} from "./services/meetingIdempotency";
 import puppeteer from "puppeteer";
 
 // Returns the canonical base URL for generating public-facing links (consent, share, OAuth, etc.)
@@ -173,7 +178,12 @@ import {
   BOUTIQUE_MONTHLY_PRICE_ID,
   resolvePromotionCodeId,
   BOUTIQUE_UNIT_AMOUNT_PENCE,
+  cancelAndRefundFirstPayment,
+  cancelAtPeriodEnd,
+  RefundError,
 } from "./services/firmBillingService";
+import { selfServeFirmSchema, selfServeFirmHasAccess, PLACEHOLDER_REFUND_SMALL_PRINT } from "@shared/selfServeSignup";
+import { refundEligibility } from "@shared/refundWindow";
 import { allowedBoutiquePriceIds } from "@shared/boutiqueTier";
 import { DailyLimiter, DEMO_LIMITS, cleanDemoName, isPlausibleEmail, normaliseUkMobile, demoLinkFor } from "@shared/demoSendGuard";
 import {
@@ -11453,10 +11463,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         });
 
         // Check if this is an OAuth token expiry issue
-        const isTokenExpired = result.error === 'invalid_grant' || 
-                               result.error?.includes('invalid_grant') ||
-                               result.error?.includes('Token has been expired') ||
-                               result.error?.includes('Token has been revoked');
+        const isTokenExpired = isCalendarTokenExpiredError(result.error);
 
         if (isTokenExpired) {
           // Don't delete the connection - just inform user they need to reconnect
@@ -13805,6 +13812,15 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
   });
 
   // Create a new meeting and push it to the user's connected calendar
+  // The calendar refused the saved sign-in (revoked or expired). Status 502 must not be
+  // used here or below: the proxy in front of the app swaps a 502 body for its own
+  // error page, so the user would see "no reply" instead of this message.
+  const calendarReconnectResponse = (providerName: "Google" | "Outlook") => ({
+    message: `Your ${providerName} Calendar connection has expired. Reconnect your calendar, then schedule again.`,
+    code: "calendar_reconnect_required",
+    needsCalendarConnection: true,
+  });
+
   app.post("/api/scheduled-meetings", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
@@ -13831,6 +13847,8 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           .default([]),
         clientEmail: z.union([z.string().email().max(255), z.literal(""), z.null()]).optional(),
         clientName: z.union([z.string().trim().max(200), z.literal(""), z.null()]).optional(),
+        /** Same value on a retry of the same click, so a retry never makes a second meeting. */
+        idempotencyKey: z.string().regex(SCHEDULE_IDEMPOTENCY_KEY_PATTERN).optional(),
       });
 
       const parsed = createSchema.safeParse(req.body);
@@ -13905,6 +13923,11 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           outlookConnected,
         });
 
+      // Google/Microsoft already refused this connection: say so before trying again.
+      if (connections[provider].needsReconnect) {
+        return res.status(400).json(calendarReconnectResponse(provider === "google" ? "Google" : "Outlook"));
+      }
+
       const providedMeetingUrl =
         data.meetingUrl && data.meetingUrl.trim().length > 0
           ? data.meetingUrl.trim()
@@ -13918,6 +13941,23 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           message:
             "Provide a meeting URL or allow LegalNote to create a Google Meet / Teams link.",
         });
+      }
+
+      const googleEventId =
+        provider === "google" && data.idempotencyKey
+          ? googleEventIdForScheduleRequest(userId, data.idempotencyKey)
+          : undefined;
+      if (googleEventId) {
+        // The first attempt finished after the browser gave up (proxy 502/504 or a
+        // deploy). Hand back the meeting it made instead of creating another.
+        const existingMeeting = await storage.getScheduledMeetingByCalendarEvent(
+          userId,
+          googleEventId,
+          "google",
+        );
+        if (existingMeeting) {
+          return res.status(200).json(existingMeeting);
+        }
       }
 
       let calendarEventId: string | undefined;
@@ -13942,11 +13982,14 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
         if (!outlookResult.success || !outlookResult.eventId) {
           const detail = outlookResult.error || "Unknown error";
+          if (isCalendarTokenExpiredError(detail)) {
+            return res.status(400).json(calendarReconnectResponse("Outlook"));
+          }
           // Client-actionable Graph/Teams failures should not look like infrastructure 502s.
           const clientFault = /timed out|Teams join link|Microsoft Graph|paste a meeting|Google Meet|mailbox/i.test(
             detail,
           );
-          return res.status(clientFault ? 400 : 502).json({
+          return res.status(clientFault ? 400 : 500).json({
             message: clientFault
               ? detail
               : `Failed to create Outlook calendar event: ${detail}`,
@@ -13970,17 +14013,21 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
             meetingUrl: providedMeetingUrl,
             attendees,
             createConference,
+            googleEventId,
           },
           storage,
         );
         if (!googleResult.success || !googleResult.eventId) {
           const detail = googleResult.error || "Unknown error";
+          if (isCalendarTokenExpiredError(detail)) {
+            return res.status(400).json(calendarReconnectResponse("Google"));
+          }
           // Client-actionable Google/Meet failures should not look like infrastructure 502s.
           const clientFault =
             /timed out|Google Meet|Meet link|Google Calendar|paste a meeting|not connected|not enabled/i.test(
               detail,
             );
-          return res.status(clientFault ? 400 : 502).json({
+          return res.status(clientFault ? 400 : 500).json({
             message: clientFault
               ? detail
               : `Failed to create Google calendar event: ${detail}`,
@@ -14024,7 +14071,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
             );
           }
         }
-        return res.status(502).json({
+        return res.status(500).json({
           message: createConference
             ? "Calendar event was created without a join link. Please try again or paste a meeting URL."
             : "A meeting join URL is required so invitees can access the meeting.",
@@ -16927,6 +16974,8 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         subscriptionStatus: firm.subscriptionStatus ?? null,
         subscriptionSeatQuantity: firm.subscriptionSeatQuantity ?? null,
         allowPromotionCodes: true,
+        selfServe: Boolean(firm.selfServeSignupAt),
+        refund: refundEligibility(firm),
       });
     } catch (error) {
       next(error);
@@ -16939,15 +16988,36 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const firm = await storage.getFirm(user.firmId);
       if (!firm) return res.status(404).json({ message: "Firm not found" });
 
-      if (firmHasPaidAccess(firm)) {
+      if (firmHasPaidAccess(firm) || selfServeFirmHasAccess(firm.subscriptionStatus)) {
         return res.status(400).json({ message: "This firm already has an active subscription." });
+      }
+
+      // This route is reachable before the allowlist (for self-serve signup). Anyone else still
+      // needs the access they needed before.
+      const isSelfServe = Boolean(firm.selfServeSignupAt);
+      if (!isSelfServe && !(await resolveUserAccessAllowed(user.id, user.email))) {
+        return res.status(403).json({ message: "Access denied", code: "NOT_ALLOWLISTED" });
+      }
+      let excludeFounding = false;
+      if (isSelfServe) {
+        const { assertSelfServeCheckoutAllowed, SignupError } = await import("./services/selfServeSignupService");
+        try {
+          ({ excludeFounding } = await assertSelfServeCheckoutAllowed(firm));
+        } catch (err) {
+          if (err instanceof SignupError) {
+            return res.status(err.statusCode).json({ message: err.message, code: err.code });
+          }
+          throw err;
+        }
       }
 
       const rawSeats = Number(req.body?.seatQuantity);
       const seats = await storage.countFirmSeatUsage(firm.id);
-      const seatQuantity = Number.isFinite(rawSeats)
-        ? Math.min(500, Math.max(1, Math.floor(rawSeats)))
-        : Math.max(1, seats.used || firm.seatLimit || 1);
+      const seatQuantity = isSelfServe
+        ? Math.min(50, Math.max(1, firm.seatLimit || 1))
+        : Number.isFinite(rawSeats)
+          ? Math.min(500, Math.max(1, Math.floor(rawSeats)))
+          : Math.max(1, seats.used || firm.seatLimit || 1);
 
       const promotionCodeRaw =
         typeof req.body?.promotionCode === "string" ? req.body.promotionCode.trim() : "";
@@ -16963,7 +17033,15 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         promotionCodeId = resolved.promotionCodeId;
       }
 
-      const price = await getBoutiquePrice();
+      const price = await getBoutiquePrice("month", { excludeFounding });
+      if (isSelfServe && price.tier === "legacy") {
+        // Never sell online at the retired £199 price if the founding/list price ids aren't set.
+        console.error("[BILLING] Self-serve checkout refused: founding/list price ids not configured");
+        return res.status(503).json({
+          message: "Online checkout isn't available right now. Please try again later or talk to us.",
+          code: "PRICE_NOT_CONFIGURED",
+        });
+      }
       const customerId = await ensureFirmStripeCustomer({
         firmId: firm.id,
         email: user.email || req.user.claims.email,
@@ -16983,14 +17061,18 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const session = await stripeService.createCheckoutSession({
         customerId,
         priceId: price.priceId,
-        successUrl: `${baseUrl}/subscribe?checkout=success`,
-        cancelUrl: `${baseUrl}/subscribe?checkout=cancel`,
+        successUrl: isSelfServe ? `${baseUrl}/welcome?checkout=success` : `${baseUrl}/subscribe?checkout=success`,
+        cancelUrl: isSelfServe ? `${baseUrl}/get-started?checkout=cancel` : `${baseUrl}/subscribe?checkout=cancel`,
         trialDays: 0,
         quantity: seatQuantity,
         metadata,
         subscriptionMetadata: metadata,
         allowPromotionCodes: !promotionCodeId,
         promotionCodeId,
+        // The first-month refund lives here and in the terms only, never in the selling message.
+        submitMessage: isSelfServe
+          ? PLACEHOLDER_REFUND_SMALL_PRINT
+          : undefined,
       });
 
       res.json({ url: session.url });
@@ -17046,6 +17128,162 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       next(error);
     }
   });
+
+  // First-month cancel and refund (self-serve, no LegalNote person involved).
+  app.post("/api/billing/cancel-and-refund", isAuthenticated, requireFirmAdmin, async (req: any, res, next) => {
+    try {
+      if (req.body?.confirm !== true) {
+        return res.status(400).json({ message: "Please confirm the cancellation.", code: "CONFIRM_REQUIRED" });
+      }
+      const user = req.firmAdminUser;
+      try {
+        const result = await cancelAndRefundFirstPayment({
+          firmId: user.firmId,
+          userId: user.id,
+          ipAddress: req.ip,
+          userAgent: req.get("user-agent"),
+        });
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        if (err instanceof RefundError) {
+          return res.status(err.statusCode).json({ message: err.message, code: err.code });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/billing/cancel-at-period-end", isAuthenticated, requireFirmAdmin, async (req: any, res, next) => {
+    try {
+      if (req.body?.confirm !== true) {
+        return res.status(400).json({ message: "Please confirm the cancellation.", code: "CONFIRM_REQUIRED" });
+      }
+      const user = req.firmAdminUser;
+      try {
+        res.json({ ok: true, ...(await cancelAtPeriodEnd({ firmId: user.firmId, userId: user.id, ipAddress: req.ip, userAgent: req.get("user-agent") })) });
+      } catch (err) {
+        if (err instanceof RefundError) return res.status(err.statusCode).json({ message: err.message, code: err.code });
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ==================== SELF-SERVE SIGNUP ====================
+  // Reachable before the allowlist (see isAllowlistExemptPath), so each route only touches the
+  // caller's own personal firm shell.
+
+  app.get("/api/signup/offer", generalApiLimiter, async (_req, res, next) => {
+    try {
+      const { isSelfServeSignupEnabled } = await import("./services/selfServeSignupService");
+      const enabled = isSelfServeSignupEnabled();
+      if (!enabled) return res.json({ enabled: false });
+      const price = await getBoutiquePrice().catch(() => null);
+      if (!price || price.tier === "legacy") return res.json({ enabled: false });
+      res.json({ enabled: true, tier: price.tier, unitAmount: price.unitAmount, currency: price.currency, interval: price.interval });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  const sendSignupError = async (res: any, err: unknown) => {
+    const { SignupError } = await import("./services/selfServeSignupService");
+    if (err instanceof SignupError) {
+      res.status(err.statusCode).json({ message: err.message, code: err.code });
+      return true;
+    }
+    return false;
+  };
+
+  app.get("/api/signup/state", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const { getSignupState } = await import("./services/selfServeSignupService");
+      res.json(await getSignupState(req.user.claims.sub));
+    } catch (error) {
+      if (!(await sendSignupError(res, error))) next(error);
+    }
+  });
+
+  app.post("/api/signup/firm", isAuthenticated, dpaSigningLimiter, async (req: any, res, next) => {
+    try {
+      const parsed = selfServeFirmSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          message: "Please check the form and try again.",
+          code: "VALIDATION_ERROR",
+          errors: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const { saveSelfServeFirm } = await import("./services/selfServeSignupService");
+      const firm = await saveSelfServeFirm(req.user.claims.sub, parsed.data);
+      res.json({ ok: true, firmId: firm.id });
+    } catch (error) {
+      if (!(await sendSignupError(res, error))) next(error);
+    }
+  });
+
+  app.get("/api/signup/terms", isAuthenticated, async (_req, res, next) => {
+    try {
+      const { signupTermsDocuments } = await import("./services/selfServeSignupService");
+      res.json(signupTermsDocuments());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/signup/terms", isAuthenticated, dpaSigningLimiter, async (req: any, res, next) => {
+    try {
+      const body = z
+        .object({
+          subscriptionAccepted: z.literal(true),
+          dpaAccepted: z.literal(true),
+          signerTitle: z.string().trim().min(2).max(120),
+        })
+        .safeParse(req.body);
+      if (!body.success) {
+        return res.status(400).json({
+          message: "Tick both boxes and give your job title to continue.",
+          code: "ASSENT_REQUIRED",
+        });
+      }
+      const { acceptSelfServeTerms } = await import("./services/selfServeSignupService");
+      const sealed = await acceptSelfServeTerms({
+        userId: req.user.claims.sub,
+        signerTitle: body.data.signerTitle,
+        req,
+      });
+
+      if (sealed.verifyToken && sealed.dpaContentHash && sealed.evaluationContentHash && sealed.acceptedAt) {
+        try {
+          await sendLegalAgreementAcceptedEmail({
+            to: sealed.email,
+            firmName: sealed.firmName,
+            signerName: sealed.signerName,
+            signerTitle: sealed.signerTitle,
+            evaluationPeriodDays: sealed.evaluationPeriodDays,
+            feeEarnerCount: sealed.feeEarnerCount,
+            acceptedAt: sealed.acceptedAt,
+            acceptanceId: sealed.id,
+            dpaContentHash: sealed.dpaContentHash,
+            evaluationContentHash: sealed.evaluationContentHash,
+            verifyToken: sealed.verifyToken,
+            agreementKind: "subscription",
+          });
+        } catch (emailErr) {
+          console.error("[SIGNUP] Acceptance email failed (acceptance stands):", emailErr);
+        }
+      }
+
+      res.json({ ok: true, acceptanceId: sealed.id, acceptedAt: sealed.acceptedAt?.toISOString() });
+    } catch (error) {
+      if (!(await sendSignupError(res, error))) next(error);
+    }
+  });
+
+  // ==================== END SELF-SERVE SIGNUP ====================
 
   // ==================== END FIRM BILLING ====================
   // Firm evaluation / team value stats (firm admin only)

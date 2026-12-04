@@ -1,3 +1,4 @@
+import { SubscriptionSettings } from "@/components/SubscriptionSettings";
 import { useEffect, useState, useRef } from "react";
 import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -2359,6 +2360,7 @@ export default function Settings() {
 
           <TabsContent value="firm" className="space-y-6">
             <FirmProfileForm />
+            <SubscriptionSettings />
           </TabsContent>
 
           <TabsContent value="integrations" className="space-y-6">

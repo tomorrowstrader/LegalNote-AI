@@ -6,6 +6,7 @@ import { recallService } from './recallService';
 import { sendPreConsentEmail, sendMeetingReminderEmail, sendClientMeetingReminderEmail, publicFacingDisplayName } from '../email';
 import { senderLabelForUser } from '../clientFacingSender';
 import { ensureFreshOutlookToken } from '../oauth';
+import { reportCalendarTokenFailure } from '../calendarConnectionHealth';
 import { randomBytes } from 'crypto';
 import {
   CONSENT_DECLINED_BOT_MESSAGE,
@@ -99,7 +100,13 @@ async function getValidAccessToken(userId: string): Promise<{ token: string; int
   const needsRefresh = !expiresAt || expiresAt.getTime() - now.getTime() < 5 * 60 * 1000;
 
   if (needsRefresh && integration.refreshToken) {
-    const newToken = await refreshGoogleToken(integration.refreshToken, integration);
+    let newToken: string;
+    try {
+      newToken = await refreshGoogleToken(integration.refreshToken, integration);
+    } catch (refreshErr) {
+      void reportCalendarTokenFailure(storage, userId, 'google', refreshErr);
+      throw refreshErr;
+    }
     const updated = await storage.getCalendarIntegration(userId, 'google');
     if (!updated) {
       throw new Error('Failed to retrieve updated integration');

@@ -22,6 +22,8 @@ export type CreateCheckoutSessionParams = {
   allowPromotionCodes?: boolean;
   /** Optional pre-applied Stripe promotion_code id (from resolvePromotionCodeId). */
   promotionCodeId?: string;
+  /** Small print shown above the Subscribe button (Stripe custom_text.submit). */
+  submitMessage?: string;
 };
 
 export class StripeService {
@@ -88,6 +90,9 @@ export class StripeService {
     }
     if (usePromotionCode && params.promotionCodeId) {
       sessionParams.discounts = [{ promotion_code: params.promotionCodeId }];
+    }
+    if (params.submitMessage) {
+      sessionParams.custom_text = { submit: { message: params.submitMessage } };
     }
 
     return await stripe.checkout.sessions.create(sessionParams as any);

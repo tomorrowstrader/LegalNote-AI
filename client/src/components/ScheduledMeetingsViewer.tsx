@@ -1535,14 +1535,20 @@ export function ScheduledMeetingsViewer() {
   };
 
   const { data: connections, isPending: isConnectionsPending } = useQuery<{
-    google: { connected: boolean; email?: string };
-    outlook?: { connected: boolean; email?: string };
+    google: { connected: boolean; needsReconnect?: boolean; email?: string };
+    outlook?: { connected: boolean; needsReconnect?: boolean; email?: string };
   }>({
     queryKey: ["/api/oauth/connections"],
   });
 
   const calendarConnected =
     !!connections?.google?.connected || !!connections?.outlook?.connected;
+  /** Google/Microsoft stopped accepting the saved sign-in; the solicitor must reconnect. */
+  const reconnectProvider: "google" | "outlook" | null = connections?.google?.needsReconnect
+    ? "google"
+    : connections?.outlook?.needsReconnect
+      ? "outlook"
+      : null;
 
   const tabCounts = useMemo(() => {
     const counts: Record<MeetingTimeTab, number> = {
@@ -1709,6 +1715,36 @@ export function ScheduledMeetingsViewer() {
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {reconnectProvider && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+            data-testid="calendar-reconnect-banner"
+          >
+            <div className="flex items-start gap-2 text-sm">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div>
+                <p className="font-medium">
+                  Your {reconnectProvider === "google" ? "Google" : "Outlook"} Calendar needs reconnecting
+                </p>
+                <p className="text-muted-foreground">
+                  It stopped accepting LegalNote's access, so new meetings can't be added to it and meetings
+                  you add there won't appear here. It takes under a minute.
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                window.location.href =
+                  reconnectProvider === "google" ? "/api/oauth/connect/google" : "/settings";
+              }}
+              data-testid="button-calendar-reconnect"
+            >
+              Reconnect
+            </Button>
+          </div>
+        )}
         {pendingProposals.length > 0 && (
           <div className="space-y-2 rounded-md border border-dashed bg-muted/20 p-3" data-testid="pending-booking-proposals">
             <div className="flex items-center gap-2 text-sm font-medium">

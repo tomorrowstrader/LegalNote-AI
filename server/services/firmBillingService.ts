@@ -6,6 +6,7 @@ import { firmHasPaidAccess } from "@shared/evaluationAccess";
 import { chooseBoutiqueTier, type BillingInterval, type BoutiqueTier } from "@shared/boutiqueTier";
 import { getUncachableStripeClient } from "../stripeClient";
 import { storage } from "../storage";
+import { refundEligibility } from "@shared/refundWindow";
 
 /** Live Boutique monthly price created in Stripe (£199 / seat). Override via env if rotated. */
 export const BOUTIQUE_MONTHLY_PRICE_ID =
@@ -102,8 +103,18 @@ export async function countFoundingFirms(): Promise<number> {
   }
 }
 
-export async function getBoutiquePrice(interval: BillingInterval = "month"): Promise<BoutiquePriceInfo> {
-  const choice = chooseBoutiqueTier(process.env, londonToday(), interval, await countFoundingFirms());
+/** Forget the cached founding count, so the next checkout counts again (called when a firm activates). */
+export function clearFoundingCountCache(): void {
+  foundingCountCache = null;
+}
+
+export async function getBoutiquePrice(
+  interval: BillingInterval = "month",
+  opts: { excludeFounding?: boolean } = {},
+): Promise<BoutiquePriceInfo> {
+  // excludeFounding: a firm whose SRA number already took the first-month refund buys at list price.
+  const taken = opts.excludeFounding ? Number.POSITIVE_INFINITY : await countFoundingFirms();
+  const choice = chooseBoutiqueTier(process.env, londonToday(), interval, taken);
   if (!choice.priceId) return getBoutiqueMonthlyPrice();
   const stripe = await getUncachableStripeClient();
   try {
@@ -230,4 +241,189 @@ export async function resolveFirmIdFromStripeObject(obj: {
   const customer = await stripe.customers.retrieve(customerId);
   if (customer.deleted) return null;
   return (customer.metadata?.firmId as string) || null;
+}
+
+/**
+ * Record the first paid subscription invoice. Only the first one counts: it starts the 30-day
+ * first-month refund window and is the invoice that window refunds.
+ */
+export async function recordFirstPayment(params: {
+  firmId: string;
+  invoiceId: string;
+  paidAt: Date;
+}): Promise<void> {
+  const firm = await storage.getFirm(params.firmId);
+  if (!firm || firm.firstPaidAt) return;
+  await storage.updateFirm(params.firmId, {
+    firstPaidAt: params.paidAt,
+    firstInvoiceId: params.invoiceId,
+  });
+}
+
+export class RefundError extends Error {
+  constructor(public readonly statusCode: number, public readonly code: string, message: string) {
+    super(message);
+    this.name = "RefundError";
+  }
+}
+
+/** Minimal Stripe surface used by the refund, so it can be tested without Stripe. */
+export type RefundStripe = {
+  invoices: { retrieve(id: string, params?: any): Promise<any> };
+  refunds: { create(params: any, opts?: any): Promise<any> };
+  subscriptions: { cancel(id: string, params?: any): Promise<any> };
+};
+
+/**
+ * First-month cancel and refund, taken by the firm's admin in Settings. Re-checks the window
+ * against Stripe's own invoice date, refunds that first invoice in full, cancels the subscription
+ * now, and writes an audit trail entry. Recordings, notes and records are not deleted.
+ */
+export async function cancelAndRefundFirstPayment(params: {
+  firmId: string;
+  userId: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  now?: Date;
+  stripe?: RefundStripe;
+}): Promise<{ refundId: string; amount: number; currency: string }> {
+  const now = params.now ?? new Date();
+  const firm = await storage.getFirm(params.firmId);
+  if (!firm) throw new RefundError(404, "FIRM_NOT_FOUND", "Firm not found.");
+
+  const local = refundEligibility(firm, now);
+  if (!local.eligible) {
+    throw new RefundError(400, `REFUND_${local.reason.toUpperCase()}`, refundMessage(local.reason));
+  }
+  if (!firm.firstInvoiceId || !firm.stripeSubscriptionId) {
+    throw new RefundError(400, "REFUND_NOT_PAID", refundMessage("not_paid"));
+  }
+
+  const stripe = params.stripe ?? ((await getUncachableStripeClient()) as unknown as RefundStripe);
+  const invoice = await stripe.invoices.retrieve(firm.firstInvoiceId, { expand: ["payments"] });
+  const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
+  if (firm.stripeCustomerId && customerId && customerId !== firm.stripeCustomerId) {
+    throw new RefundError(400, "REFUND_INVOICE_MISMATCH", "That payment doesn't belong to this firm.");
+  }
+  const paidAtUnix = invoice.status_transitions?.paid_at ?? invoice.created;
+  const stripeCheck = refundEligibility({ firstPaidAt: new Date(paidAtUnix * 1000) }, now);
+  if (!stripeCheck.eligible) {
+    throw new RefundError(400, "REFUND_WINDOW_CLOSED", refundMessage("window_closed"));
+  }
+
+  const { paymentIntent, charge } = invoicePaymentRefs(invoice);
+  if (!paymentIntent && !charge) {
+    throw new RefundError(400, "REFUND_NOTHING_PAID", "There is no payment on the first invoice to refund.");
+  }
+
+  const refund = await stripe.refunds.create(
+    {
+      ...(paymentIntent ? { payment_intent: paymentIntent } : { charge }),
+      reason: "requested_by_customer",
+      metadata: { firmId: firm.id, kind: "first_month_refund", requestedByUserId: params.userId },
+    },
+    { idempotencyKey: `first-month-refund-${firm.id}-${firm.firstInvoiceId}` },
+  );
+
+  await stripe.subscriptions.cancel(firm.stripeSubscriptionId, { prorate: false, invoice_now: false });
+
+  await storage.updateFirm(firm.id, { refundedAt: now, subscriptionStatus: "canceled" });
+
+  const amount = typeof refund.amount === "number" ? refund.amount : invoice.amount_paid;
+  const currency = refund.currency || invoice.currency || "gbp";
+  try {
+    await storage.createAuditLog({
+      eventType: "subscription_cancelled_with_refund",
+      userId: params.userId,
+      severity: "info",
+      ipAddress: params.ipAddress ?? undefined,
+      userAgent: params.userAgent ?? undefined,
+      metadata: {
+        firmId: firm.id,
+        subscriptionId: firm.stripeSubscriptionId,
+        invoiceId: firm.firstInvoiceId,
+        refundId: refund.id,
+        amount,
+        currency,
+        firstPaidAt: new Date(paidAtUnix * 1000).toISOString(),
+        refundedAt: now.toISOString(),
+      },
+    });
+  } catch (auditErr) {
+    console.error(
+      `[AUDIT-FAILURE-CRITICAL] subscription_cancelled_with_refund audit write failed - firmId=${firm.id} refundId=${refund.id}`,
+      auditErr,
+    );
+  }
+
+  console.log(`[BILLING] Firm ${firm.id} cancelled with first-month refund ${refund.id}`);
+  return { refundId: refund.id, amount, currency };
+}
+
+function refundMessage(reason: "not_paid" | "already_refunded" | "window_closed"): string {
+  switch (reason) {
+    case "already_refunded":
+      return "This firm has already had its first payment refunded.";
+    case "window_closed":
+      return "The 30 days for a first-month refund have passed. You can still cancel at the end of the billing period.";
+    default:
+      return "There is no first payment to refund yet.";
+  }
+}
+
+const idOf = (v: unknown): string | undefined =>
+  typeof v === "string" ? v : (v as { id?: string } | null | undefined)?.id || undefined;
+
+/**
+ * The payment behind an invoice. From API 2025-03-31 (basil) it is under invoice.payments;
+ * older versions put payment_intent / charge on the invoice itself.
+ */
+export function invoicePaymentRefs(invoice: any): { paymentIntent?: string; charge?: string } {
+  const payments: any[] = invoice?.payments?.data ?? [];
+  const paid = payments.find((p) => p?.status === "paid") ?? payments[0];
+  const fromPayments = {
+    paymentIntent: idOf(paid?.payment?.payment_intent),
+    charge: idOf(paid?.payment?.charge),
+  };
+  if (fromPayments.paymentIntent || fromPayments.charge) return fromPayments;
+  return { paymentIntent: idOf(invoice?.payment_intent), charge: idOf(invoice?.charge) };
+}
+
+/** Subscription id on an invoice (basil: parent.subscription_details; older: invoice.subscription). */
+export function invoiceSubscriptionId(invoice: any): string | undefined {
+  return idOf(invoice?.parent?.subscription_details?.subscription) ?? idOf(invoice?.subscription);
+}
+
+/**
+ * Ordinary cancellation after the refund window: the subscription stays live until the end of the
+ * period already paid for, then Stripe ends it (the webhook then closes access). Audited.
+ */
+export async function cancelAtPeriodEnd(params: {
+  firmId: string;
+  userId: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  stripe?: { subscriptions: { update(id: string, params: any): Promise<any> } };
+}): Promise<{ endsAt: string | null }> {
+  const firm = await storage.getFirm(params.firmId);
+  if (!firm?.stripeSubscriptionId) throw new RefundError(400, "NO_SUBSCRIPTION", "There is no subscription to cancel.");
+  const stripe = params.stripe ?? (await getUncachableStripeClient());
+  const sub = await stripe.subscriptions.update(firm.stripeSubscriptionId, { cancel_at_period_end: true });
+  // API 2025-03-31 (basil) moved current_period_end onto the subscription item.
+  const endUnix: number | undefined =
+    sub.cancel_at ?? sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
+  const endsAt = endUnix ? new Date(endUnix * 1000).toISOString() : null;
+  try {
+    await storage.createAuditLog({
+      eventType: "subscription_cancel_requested",
+      userId: params.userId,
+      severity: "info",
+      ipAddress: params.ipAddress ?? undefined,
+      userAgent: params.userAgent ?? undefined,
+      metadata: { firmId: firm.id, subscriptionId: firm.stripeSubscriptionId, endsAt },
+    });
+  } catch (auditErr) {
+    console.error(`[AUDIT-FAILURE-CRITICAL] subscription_cancel_requested audit write failed - firmId=${firm.id}`, auditErr);
+  }
+  return { endsAt };
 }
