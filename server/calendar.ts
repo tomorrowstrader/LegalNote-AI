@@ -7,6 +7,7 @@ import { ensureFreshOutlookToken } from './oauth';
 import { formatGraphLocalDateTime } from './graphDateTime';
 import { zonedTimeToUtc } from '@shared/discoveryBooking';
 import { isGoogleEventAlreadyExistsError } from './services/meetingIdempotency';
+import { reportCalendarTokenFailure } from './calendarConnectionHealth';
 
 // Calendar integration types
 export interface CalendarEventData {
@@ -103,7 +104,13 @@ async function getValidAccessToken(
   const needsRefresh = !expiresAt || expiresAt.getTime() - now.getTime() < 5 * 60 * 1000;
 
   if (needsRefresh && integration.refreshToken) {
-    const newToken = await refreshGoogleToken(integration.refreshToken, storage, integration);
+    let newToken: string;
+    try {
+      newToken = await refreshGoogleToken(integration.refreshToken, storage, integration);
+    } catch (refreshErr) {
+      void reportCalendarTokenFailure(storage, userId, 'google', refreshErr);
+      throw refreshErr;
+    }
     
     // Fetch updated integration with new token
     const updated = await storage.getCalendarIntegration(userId, 'google');
@@ -1211,8 +1218,8 @@ export async function getConnectedProviders(
   userId: string,
   storage: IStorage
 ): Promise<{ 
-  google: { connected: boolean; email?: string; connectedAt?: string }; 
-  outlook: { connected: boolean; email?: string; connectedAt?: string };
+  google: { connected: boolean; needsReconnect: boolean; email?: string; connectedAt?: string }; 
+  outlook: { connected: boolean; needsReconnect: boolean; email?: string; connectedAt?: string };
 }> {
   const googleIntegration = await storage.getCalendarIntegration(userId, 'google');
   const outlookIntegration = await storage.getCalendarIntegration(userId, 'outlook');
@@ -1220,11 +1227,13 @@ export async function getConnectedProviders(
   return {
     google: {
       connected: !!(googleIntegration?.accessToken && googleIntegration.accessToken !== 'replit-managed'),
+      needsReconnect: !!googleIntegration?.needsReconnectSince,
       email: googleIntegration?.accessToken === 'replit-managed' ? undefined : (googleIntegration?.email || undefined),
       connectedAt: googleIntegration?.accessToken === 'replit-managed' ? undefined : googleIntegration?.connectedAt?.toISOString(),
     },
     outlook: {
       connected: !!(outlookIntegration?.accessToken && outlookIntegration.accessToken !== 'replit-managed'),
+      needsReconnect: !!outlookIntegration?.needsReconnectSince,
       email: outlookIntegration?.accessToken === 'replit-managed' ? undefined : (outlookIntegration?.email || undefined),
       connectedAt: outlookIntegration?.accessToken === 'replit-managed' ? undefined : outlookIntegration?.connectedAt?.toISOString(),
     },

@@ -702,6 +702,8 @@ export interface IStorage {
   getCalendarIntegration(userId: string, provider: 'google' | 'outlook'): Promise<CalendarIntegration | undefined>;
   getActiveCalendarIntegrations(provider: 'google' | 'outlook'): Promise<CalendarIntegration[]>;
   saveCalendarIntegration(integrationData: InsertCalendarIntegration): Promise<CalendarIntegration>;
+  /** Record that the provider refused the saved sign-in. Returns true only for the caller that should send the one reconnect email. */
+  markCalendarIntegrationNeedsReconnect(userId: string, provider: 'google' | 'outlook'): Promise<{ shouldEmail: boolean }>;
   deleteCalendarIntegration(userId: string, provider: 'google' | 'outlook'): Promise<void>;
   getUserCalendarIntegrations(userId: string): Promise<CalendarIntegration[]>;
   
@@ -2599,10 +2601,21 @@ export class MemStorage implements IStorage {
       email: integrationData.email ?? null,
       connectedAt: existing?.connectedAt || new Date(),
       lastSyncAt: integrationData.lastSyncAt ?? null,
+      needsReconnectSince: null,
+      reconnectEmailSentAt: null,
     };
     
     this.calendarIntegrations.set(key, integration);
     return integration;
+  }
+
+  async markCalendarIntegrationNeedsReconnect(userId: string, provider: 'google' | 'outlook'): Promise<{ shouldEmail: boolean }> {
+    const integration = this.calendarIntegrations.get(`${userId}-${provider}`);
+    if (!integration) return { shouldEmail: false };
+    integration.needsReconnectSince ??= new Date();
+    if (integration.reconnectEmailSentAt) return { shouldEmail: false };
+    integration.reconnectEmailSentAt = new Date();
+    return { shouldEmail: true };
   }
   
   async deleteCalendarIntegration(userId: string, provider: 'google' | 'outlook'): Promise<void> {
@@ -5895,10 +5908,28 @@ export class DbStorage implements IStorage {
           calendarId: integrationData.calendarId ?? null,
           email: integrationData.email ?? null,
           lastSyncAt: integrationData.lastSyncAt ?? null,
+          // Fresh tokens were just saved, so the connection works again.
+          needsReconnectSince: null,
+          reconnectEmailSentAt: null,
         },
       })
       .returning();
     return result[0];
+  }
+
+  async markCalendarIntegrationNeedsReconnect(userId: string, provider: 'google' | 'outlook'): Promise<{ shouldEmail: boolean }> {
+    const match = and(eq(calendarIntegrations.userId, userId), eq(calendarIntegrations.provider, provider));
+    await db
+      .update(calendarIntegrations)
+      .set({ needsReconnectSince: sql`COALESCE(${calendarIntegrations.needsReconnectSince}, now())` })
+      .where(match);
+    // Only one caller wins this update, so the email goes out once per outage.
+    const claimed = await db
+      .update(calendarIntegrations)
+      .set({ reconnectEmailSentAt: new Date() })
+      .where(and(match, isNull(calendarIntegrations.reconnectEmailSentAt)))
+      .returning({ id: calendarIntegrations.id });
+    return { shouldEmail: claimed.length > 0 };
   }
   
   async deleteCalendarIntegration(userId: string, provider: 'google' | 'outlook'): Promise<void> {

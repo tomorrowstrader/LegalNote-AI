@@ -626,6 +626,10 @@ export const calendarIntegrations = pgTable("calendar_integrations", {
   email: text("email"), // Calendar account email
   connectedAt: timestamp("connected_at").notNull().defaultNow(),
   lastSyncAt: timestamp("last_sync_at"),
+  /** Set when Google/Microsoft refused the saved sign-in; cleared when tokens are saved again. */
+  needsReconnectSince: timestamp("needs_reconnect_since"),
+  /** One reconnect email per outage; cleared with needsReconnectSince. */
+  reconnectEmailSentAt: timestamp("reconnect_email_sent_at"),
 }, (table) => ({
   // Compound unique constraint: each user can have one Google and one Outlook connection
   userProviderUnique: unique().on(table.userId, table.provider),
@@ -1285,6 +1289,8 @@ export const insertFirmProfileSchema = createInsertSchema(firmProfile).omit({
 export const insertCalendarIntegrationSchema = createInsertSchema(calendarIntegrations).omit({
   id: true,
   connectedAt: true,
+  needsReconnectSince: true,
+  reconnectEmailSentAt: true,
 }).extend({
   userId: z.string().min(1), // Replit Auth IDs are not UUIDs
   provider: z.enum(["google", "outlook"]),

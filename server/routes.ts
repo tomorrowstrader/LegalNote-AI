@@ -13923,6 +13923,11 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           outlookConnected,
         });
 
+      // Google/Microsoft already refused this connection: say so before trying again.
+      if (connections[provider].needsReconnect) {
+        return res.status(400).json(calendarReconnectResponse(provider === "google" ? "Google" : "Outlook"));
+      }
+
       const providedMeetingUrl =
         data.meetingUrl && data.meetingUrl.trim().length > 0
           ? data.meetingUrl.trim()

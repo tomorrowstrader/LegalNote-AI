@@ -3384,6 +3384,39 @@ export async function sendSupportTicketReceivedEmail(params: {
   }
 }
 
+/** Sent once when Google or Microsoft stops accepting LegalNote's saved calendar access. */
+export async function sendCalendarReconnectEmail(params: {
+  to: string;
+  firstName: string | null;
+  providerName: 'Google' | 'Outlook';
+}): Promise<{ success: boolean; error?: string }> {
+  const baseUrl = process.env.APP_URL?.replace(/\/$/, '') || 'https://legalnote.ai';
+  const calendarName = `${params.providerName} Calendar`;
+  const emailHtml = wrapLegalNoteBrandedEmail({
+    eyebrow: 'Reconnect your calendar',
+    footerNote: 'You are receiving this because your calendar is connected to LegalNote.',
+    bodyHtml: `
+      <p>Hi ${escapeHtmlEmail(params.firstName || 'there')},</p>
+      <p>${calendarName} has stopped accepting LegalNote's access to your calendar. This happens when access is removed in your account settings, your password changes, or the connection expires.</p>
+      <p>Until you reconnect, LegalNote cannot add new meetings to your calendar or pick up meetings you add there.</p>
+      <p>Reconnecting takes under a minute: open LegalNote and click <strong>Reconnect</strong> on your dashboard.</p>
+      <p><a href="${baseUrl}/">Open LegalNote</a></p>
+    `,
+  });
+
+  try {
+    return await sendEmail({
+      from: 'LegalNote\u2122 <noreply@legalnote.ai>',
+      to: params.to,
+      subject: `Reconnect your ${calendarName} to LegalNote`,
+      html: emailHtml,
+    });
+  } catch (error: any) {
+    console.error('[EMAIL] Exception sending calendar reconnect email:', error?.message);
+    return { success: false, error: error?.message || 'Unknown error' };
+  }
+}
+
 export async function sendSupportTicketStatusEmail(params: {
   ticket: SupportTicket;
   userEmail: string;

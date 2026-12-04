@@ -40,6 +40,7 @@ import { assertLegalMasterHashes } from "./services/legalDocumentLoader";
 import { assertNotLiveDatabaseOutsideProduction } from "./liveDatabaseGuard";
 import { markMovedRecoveredRecordings } from "./recoveredMoveStatusMigration";
 import { installShutdownHandlers } from "./gracefulShutdown";
+import { ensureCalendarReconnectColumns } from "./calendarReconnectMigration";
 
 // Development-only fallback when AUDIT_SIGNING_KEY is unset (production gate is in envValidation).
 if (!process.env.AUDIT_SIGNING_KEY && process.env.NODE_ENV !== "production") {
@@ -329,6 +330,7 @@ app.use((req, res, next) => {
 
   // Ensure client meeting reminder dedupe columns (idempotent)
   await ensureScheduledMeetingClientReminderColumns();
+  await ensureCalendarReconnectColumns();
 
   // Remove calendar-scraped consent recipients (solicitor must choose explicitly)
   await clearScheduledMeetingGuessedRecipients();
