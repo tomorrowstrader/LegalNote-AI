@@ -108,15 +108,17 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   return (
     <div className="lns" data-testid="meeting-strip">
       <div className="lns-head">
-        <div className="min-w-0">
-          <span className="lns-word" role="img" aria-label="LegalNote" />
-          {caseTitle && <p className="lns-matter">{caseTitle}</p>}
-        </div>
+        <span className="lns-word" role="img" aria-label="LegalNote" />
         <span className="lns-pill" data-tone={status.tone} data-testid="meeting-strip-status">
           <i />
           {status.label}
         </span>
       </div>
+      {caseTitle && (
+        <p className="lns-matter" title={caseTitle}>
+          {caseTitle}
+        </p>
+      )}
 
       {imp?.botStatus === "in_waiting_room" && live && (
         <p className="lns-note">Let LegalNote in from your meeting&apos;s waiting room or lobby.</p>
