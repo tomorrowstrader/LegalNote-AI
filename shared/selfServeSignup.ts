@@ -85,10 +85,23 @@ export function nextSignupStep(input: {
   return "checkout";
 }
 
+/**
+ * Local testing only: SELF_SERVE_ALLOW_PLACEHOLDER=true lets the signup run with the placeholder
+ * agreement, and only when NODE_ENV is "development" (npm run dev). Never honoured in production.
+ */
+export function placeholderAllowedForLocalTesting(env: { NODE_ENV?: string; SELF_SERVE_ALLOW_PLACEHOLDER?: string }): boolean {
+  return env.NODE_ENV === "development" && String(env.SELF_SERVE_ALLOW_PLACEHOLDER || "").trim().toLowerCase() === "true";
+}
+
 /** Self-serve is live only when switched on and the agreement is real text, not the placeholder. */
-export function isSelfServeLive(flag: string | undefined, subscriptionAgreementText: string | null): boolean {
+export function isSelfServeLive(
+  flag: string | undefined,
+  subscriptionAgreementText: string | null,
+  allowPlaceholderForLocalTesting = false,
+): boolean {
   if (String(flag || "").trim().toLowerCase() !== "true") return false;
   if (!subscriptionAgreementText) return false;
+  if (allowPlaceholderForLocalTesting) return true;
   return !subscriptionAgreementText.includes(LEGAL_PLACEHOLDER_MARKER);
 }
 

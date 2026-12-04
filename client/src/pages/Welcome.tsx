@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { apiRequest } from "@/lib/queryClient";
 
 type SignupState = { step: "firm" | "terms" | "checkout" | "done" | "not_eligible" };
 
@@ -19,6 +20,17 @@ export default function Welcome() {
     refetchInterval: (q) => (q.state.data?.step === "done" ? false : 2000),
   });
   const ready = data?.step === "done";
+
+  // Ask the server to confirm the payment with Stripe straight away, rather than wait for the webhook.
+  useEffect(() => {
+    const sessionId = new URLSearchParams(window.location.search).get("session_id");
+    if (!sessionId) return;
+    apiRequest("POST", "/api/signup/confirm-checkout", { sessionId })
+      .then(() => queryClient.invalidateQueries({ queryKey: ["/api/signup/state"] }))
+      .catch(() => {
+        // The webhook will still activate the firm; polling continues.
+      });
+  }, [queryClient]);
 
   useEffect(() => {
     const t = setTimeout(() => setWaitedTooLong(true), 60_000);

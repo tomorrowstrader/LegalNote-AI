@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { storageMock, stripeMock, acceptanceMock } = vi.hoisted(() => ({
   storageMock: {
+    getUser: vi.fn(),
     getFirm: vi.fn(),
     updateFirm: vi.fn(async (_id: string, u: unknown) => u),
     getFirmByStripeCustomerId: vi.fn(async () => undefined),
@@ -29,7 +30,7 @@ vi.mock("./services/legalAcceptanceService", () => ({
 
 import { handleFirmBillingEvent } from "./webhookHandlers";
 import { cancelAndRefundFirstPayment, RefundError } from "./services/firmBillingService";
-import { assertSelfServeCheckoutAllowed, SignupError } from "./services/selfServeSignupService";
+import { assertSelfServeCheckoutAllowed, confirmCheckoutSession, SignupError } from "./services/selfServeSignupService";
 import { firmHasPaidAccess } from "@shared/evaluationAccess";
 import { selfServeFirmHasAccess } from "@shared/selfServeSignup";
 
@@ -206,4 +207,57 @@ describe("first-month cancel and refund", () => {
 // Keep the SignupError import used (type guard in routes relies on it being exported).
 it("exports SignupError for routes", () => {
   expect(new SignupError(400, "X", "y")).toBeInstanceOf(Error);
+});
+
+describe("confirming the checkout when Stripe sends the buyer back", () => {
+  const confirmStripe = (session: Record<string, unknown>) => ({
+    checkout: { sessions: { retrieve: vi.fn(async () => session) } },
+    subscriptions: {
+      retrieve: vi.fn(async () => ({
+        id: "sub_1",
+        status: "active",
+        items: { data: [{ quantity: 2 }] },
+        latest_invoice: "in_1",
+      })),
+    },
+    invoices: {
+      retrieve: vi.fn(async () => ({
+        id: "in_1",
+        status: "paid",
+        billing_reason: "subscription_create",
+        status_transitions: { paid_at: Date.parse("2027-01-10T15:00:00Z") / 1000 },
+      })),
+    },
+  });
+
+  it("activates the firm and opens the refund window without waiting for the webhook", async () => {
+    storageMock.getUser.mockResolvedValue({ id: "u1", firmId: "f1" });
+    storageMock.getFirm.mockResolvedValue(firmRow({ subscriptionStatus: null, firstPaidAt: null, firstInvoiceId: null }));
+    const stripe = confirmStripe({
+      mode: "subscription",
+      status: "complete",
+      customer: "cus_1",
+      subscription: "sub_1",
+      metadata: { firmId: "f1", plan: "boutique" },
+    });
+    await expect(confirmCheckoutSession({ userId: "u1", sessionId: "cs_test_1", stripe })).resolves.toEqual({ active: true });
+    expect(storageMock.updateFirm).toHaveBeenCalledWith("f1", expect.objectContaining({ subscriptionStatus: "active", seatLimit: 2 }));
+    expect(storageMock.updateFirm).toHaveBeenCalledWith("f1", { firstPaidAt: new Date("2027-01-10T15:00:00Z"), firstInvoiceId: "in_1" });
+  });
+
+  it("refuses another firm's checkout session", async () => {
+    storageMock.getUser.mockResolvedValue({ id: "u1", firmId: "f1" });
+    storageMock.getFirm.mockResolvedValue(firmRow());
+    const stripe = confirmStripe({ mode: "subscription", status: "complete", customer: "cus_other", metadata: { firmId: "f2" } });
+    await expect(confirmCheckoutSession({ userId: "u1", sessionId: "cs_test_2", stripe })).rejects.toMatchObject({ code: "SESSION_MISMATCH" });
+    expect(storageMock.updateFirm).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while the checkout isn't complete", async () => {
+    storageMock.getUser.mockResolvedValue({ id: "u1", firmId: "f1" });
+    storageMock.getFirm.mockResolvedValue(firmRow({ subscriptionStatus: null }));
+    const stripe = confirmStripe({ mode: "subscription", status: "open", customer: "cus_1", metadata: { firmId: "f1" } });
+    await expect(confirmCheckoutSession({ userId: "u1", sessionId: "cs_test_3", stripe })).resolves.toEqual({ active: false });
+    expect(storageMock.updateFirm).not.toHaveBeenCalled();
+  });
 });

@@ -17132,7 +17132,10 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const session = await stripeService.createCheckoutSession({
         customerId,
         priceId: price.priceId,
-        successUrl: isSelfServe ? `${baseUrl}/welcome?checkout=success` : `${baseUrl}/subscribe?checkout=success`,
+        // {CHECKOUT_SESSION_ID} is filled in by Stripe, so /welcome can confirm the payment directly.
+        successUrl: isSelfServe
+          ? `${baseUrl}/welcome?checkout=success&session_id={CHECKOUT_SESSION_ID}`
+          : `${baseUrl}/subscribe?checkout=success`,
         cancelUrl: isSelfServe ? `${baseUrl}/get-started?checkout=cancel` : `${baseUrl}/subscribe?checkout=cancel`,
         trialDays: 0,
         quantity: seatQuantity,
@@ -17349,6 +17352,19 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       }
 
       res.json({ ok: true, acceptanceId: sealed.id, acceptedAt: sealed.acceptedAt?.toISOString() });
+    } catch (error) {
+      if (!(await sendSignupError(res, error))) next(error);
+    }
+  });
+
+  app.post("/api/signup/confirm-checkout", isAuthenticated, dpaSigningLimiter, async (req: any, res, next) => {
+    try {
+      const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+      if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId)) {
+        return res.status(400).json({ message: "Invalid checkout session.", code: "INVALID_SESSION" });
+      }
+      const { confirmCheckoutSession } = await import("./services/selfServeSignupService");
+      res.json(await confirmCheckoutSession({ userId: req.user.claims.sub, sessionId }));
     } catch (error) {
       if (!(await sendSignupError(res, error))) next(error);
     }

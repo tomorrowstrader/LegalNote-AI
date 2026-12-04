@@ -24,9 +24,11 @@ Until these are set, checkout uses the original Boutique price (`STRIPE_BOUTIQUE
 - It's off until both of these are true: `SELF_SERVE_SIGNUP_ENABLED=true`, and `docs/legal/masters/SUBSCRIPTION_AGREEMENT.md` holds the real, adviser-checked text, not the placeholder (replacing the file means updating its hash in `legalDocumentLoader.ts`).
 - Online checkout refuses the legacy £199 price. If the four `STRIPE_PRICE_*` ids aren't set, it shows "isn't available right now" instead of selling at £199.
 - VAT line ("plus VAT") and the refund small print are placeholders in `shared/selfServeSignup.ts` until Jazz confirms the wording.
+- When Stripe sends the buyer back to `/welcome`, the app confirms the payment with Stripe directly (`POST /api/signup/confirm-checkout`), so the firm opens straight away; the webhook still arrives and does the same thing.
+- Local testing only: with `npm run dev`, `SELF_SERVE_ALLOW_PLACEHOLDER=true` lets the signup run on the placeholder agreement. It is ignored anywhere `NODE_ENV` isn't `development`, including live.
 - No coupon is needed for the founding offer: the founding *price* is chosen automatically while fewer than 50 firms hold it. Don't add an auto-applied coupon, or the founding price is discounted twice.
 - First-month refund: Settings > Firm > "Cancel and refund", for 30 London calendar days after the first payment (Stripe's own paid date is checked). It refunds the first invoice in full, cancels at once, and writes `subscription_cancelled_with_refund` to the audit trail. One per firm. A later signup with the same SRA number gets the list price. The refund is mentioned only in the checkout small print and the agreement.
-- The Stripe webhook must send `invoice.paid` (it records the first payment date), as well as the checkout and subscription events it already sends.
+- The app's managed Stripe webhook already sends every event type, including `invoice.paid` (which records the first payment date).
 
 ## Public pricing page
 

@@ -7,6 +7,7 @@ import type { Request } from "express";
 import type { Firm, User } from "@shared/schema";
 import {
   isSelfServeLive,
+  placeholderAllowedForLocalTesting,
   nextSignupStep,
   type SelfServeFirmInput,
   type SignupStep,
@@ -33,8 +34,14 @@ export function isSelfServeSignupEnabled(): boolean {
   } catch {
     text = null;
   }
-  return isSelfServeLive(process.env.SELF_SERVE_SIGNUP_ENABLED, text);
+  const localOverride = placeholderAllowedForLocalTesting(process.env);
+  if (localOverride && !warnedLocalOverride) {
+    warnedLocalOverride = true;
+    console.warn("[SELF_SERVE] Local testing: placeholder Subscription Agreement allowed (development only)");
+  }
+  return isSelfServeLive(process.env.SELF_SERVE_SIGNUP_ENABLED, text, localOverride);
 }
+let warnedLocalOverride = false;
 
 export type SignupState = {
   enabled: boolean;
@@ -173,4 +180,63 @@ export async function assertSelfServeCheckoutAllowed(firm: Firm): Promise<{ excl
     ? await storage.findRefundedFirmBySraNumber(firm.sraNumber, firm.id)
     : undefined;
   return { excludeFounding: Boolean(refunded) || Boolean(firm.refundedAt) };
+}
+
+/** Minimal Stripe surface for confirming a returned Checkout session (testable without Stripe). */
+export type ConfirmStripe = {
+  checkout: { sessions: { retrieve(id: string, params?: any): Promise<any> } };
+  subscriptions: { retrieve(id: string, params?: any): Promise<any> };
+  invoices: { retrieve(id: string, params?: any): Promise<any> };
+};
+
+/**
+ * When Stripe sends the buyer back to /welcome, ask Stripe directly whether the checkout paid and
+ * apply it, exactly as the webhook would. The webhook still arrives and is idempotent with this.
+ * Everything applied comes from Stripe, and only for the caller's own firm.
+ */
+export async function confirmCheckoutSession(params: {
+  userId: string;
+  sessionId: string;
+  stripe?: ConfirmStripe;
+}): Promise<{ active: boolean }> {
+  const { applyFirmSubscriptionFromStripe, clearFoundingCountCache, isPaidSubscriptionStatus, recordFirstPayment } =
+    await import("./firmBillingService");
+  const user = await storage.getUser(params.userId);
+  if (!user?.firmId) throw new SignupError(400, "NO_FIRM", "No firm found for this account.");
+  const firm = await storage.getFirm(user.firmId);
+  if (!firm) throw new SignupError(400, "NO_FIRM", "No firm found for this account.");
+
+  const stripe =
+    params.stripe ??
+    ((await (await import("../stripeClient")).getUncachableStripeClient()) as unknown as ConfirmStripe);
+  const session = await stripe.checkout.sessions.retrieve(params.sessionId);
+  const sessionCustomer = typeof session.customer === "string" ? session.customer : session.customer?.id;
+  if (session.metadata?.firmId !== firm.id || (firm.stripeCustomerId && sessionCustomer !== firm.stripeCustomerId)) {
+    throw new SignupError(403, "SESSION_MISMATCH", "That payment doesn't belong to your firm.");
+  }
+  if (session.mode !== "subscription" || session.status !== "complete") return { active: false };
+
+  const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+  if (!subscriptionId) return { active: false };
+  const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  await applyFirmSubscriptionFromStripe({
+    firmId: firm.id,
+    customerId: sessionCustomer,
+    subscriptionId: sub.id,
+    status: sub.status,
+    seatQuantity: sub.items?.data?.[0]?.quantity ?? null,
+    plan: session.metadata?.plan || "boutique",
+  });
+  const active = isPaidSubscriptionStatus(sub.status);
+  if (active) clearFoundingCountCache();
+
+  const invoiceId = typeof sub.latest_invoice === "string" ? sub.latest_invoice : sub.latest_invoice?.id;
+  if (invoiceId) {
+    const invoice = await stripe.invoices.retrieve(invoiceId);
+    if (invoice.status === "paid" && invoice.billing_reason === "subscription_create") {
+      const paidAtUnix = invoice.status_transitions?.paid_at ?? invoice.created;
+      await recordFirstPayment({ firmId: firm.id, invoiceId: invoice.id, paidAt: new Date(paidAtUnix * 1000) });
+    }
+  }
+  return { active };
 }

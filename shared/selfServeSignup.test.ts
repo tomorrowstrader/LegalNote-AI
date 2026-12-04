@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isSelfServeLive,
+  placeholderAllowedForLocalTesting,
   isValidSraNumber,
   LEGAL_PLACEHOLDER_MARKER,
   nextSignupStep,
@@ -68,5 +69,20 @@ describe("self-serve switch", () => {
     expect(isSelfServeLive("true", `# SUBSCRIPTION AGREEMENT\n\n${LEGAL_PLACEHOLDER_MARKER}\n`)).toBe(false);
     expect(isSelfServeLive("true", null)).toBe(false);
     expect(isSelfServeLive("TRUE", "Real agreement")).toBe(true);
+  });
+});
+
+describe("local testing override", () => {
+  it("allows the placeholder only under npm run dev with the override on", () => {
+    expect(placeholderAllowedForLocalTesting({ NODE_ENV: "development", SELF_SERVE_ALLOW_PLACEHOLDER: "true" })).toBe(true);
+    expect(placeholderAllowedForLocalTesting({ NODE_ENV: "production", SELF_SERVE_ALLOW_PLACEHOLDER: "true" })).toBe(false);
+    expect(placeholderAllowedForLocalTesting({ NODE_ENV: undefined, SELF_SERVE_ALLOW_PLACEHOLDER: "true" })).toBe(false);
+    expect(placeholderAllowedForLocalTesting({ NODE_ENV: "development" })).toBe(false);
+  });
+
+  it("still needs the main switch on", () => {
+    const placeholder = `${LEGAL_PLACEHOLDER_MARKER}\n`;
+    expect(isSelfServeLive("true", placeholder, true)).toBe(true);
+    expect(isSelfServeLive(undefined, placeholder, true)).toBe(false);
   });
 });
