@@ -1,9 +1,9 @@
 # Boutique prices (agreed 28 Nov 2026)
 
 - List: £149 per fee earner a month (£1,490 a year).
-- Founding: £99 per fee earner a month (£990 a year), held for 24 months, for the first 50 firms (agreed 30 Nov 2026). Firms are counted from Stripe: every customer with a subscription on a founding price, whatever its status, except ones that never started. The count is cached for five minutes.
+- Founding: £99 per fee earner a month (£990 a year) for the first 50 firms. Fixed for now: there is no step-up to £149 after 6 months (Jazz, 4 Dec 2026; this replaces the 30 Nov "held for 24 months"). Firms are counted from Stripe: every customer with a subscription on a founding price, whatever its status, except ones that never started. The count is cached for five minutes.
 - No trials at checkout. Evaluations are granted by Jazz, not chosen by the browser.
-- First-month promise: cancel within 30 days of the first payment for a full refund of that payment. Firms do this themselves in Settings (see below).
+- First-month promise (wording still a placeholder, awaiting Jazz): cancel within 30 days of the first payment for a full refund of that payment. Firms do this themselves in Settings (see below).
 
 ## Settings (Railway)
 
@@ -23,6 +23,7 @@ Until these are set, checkout uses the original Boutique price (`STRIPE_BOUTIQUE
 - `/get-started` takes a firm from sign-in to paying with no LegalNote person involved. `/pricing` goes there while it's on, and to `/talk` while it's off.
 - It's off until both of these are true: `SELF_SERVE_SIGNUP_ENABLED=true`, and `docs/legal/masters/SUBSCRIPTION_AGREEMENT.md` holds the real, adviser-checked text, not the placeholder (replacing the file means updating its hash in `legalDocumentLoader.ts`).
 - Online checkout refuses the legacy £199 price. If the four `STRIPE_PRICE_*` ids aren't set, it shows "isn't available right now" instead of selling at £199.
+- VAT line ("plus VAT") and the refund small print are placeholders in `shared/selfServeSignup.ts` until Jazz confirms the wording.
 - No coupon is needed for the founding offer: the founding *price* is chosen automatically while fewer than 50 firms hold it. Don't add an auto-applied coupon, or the founding price is discounted twice.
 - First-month refund: Settings > Firm > "Cancel and refund", for 30 London calendar days after the first payment (Stripe's own paid date is checked). It refunds the first invoice in full, cancels at once, and writes `subscription_cancelled_with_refund` to the audit trail. One per firm. A later signup with the same SRA number gets the list price. The refund is mentioned only in the checkout small print and the agreement.
 - The Stripe webhook must send `invoice.paid` (it records the first payment date), as well as the checkout and subscription events it already sends.

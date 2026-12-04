@@ -9,6 +9,15 @@ import { PRIMARY_ROLES } from "./schema";
 /** Largest firm that can buy online. Bigger firms are pointed at /talk. */
 export const SELF_SERVE_MAX_SEATS = 50;
 
+/**
+ * PLACEHOLDER WORDING, awaiting Jazz (4 Dec 2026): the VAT line and the refund sentence are not
+ * final (HQ 4a269778 for VAT, 96afda5a for the refund clause). Change them here only; the signup
+ * page and the Stripe Checkout small print both read these constants.
+ */
+export const PLACEHOLDER_VAT_WORDING = "plus VAT";
+export const PLACEHOLDER_REFUND_SMALL_PRINT =
+  "By subscribing you accept the LegalNote Subscription Agreement and Data Processing Agreement. If LegalNote isn't right for your firm, cancel within 30 days of your first payment for a full refund.";
+
 /** Text that marks a legal master as a placeholder nobody may accept. */
 export const LEGAL_PLACEHOLDER_MARKER = "PLACEHOLDER: not for acceptance";
 

@@ -177,7 +177,7 @@ import {
   cancelAtPeriodEnd,
   RefundError,
 } from "./services/firmBillingService";
-import { selfServeFirmSchema, selfServeFirmHasAccess } from "@shared/selfServeSignup";
+import { selfServeFirmSchema, selfServeFirmHasAccess, PLACEHOLDER_REFUND_SMALL_PRINT } from "@shared/selfServeSignup";
 import { refundEligibility } from "@shared/refundWindow";
 import { allowedBoutiquePriceIds } from "@shared/boutiqueTier";
 import { DailyLimiter, DEMO_LIMITS, cleanDemoName, isPlausibleEmail, normaliseUkMobile, demoLinkFor } from "@shared/demoSendGuard";
@@ -17029,7 +17029,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         promotionCodeId,
         // The first-month refund lives here and in the terms only, never in the selling message.
         submitMessage: isSelfServe
-          ? "By subscribing you accept the LegalNote Subscription Agreement and Data Processing Agreement. If LegalNote isn't right for your firm, cancel within 30 days of your first payment for a full refund."
+          ? PLACEHOLDER_REFUND_SMALL_PRINT
           : undefined,
       });
 
