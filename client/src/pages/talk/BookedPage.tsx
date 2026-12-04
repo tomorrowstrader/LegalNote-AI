@@ -68,7 +68,8 @@ export default function BookedPage() {
 
         <div className="lnb-rule" aria-hidden><span /><i /><span /></div>
 
-        <section className={`lnb-tiles${tiles.length === 4 ? " four" : ""}`}>
+        {/* Two or four cards sit in a 2-column grid, three in a row, so a row is never left half empty. */}
+        <section className={`lnb-tiles${tiles.length === 2 ? " two" : tiles.length === 4 ? " four" : ""}`}>
           {tiles.map(([title, body], i) => (
             <article key={title} className="lnb-paper lnb-tile">
               <span className="lnb-tile-n">{String(i + 1).padStart(2, "0")}</span>
@@ -78,17 +79,29 @@ export default function BookedPage() {
           ))}
         </section>
 
-        {!personal && <section className="lnb-wg" style={{ padding: "clamp(24px,4vw,40px)", display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center", justifyContent: "space-between" }}>
+        <section className="lnb-wg lnb-next">
           <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 560 }}>
-            <span className="lnb-cap">While you wait</span>
-            <h2 className="lnb-disp lnb-h2">Walk through the showroom.</h2>
-            <p className="lnb-sm">A fictional family matter, from the meeting to the finished attendance note.</p>
+            <span className="lnb-cap">{personal ? "While you're here" : "While you wait"}</span>
+            <h2 className="lnb-disp lnb-h2">{personal ? "See what LegalNote does." : "Walk through the showroom."}</h2>
+            <p className="lnb-sm">
+              {personal
+                ? "Attendance notes for UK solicitors, made from the meeting itself and kept with a record that stands up."
+                : "A fictional family matter, from the meeting to the finished attendance note."}
+            </p>
           </div>
-          <a className="lnb-cta" href="/demo/family">
-            Open the showroom
-            <span className="lnb-orb" aria-hidden><ArrowRight size={18} strokeWidth={2} /></span>
-          </a>
-        </section>}
+          <div className="lnb-next-actions">
+            {!personal && (
+              <a className="lnb-cta" href="/demo/family">
+                Open the showroom
+                <span className="lnb-orb" aria-hidden><ArrowRight size={18} strokeWidth={2} /></span>
+              </a>
+            )}
+            <a className={personal ? "lnb-cta" : "lnb-cta cream"} href="/">
+              {personal ? "Visit legalnote.ai" : "Back to the homepage"}
+              <span className="lnb-orb" aria-hidden><ArrowRight size={18} strokeWidth={2} /></span>
+            </a>
+          </div>
+        </section>
       </main>
 
       <footer className="lnb-foot">

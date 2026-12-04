@@ -232,8 +232,7 @@ export default function CallLinkPage() {
                   </p>
                 )}
                 <p className="lnb-sm" style={{ fontSize: 13 }}>
-                  We'll use your details to arrange the call, and keep them for up to 24 months after it. See our{" "}
-                  <a href="/privacy" style={{ textDecoration: "underline" }} target="_blank" rel="noopener noreferrer">privacy policy</a>.
+                  <a href="/privacy" style={{ textDecoration: "underline" }} target="_blank" rel="noopener noreferrer">Privacy policy</a>
                 </p>
               </form>
             </div>

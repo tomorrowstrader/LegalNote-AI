@@ -71,7 +71,7 @@
 
 /* Agenda tiles */
 .lnb-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.lnb-tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lnb-tiles.four, .lnb-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .lnb-tile { padding: 26px 24px; display: flex; flex-direction: column; gap: 10px; }
 .lnb-tile-n { font: 500 12px/1 var(--mono); color: var(--gold); letter-spacing: .1em; }
 
@@ -123,7 +123,7 @@ textarea.lnb-input { resize: vertical; min-height: 84px; }
   .lnb-hero { grid-template-columns: 1fr; }
   .lnb-host { max-width: 420px; }
   .lnb-host img { aspect-ratio: 4 / 3; object-position: 50% 18%; }
-  .lnb-tiles, .lnb-tiles.four { grid-template-columns: 1fr; }
+  .lnb-tiles, .lnb-tiles.four, .lnb-tiles.two { grid-template-columns: 1fr; }
   .lnb-book { grid-template-columns: 1fr; }
   .lnb-days { border-right: 0; border-bottom: 1px solid var(--hair-soft); }
 }
@@ -139,3 +139,7 @@ textarea.lnb-input { resize: vertical; min-height: 84px; }
 .lnb-paused-copy .lnb-p { font-size: clamp(17px, 1.6vw, 19px); max-width: 52ch; }
 .lnb-paused-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 @media (max-width: 860px) { .lnb-paused { grid-template-columns: 1fr; } }
+
+/* Closing band on /booked */
+.lnb-next { padding: clamp(24px, 4vw, 40px); display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between; }
+.lnb-next-actions { display: flex; flex-wrap: wrap; gap: 12px; }
