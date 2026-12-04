@@ -29,15 +29,19 @@ export type PenView = {
   lastReading: PenClockReading | null;
 };
 
+/** The pen and the connection on which it showed it is password protected. */
+export type PenConn = { macAddress: string; connectionId: string };
+
 export const penApi = {
-  register: (info: any, passwordSet: boolean) =>
-    apiRequest<PenView>("POST", "/api/pen/register", {
+  /** proof: what the pen itself showed on this connection (it asked for its password, or one was just set). */
+  register: (info: any, proof: "pen_asked" | "set_now" | "changed" | "none") =>
+    apiRequest<PenView & { connectionId: string }>("POST", "/api/pen/register", {
       macAddress: info?.MacAddress,
       deviceName: info?.DeviceName,
       subName: info?.SubName,
       firmware: info?.FirmwareVersion,
       protocol: info?.ProtocolVersion,
-      passwordSet,
+      proof,
     }),
   clock: (macAddress: string, penClockMs: number, label: PenClockReading["label"], readAtMs: number) =>
     apiRequest<{ reading: PenClockReading; consistentWithHistory: boolean | null }>("POST", "/api/pen/clock", {
@@ -46,11 +50,11 @@ export const penApi = {
       label,
       readAgoMs: Date.now() - readAtMs,
     }),
-  plan: (macAddress: string, pageRef: string, clockReadingId: string | null, strokes: Array<{ key: string; d: number }>) =>
-    apiRequest<{ blocks: PenBlock[]; clockChecked: boolean }>("POST", "/api/pen/offline/plan", { macAddress, pageRef, clockReadingId, strokes }),
-  openOfflinePage: (macAddress: string, pageRef: string, clockReadingId: string | null, suggestion: PenBlock["suggestion"]) =>
+  plan: (conn: PenConn, pageRef: string, clockReadingId: string | null, strokes: Array<{ key: string; d: number }>) =>
+    apiRequest<{ blocks: PenBlock[]; clockChecked: boolean }>("POST", "/api/pen/offline/plan", { ...conn, pageRef, clockReadingId, strokes }),
+  openOfflinePage: (conn: PenConn, pageRef: string, clockReadingId: string | null, suggestion: PenBlock["suggestion"]) =>
     apiRequest<{ id: string; meetingSessionId: string | null; caseId: string | null }>("POST", "/api/pen/offline/pages", {
-      macAddress,
+      ...conn,
       pageRef,
       clockReadingId,
       suggestion: suggestion ? { kind: suggestion.kind, id: suggestion.id, afterEnd: suggestion.afterEnd } : null,

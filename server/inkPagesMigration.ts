@@ -58,7 +58,12 @@ export async function ensureInkPagesTable(): Promise<void> {
         last_seen_at timestamp
       )
     `);
+    await db.execute(sql`ALTER TABLE pens ADD COLUMN IF NOT EXISTS connection_id varchar`);
+    await db.execute(sql`ALTER TABLE pens ADD COLUMN IF NOT EXISTS connection_proof text`);
+    await db.execute(sql`ALTER TABLE pens ADD COLUMN IF NOT EXISTS connected_at timestamp`);
     await db.execute(sql`ALTER TABLE ink_pages ADD COLUMN IF NOT EXISTS suggested_target jsonb`);
+    await db.execute(sql`ALTER TABLE ink_pages ADD COLUMN IF NOT EXISTS scheduled_meeting_id varchar`);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS ink_pages_scheduled_idx ON ink_pages (user_id, scheduled_meeting_id) WHERE scheduled_meeting_id IS NOT NULL`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS ink_pages_page_ref_idx ON ink_pages (user_id, page_ref) WHERE page_ref IS NOT NULL`);
     console.log("[INK_PAGES] Table ready");
   } catch (error) {

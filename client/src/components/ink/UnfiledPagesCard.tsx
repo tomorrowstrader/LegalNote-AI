@@ -106,16 +106,7 @@ function useFileToSuggestion() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   return useMutation({
-    mutationFn: async (page: InkPageView) => {
-      const s = page.suggestedTarget!;
-      const body =
-        s.kind === "import"
-          ? { meetingImportId: s.id }
-          : s.kind === "session"
-            ? { caseId: s.caseId, meetingSessionId: s.id }
-            : { caseId: s.caseId, sessionTitle: s.title };
-      return inkApi.file(page.id, body);
-    },
+    mutationFn: (page: InkPageView) => inkApi.file(page.id, { useSuggestion: true }),
     onSuccess: (filed) => {
       queryClient.invalidateQueries({ queryKey: UNFILED_KEY });
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").includes("/ink") });

@@ -420,3 +420,41 @@ export function planPenBlocks(strokes: Array<{ key: string; at: number }>, windo
   }
   return blocks;
 }
+
+/** At most this many names go to the reader; the matter's own come first. */
+export const MAX_NAME_HINTS = 25;
+
+/**
+ * Names from ONE matter (and its meeting) to help read handwriting: the same fields transcription
+ * is given (client, matter title, reference), plus who the meeting cast names. Only spelling help:
+ * the reader is told never to add a name that is not written.
+ */
+export function matterNameHints(m: {
+  clientName?: string | null;
+  title?: string | null;
+  matterReference?: string | null;
+  cast?: { clientName?: string; adviserName?: string; representativeName?: string; attendees?: string } | null;
+}): string[] {
+  const raw = [
+    m.clientName,
+    m.title,
+    m.matterReference,
+    m.cast?.clientName,
+    m.cast?.adviserName,
+    m.cast?.representativeName,
+    ...(m.cast?.attendees ?? "").split(/[,;\n]/),
+  ];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of raw) {
+    // eslint-disable-next-line no-control-regex
+    const name = (r ?? "").replace(/[\u0000-\u001f"`]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (name.length < 2 || /^non-client$/i.test(name)) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+    if (out.length >= MAX_NAME_HINTS) break;
+  }
+  return out;
+}

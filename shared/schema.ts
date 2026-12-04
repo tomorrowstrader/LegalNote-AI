@@ -769,6 +769,8 @@ export const inkPages = pgTable("ink_pages", {
   deviceLabel: text("device_label"),
   /** Pen writing synced later: the meeting it was written in, offered for the fee earner to confirm. */
   suggestedTarget: jsonb("suggested_target").$type<(MeetingWindow & { afterEnd: boolean }) | null>(),
+  /** Filed to a calendar meeting: every page from that meeting goes into the same session. */
+  scheduledMeetingId: varchar("scheduled_meeting_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -792,6 +794,13 @@ export const pens = pgTable("pens", {
   clockReadings: jsonb("clock_readings").$type<PenClockReading[]>().notNull().default([]),
   registeredAt: timestamp("registered_at").notNull().defaultNow(),
   lastSeenAt: timestamp("last_seen_at"),
+  /** The current connection. Writing must carry this id, so it is tied to a connection in which
+   *  the pen itself showed it is password protected. A new connection replaces it. */
+  connectionId: varchar("connection_id"),
+  /** How the pen showed protection on that connection: pen_asked (it demanded its password),
+   *  set_now / changed (a password was set on it just now), or none. */
+  connectionProof: text("connection_proof"),
+  connectedAt: timestamp("connected_at"),
 });
 
 export type Pen = typeof pens.$inferSelect;

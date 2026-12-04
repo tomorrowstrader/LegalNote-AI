@@ -18,6 +18,10 @@ import {
 import { MAX_STROKES_PER_BATCH, ncodeToPage } from "@shared/ink";
 
 const FLUSH_MS = 1500;
+/** A pen that has never had a password uses this one; the pen library needs it to set the first. */
+const FACTORY_PASSWORD = "0000";
+/** How long to wait for the pen to answer a password change before saying so. */
+const PASSWORD_WAIT_MS = 15_000;
 /** A pause this long while writing live into a meeting asks whether it is still the same meeting. */
 const SAME_MEETING_CHECK_MS = 5 * 60_000;
 
@@ -68,6 +72,7 @@ export function PenPanel({
   const [syncing, setSyncing] = useState<null | { done: number; total: number; percent: number; saving: boolean }>(null);
   const [removeAfter, setRemoveAfter] = useState(true);
   const [pwd, setPwd] = useState({ a: "", b: "", busy: false });
+  const [change, setChange] = useState<null | { old: string; a: string; b: string; busy: boolean }>(null);
   const [unlock, setUnlock] = useState<{ tries: number; max: number } | null>(null);
   const [unlockValue, setUnlockValue] = useState("");
   const [askSame, setAskSame] = useState<null | { minutes: number }>(null);
@@ -78,7 +83,10 @@ export function PenPanel({
   const controllerRef = useRef<any>(null);
   const macRef = useRef<string | null>(null);
   const infoRef = useRef<any>(null);
-  const clockPhaseRef = useRef<"first" | "resetting" | "after" | "done">("first");
+  const clockPhaseRef = useRef<"first" | "awaiting_auth" | "resetting" | "after" | "done">("first");
+  const connectionIdRef = useRef<string | null>(null);
+  const changingRef = useRef(false);
+  const pwdTimerRef = useRef<number | null>(null);
   const readingIdRef = useRef<string | null>(null);
   const passwordSetRef = useRef(false);
   const targetRef = useRef<InkTarget>(target);
@@ -141,7 +149,9 @@ export function PenPanel({
   const ensureLivePage = useCallback(
     (page: LivePage) => {
       if (page.id) return Promise.resolve(page.id);
-      page.opening ??= inkApi.open(targetRef.current, "neolab_live", { macAddress: macRef.current ?? undefined }).then((p) => {
+      page.opening ??= inkApi
+        .open(targetRef.current, "neolab_live", { macAddress: macRef.current ?? undefined, connectionId: connectionIdRef.current ?? undefined })
+        .then((p) => {
         page.id = p.id;
         adoptSession(p);
         return p.id;
@@ -305,7 +315,9 @@ export function PenPanel({
   const saveOfflineNote = useCallback(async () => {
     const run = offlineRef.current;
     const mac = macRef.current;
-    if (!run || !mac) return;
+    const connectionId = connectionIdRef.current;
+    if (!run || !mac || !connectionId) return;
+    const conn = { macAddress: mac, connectionId };
     setSyncing((s) => (s ? { ...s, saving: true } : s));
     const note = run.notes[run.index];
     let allSaved = true;
@@ -313,11 +325,11 @@ export function PenPanel({
       try {
         const keys = strokes.map(strokeKey);
         const byKey = new Map(keys.map((k, i) => [k, strokes[i]] as const));
-        const { blocks } = await penApi.plan(mac, ref, readingIdRef.current, keys.map((key, i) => ({ key, d: strokes[i].d })));
+        const { blocks } = await penApi.plan(conn, ref, readingIdRef.current, keys.map((key, i) => ({ key, d: strokes[i].d })));
         for (const block of blocks) {
           const part = block.keys.map((k) => byKey.get(k)).filter((s): s is PendingStroke => !!s);
           if (part.length === 0) continue;
-          const page = await penApi.openOfflinePage(mac, ref, readingIdRef.current, block.suggestion);
+          const page = await penApi.openOfflinePage(conn, ref, readingIdRef.current, block.suggestion);
           for (let i = 0; i < part.length; i += MAX_STROKES_PER_BATCH) {
             await inkApi.sendStrokes(page.id, part.slice(i, i + MAX_STROKES_PER_BATCH));
           }
@@ -386,7 +398,8 @@ export function PenPanel({
 
           case T.PEN_SETTING_INFO: {
             const info = infoRef.current ?? controller?.info;
-            passwordSetRef.current = !!args?.Locked || passwordSetRef.current;
+            // On connecting, "Locked" is the pen itself saying it demands a password.
+            if (clockPhaseRef.current === "first") passwordSetRef.current = !!args?.Locked;
             setFacts({
               name: info?.SubName || info?.DeviceName || "Smartpen",
               battery: typeof args?.Battery === "number" ? args.Battery : null,
@@ -400,7 +413,8 @@ export function PenPanel({
               // Register, then read the clock BEFORE anything sets it: that reading times the pages
               // already on the pen. Only then set the clock.
               try {
-                await penApi.register(info, passwordSetRef.current);
+                const reg = await penApi.register(info, passwordSetRef.current ? "pen_asked" : "none");
+                connectionIdRef.current = reg.connectionId;
               } catch (error) {
                 sayError(error, "This pen could not be registered to you.");
                 if (controller) PenHelper.disconnect(controller);
@@ -413,8 +427,13 @@ export function PenPanel({
               if (consistentWithHistory === false) {
                 say("The pen's clock moved since it was last checked. Pages on it will be marked as not verified.", "warn");
               }
-              clockPhaseRef.current = "resetting";
-              controller?.SetRtcTime();
+              // A locked pen only takes settings once unlocked: set its clock after the password.
+              if (args?.Locked) {
+                clockPhaseRef.current = "awaiting_auth";
+              } else {
+                clockPhaseRef.current = "resetting";
+                controller?.SetRtcTime();
+              }
             } else if (clockPhaseRef.current === "after") {
               const { reading } = await penApi.clock(macAddress, penClock, "after_reset", readAt);
               setClock((c) => (c ? { ...c, afterResetMs: reading.offsetMs } : c));
@@ -446,31 +465,72 @@ export function PenPanel({
           case T.PEN_AUTHORIZED:
             setPhase("ready");
             setUnlock(null);
+            if (clockPhaseRef.current === "awaiting_auth") {
+              clockPhaseRef.current = "resetting";
+              controller?.SetRtcTime();
+            }
             break;
 
-          case T.PASSWORD_SETUP_SUCCESS:
-            passwordSetRef.current = true;
+          case T.PASSWORD_SETUP_SUCCESS: {
+            if (pwdTimerRef.current) window.clearTimeout(pwdTimerRef.current);
+            const changed = changingRef.current;
+            changingRef.current = false;
             setPwd({ a: "", b: "", busy: false });
+            setChange(null);
+            if (args?.UsingPassword === false) {
+              // The password was switched off on the pen (not from LegalNote): stop until one is set.
+              passwordSetRef.current = false;
+              holdRef.current = "password";
+              setFacts((f) => (f ? { ...f, passwordSet: false } : f));
+              try {
+                const reg = await penApi.register(infoRef.current, "none");
+                connectionIdRef.current = reg.connectionId;
+              } catch {
+                connectionIdRef.current = null;
+              }
+              say("The pen no longer has a password. Set one to keep using it.", "warn");
+              break;
+            }
+            passwordSetRef.current = true;
             setFacts((f) => (f ? { ...f, passwordSet: true } : f));
             try {
-              await penApi.register(infoRef.current, true);
-              say("Pen password set. The pen asks for it each time it connects; keep it somewhere safe.", "ok");
+              const reg = await penApi.register(infoRef.current, changed ? "changed" : "set_now");
+              connectionIdRef.current = reg.connectionId;
+              say(
+                changed
+                  ? "Pen password changed. Use the new one from now on."
+                  : "Pen password set. The pen asks for it each time it connects; keep it somewhere safe.",
+                "ok",
+              );
               if (holdRef.current === "password") releaseHeld();
             } catch (error) {
               sayError(error, "The password was set on the pen, but LegalNote could not record it. Disconnect and connect again.");
             }
             break;
+          }
           case T.PASSWORD_SETUP_FAILURE:
+            if (pwdTimerRef.current) window.clearTimeout(pwdTimerRef.current);
             setPwd((p) => ({ ...p, busy: false }));
-            say("The pen did not accept that password. Try again.", "bad");
+            setChange((c) => (c ? { ...c, busy: false } : c));
+            say(
+              changingRef.current
+                ? "The pen did not accept the change. Check the current password; nothing was changed."
+                : "The pen did not accept that password. Try again.",
+              "bad",
+            );
+            changingRef.current = false;
             break;
           case T.PEN_ILLEGAL_PASSWORD_0000:
+            if (pwdTimerRef.current) window.clearTimeout(pwdTimerRef.current);
             setPwd((p) => ({ ...p, busy: false }));
+            setChange((c) => (c ? { ...c, busy: false } : c));
+            changingRef.current = false;
             say("0000 cannot be used. Choose different digits.", "bad");
             break;
 
           case T.PEN_DISCONNECTED: {
             setPhase("idle");
+            connectionIdRef.current = null;
             const wasSyncing = !!offlineRef.current;
             setSyncing(null);
             offlineRef.current = null;
@@ -570,16 +630,42 @@ export function PenPanel({
     }
   };
 
-  const setPassword = () => {
+  /** Send a password request to the pen; if it does not answer, say so rather than spin. */
+  const sendPassword = (oldOne: string, newOne: string, changing: boolean) => {
     if (!controllerRef.current) return;
-    setPwd((p) => ({ ...p, busy: true }));
-    try {
-      controllerRef.current.SetPassword("", pwd.a);
-    } catch (error) {
+    changingRef.current = changing;
+    if (pwdTimerRef.current) window.clearTimeout(pwdTimerRef.current);
+    pwdTimerRef.current = window.setTimeout(() => {
       setPwd((p) => ({ ...p, busy: false }));
+      setChange((c) => (c ? { ...c, busy: false } : c));
+      changingRef.current = false;
+      say("The pen did not answer. Check it is on and connected, then try again.", "bad");
+    }, PASSWORD_WAIT_MS);
+    try {
+      controllerRef.current.SetPassword(oldOne, newOne);
+    } catch (error) {
+      if (pwdTimerRef.current) window.clearTimeout(pwdTimerRef.current);
+      setPwd((p) => ({ ...p, busy: false }));
+      setChange((c) => (c ? { ...c, busy: false } : c));
+      changingRef.current = false;
       sayError(error, "The password could not be sent to the pen. Try again.");
     }
   };
+
+  const setPassword = () => {
+    setPwd((p) => ({ ...p, busy: true }));
+    sendPassword(FACTORY_PASSWORD, pwd.a, false);
+  };
+
+  const changePassword = () => {
+    if (!change) return;
+    setChange({ ...change, busy: true });
+    sendPassword(change.old, change.a, true);
+  };
+
+  useEffect(() => () => {
+    if (pwdTimerRef.current) window.clearTimeout(pwdTimerRef.current);
+  }, []);
 
   if (!access?.enabled) return null;
 
@@ -746,6 +832,38 @@ export function PenPanel({
             )}
           </p>
         </>
+      )}
+
+      {usable && !change && (
+        <button type="button" className="lnw-back" style={{ background: "none", border: 0, borderBottom: "1px solid var(--hair)", cursor: "pointer" }} onClick={() => setChange({ old: "", a: "", b: "", busy: false })} data-testid="button-pen-change-password">
+          Change pen password
+        </button>
+      )}
+
+      {usable && change && (
+        <div className="lnw-note" data-testid="pen-change-password">
+          <p>
+            <strong>Change the pen&apos;s password.</strong> The pen checks the current one; LegalNote never sees the digits.
+          </p>
+          <div className="lnw-row">
+            <input className="lnw-input" type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} placeholder="Current" value={change.old} onChange={(e) => setChange({ ...change, old: e.target.value.replace(/\D/g, "") })} aria-label="Current pen password" />
+            <input className="lnw-input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder="New" value={change.a} onChange={(e) => setChange({ ...change, a: e.target.value.replace(/\D/g, "") })} aria-label="New pen password" />
+            <input className="lnw-input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder="Again" value={change.b} onChange={(e) => setChange({ ...change, b: e.target.value.replace(/\D/g, "") })} aria-label="New pen password again" />
+            <button type="button" className="lnw-btn lnw-btn-cog" disabled={change.busy || change.old.length !== 4 || change.a.length !== 4 || change.a !== change.b || change.a === "0000" || change.a === change.old} onClick={changePassword} data-testid="button-pen-confirm-change">
+              {change.busy ? "Changing…" : "Change password"}
+            </button>
+            <button type="button" className="lnw-btn lnw-btn-ghost" disabled={change.busy} onClick={() => setChange(null)}>
+              Cancel
+            </button>
+          </div>
+          <p className="lnw-sm">
+            {change.a.length === 4 && change.b.length === 4 && change.a !== change.b
+              ? "The two new entries do not match."
+              : change.a === "0000"
+                ? "0000 cannot be used."
+                : "Forgotten the current one? LegalNote cannot recover it. Bring in your pages before trying, because too many wrong tries make the pen erase what it stores."}
+          </p>
+        </div>
       )}
 
       {lines.length > 0 && (

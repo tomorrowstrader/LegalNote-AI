@@ -43,7 +43,7 @@ export interface InkTarget {
 export type PendingStroke = { d: number; p: Array<[number, number, number, number]> };
 
 export const inkApi = {
-  open: (target: InkTarget, source: InkSource = "stylus", extra: { deviceLabel?: string; macAddress?: string } = {}) =>
+  open: (target: InkTarget, source: InkSource = "stylus", extra: { deviceLabel?: string; macAddress?: string; connectionId?: string } = {}) =>
     apiRequest<InkPageView>("POST", "/api/ink/pages", { ...target, source, ...extra }),
   sendStrokes: (pageId: string, strokes: PendingStroke[]) =>
     apiRequest<{ strokeCount: number }>("POST", `/api/ink/pages/${pageId}/strokes`, { strokes, sentAt: Date.now() }),
@@ -52,7 +52,15 @@ export const inkApi = {
     apiRequest<InkPageView>("PUT", `/api/ink/pages/${pageId}/lines`, { lines, includeInNote }),
   file: (
     pageId: string,
-    body: { caseId?: string | null; meetingSessionId?: string | null; meetingImportId?: string | null; recordingType?: string; sessionTitle?: string },
+    body: {
+      caseId?: string | null;
+      meetingSessionId?: string | null;
+      meetingImportId?: string | null;
+      /** File to the meeting LegalNote suggested for the page (the server re-checks it). */
+      useSuggestion?: boolean;
+      recordingType?: string;
+      sessionTitle?: string;
+    },
   ) =>
     apiRequest<InkPageView>("POST", `/api/ink/pages/${pageId}/file`, body),
   makeNote: (caseId: string, sessionId: string) =>

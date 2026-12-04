@@ -10,19 +10,36 @@ export const macOf = (v: unknown): string | null => {
   return MAC_RE.test(m) ? m : null;
 };
 
+/** A connection stays usable this long; after that the pen must connect (and prove protection) again. */
+export const PEN_CONNECTION_TTL_MS = 18 * 3_600_000;
+export const PEN_PROOFS = ["pen_asked", "set_now", "changed", "none"] as const;
+export type PenProof = (typeof PEN_PROOFS)[number];
+
 /**
- * The fee earner's own registered pen. With requirePassword, a pen without a password is refused:
- * pages on an unprotected pen can be read by anyone nearby, so it is not used for writing.
+ * The fee earner's own registered pen. With requirePassword, the writing must come through the
+ * pen's current connection, and on that connection the pen must have shown it is protected
+ * (it asked for its password, or one was set on it just then). Pages on an unprotected pen can be
+ * read by anyone nearby, so it is not used for writing.
  */
-export async function ownPen(userId: string, macAddress: unknown, opts: { requirePassword?: boolean } = {}): Promise<Pen> {
+export async function ownPen(
+  userId: string,
+  macAddress: unknown,
+  opts: { requirePassword?: boolean; connectionId?: unknown } = {},
+): Promise<Pen> {
   const mac = macOf(macAddress);
   if (!mac) throw new InkError("Connect your pen again.", 400, "pen_missing");
   const [pen] = await db.select().from(pens).where(eq(pens.macAddress, mac)).limit(1);
   if (!pen) throw new InkError("Connect your pen again so LegalNote can register it.", 404, "pen_not_registered");
   if (pen.userId !== userId) throw new InkError("This pen is registered to someone else. Ask your firm to move it to you.", 409, "pen_other_user");
   if (pen.status !== "active") throw new InkError("This pen is marked lost. Ask your firm to restore it.", 409, "pen_lost");
-  if (opts.requirePassword && !pen.passwordSet) {
-    throw new InkError("Set a pen password before writing with this pen.", 403, "pen_password_required");
+  if (opts.requirePassword) {
+    if (!pen.passwordSet || !pen.connectionProof || pen.connectionProof === "none") {
+      throw new InkError("Set a pen password before writing with this pen.", 403, "pen_password_required");
+    }
+    const fresh = pen.connectedAt && Date.now() - pen.connectedAt.getTime() < PEN_CONNECTION_TTL_MS;
+    if (!pen.connectionId || opts.connectionId !== pen.connectionId || !fresh) {
+      throw new InkError("The pen connected somewhere else, or a while ago. Connect it again here.", 409, "pen_reconnect");
+    }
   }
   return pen;
 }

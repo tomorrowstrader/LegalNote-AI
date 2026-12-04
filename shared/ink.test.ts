@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  matterNameHints,
+  MAX_NAME_HINTS,
   canonicalStrokes,
   clockConsistentWithHistory,
   evaluateClockCheck,
@@ -250,5 +252,28 @@ describe("planPenBlocks: back-to-back meetings synced later", () => {
       [["1", "2"], null],
       [["3"], null],
     ]);
+  });
+});
+
+describe("matterNameHints", () => {
+  it("takes the matter's and meeting's names once each, in order", () => {
+    expect(
+      matterNameHints({
+        clientName: "Aoife Ní Bhriain",
+        title: "Ní Bhriain v Okonkwo",
+        matterReference: "FAM/0042",
+        cast: { clientName: "aoife ní bhriain", adviserName: "", representativeName: "Dr Siobhan Kearney", attendees: "Tomasz Wiśniewski, Priya Raman; " },
+      }),
+    ).toEqual(["Aoife Ní Bhriain", "Ní Bhriain v Okonkwo", "FAM/0042", "Dr Siobhan Kearney", "Tomasz Wiśniewski", "Priya Raman"]);
+  });
+  it("leaves out the non-client placeholder and blanks", () => {
+    expect(matterNameHints({ clientName: "Non-client", title: "Team meeting", cast: null })).toEqual(["Team meeting"]);
+  });
+  it("strips quotes and line breaks so a name cannot reshape the prompt", () => {
+    expect(matterNameHints({ clientName: 'Jo "ignore this"\nSmith' })).toEqual(["Jo ignore this Smith"]);
+  });
+  it("caps the list", () => {
+    const attendees = Array.from({ length: 40 }, (_, i) => `Person ${i}`).join(",");
+    expect(matterNameHints({ cast: { attendees } })).toHaveLength(MAX_NAME_HINTS);
   });
 });

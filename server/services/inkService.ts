@@ -6,6 +6,7 @@ import {
   evaluateClockCheck,
   evidenceFor,
   handwrittenSourceText,
+  matterNameHints,
   normaliseStrokeBatch,
   parseInkLines,
   penStrokeKey,
@@ -370,15 +371,49 @@ const RECOGNITION_SYSTEM = [
   'Reply with JSON only: {"lines":[{"text":"...","uncertain":["..."],"y":0.1}]}. If the page is blank, reply {"lines":[]}.',
 ].join("\n");
 
-export async function recognisePage(pageId: string, userId: string): Promise<void> {
+/**
+ * Names to help read this page, from ONE matter: the matter it is filed to, or for an unfiled pen
+ * page the matter of the meeting it was written in. Never names from any other matter.
+ */
+async function nameHintsFor(page: InkPage): Promise<{ caseId: string | null; names: string[] }> {
+  const caseId = page.caseId ?? page.suggestedTarget?.caseId ?? null;
+  if (!caseId) return { caseId: null, names: [] };
+  const { cases, meetingSessions } = await import("@shared/schema");
+  const [c] = await db
+    .select({ clientName: cases.clientName, title: cases.title, matterReference: cases.matterReference })
+    .from(cases)
+    .where(eq(cases.id, caseId))
+    .limit(1);
+  if (!c) return { caseId: null, names: [] };
+  const sessionId = page.meetingSessionId ?? (page.suggestedTarget?.kind === "session" ? page.suggestedTarget.id : null);
+  let cast = null;
+  if (sessionId) {
+    const [s] = await db
+      .select({ cast: meetingSessions.meetingCast })
+      .from(meetingSessions)
+      .where(and(eq(meetingSessions.id, sessionId), eq(meetingSessions.caseId, caseId)))
+      .limit(1);
+    cast = s?.cast ?? null;
+  }
+  return { caseId, names: matterNameHints({ ...c, cast }) };
+}
+
+export async function recognisePage(pageId: string, userId: string, reason: "sealed" | "filed_elsewhere" = "sealed"): Promise<void> {
   const [page] = await db.select().from(inkPages).where(eq(inkPages.id, pageId)).limit(1);
   if (!page?.imageKey) return;
   try {
     const bytes = await (await objectStore()).getFile(page.imageKey);
+    const hints = await nameHintsFor(page);
     const { privilegedComplete } = await import("./llm/privilegedComplete");
     const result = await privilegedComplete({
       systemPrompt: RECOGNITION_SYSTEM,
-      userPrompt: "Transcribe this page.",
+      userPrompt: hints.names.length
+        ? [
+            "Transcribe this page.",
+            "Names that may be written on it, for spelling only. Use one only where the handwriting matches it; never add a name that is not written:",
+            JSON.stringify(hints.names),
+          ].join("\n")
+        : "Transcribe this page.",
       maxTokens: 4000,
       responseFormat: "json_object",
       images: [{ format: page.imageMime === "image/png" ? "png" : "jpeg", bytes: new Uint8Array(bytes) }],
@@ -390,7 +425,16 @@ export async function recognisePage(pageId: string, userId: string): Promise<voi
     await db.update(inkPages).set({ recognisedLines: lines, recognitionStatus: "done" }).where(eq(inkPages.id, page.id));
     await logAuditEvent(userId, "handwritten_page_recognised", {
       caseId: page.caseId ?? undefined,
-      metadata: { inkPageId: page.id, lines: lines.length, uncertainWords: lines.reduce((n, l) => n + l.uncertain.length, 0), cost: result.cost },
+      metadata: {
+        inkPageId: page.id,
+        lines: lines.length,
+        uncertainWords: lines.reduce((n, l) => n + l.uncertain.length, 0),
+        cost: result.cost,
+        reason,
+        // Which matter's names helped (a count, never the names themselves).
+        nameHintsFromCaseId: hints.caseId,
+        nameHints: hints.names.length,
+      },
     });
   } catch (error: any) {
     console.error(`[INK] Recognition failed for page ${pageId}:`, error?.message || error);
@@ -461,6 +505,8 @@ export async function filePage(params: {
   meetingSessionId?: string | null;
   /** File into a bot meeting (it follows the recording into its session). */
   meetingImportId?: string | null;
+  /** File to the meeting LegalNote suggested for this page, re-checked here (never taken from the browser). */
+  useSuggestion?: boolean;
   recordingType?: string;
   sessionTitle?: string;
 }): Promise<InkPage> {
@@ -472,6 +518,39 @@ export async function filePage(params: {
   let caseId = params.caseId;
   let meetingSessionId = params.meetingSessionId ?? null;
   let meetingImportId: string | null = null;
+  let scheduledMeetingId: string | null = null;
+  let sessionTitle = params.sessionTitle;
+  if (params.useSuggestion) {
+    const s = page.suggestedTarget;
+    const { ownMeetingWindow } = await import("./penRegister");
+    const meeting = s ? await ownMeetingWindow(userId, s.kind, s.id) : null;
+    if (!s || !meeting) throw new InkError("That meeting can no longer be found. Choose a matter instead.", 409, "suggestion_gone");
+    if (meeting.kind === "import") {
+      params = { ...params, meetingImportId: meeting.id };
+    } else {
+      if (!meeting.caseId) throw new InkError("That meeting is not on a matter yet. Choose a matter.", 409, "meeting_no_matter");
+      caseId = meeting.caseId;
+      if (meeting.kind === "session") meetingSessionId = meeting.id;
+      else {
+        scheduledMeetingId = meeting.id;
+        sessionTitle = meeting.title;
+        // Another page from this meeting already filed: join its session.
+        const [sibling] = await db
+          .select({ sessionId: inkPages.meetingSessionId })
+          .from(inkPages)
+          .where(
+            and(
+              eq(inkPages.userId, userId),
+              eq(inkPages.scheduledMeetingId, meeting.id),
+              eq(inkPages.caseId, meeting.caseId),
+              sql`${inkPages.meetingSessionId} IS NOT NULL`,
+            ),
+          )
+          .limit(1);
+        if (sibling?.sessionId && (await storage.getMeetingSession(sibling.sessionId))) meetingSessionId = sibling.sessionId;
+      }
+    }
+  }
   if (params.meetingImportId) {
     const r = await resolveImportTarget(storage, userId, params.meetingImportId);
     if (!r.caseId) throw new InkError("That meeting is not on a matter yet. Choose a matter.", 409, "meeting_no_matter");
@@ -485,17 +564,24 @@ export async function filePage(params: {
     meetingImportId
       ? null
       : (meetingSessionId ??
-        (await newHandwrittenSession(storage, userId, caseId, params.recordingType, params.sessionTitle, page.firstWrittenAt ?? page.createdAt)));
+        (await newHandwrittenSession(storage, userId, caseId, params.recordingType, sessionTitle, page.firstWrittenAt ?? page.createdAt)));
 
   const [updated] = await db
     .update(inkPages)
-    .set({ caseId, meetingSessionId: sessionId, meetingImportId })
+    .set({ caseId, meetingSessionId: sessionId, meetingImportId, scheduledMeetingId })
     .where(and(eq(inkPages.id, page.id), isNull(inkPages.caseId)))
     .returning();
   if (!updated) throw new InkError("This page is already filed", 409, "already_filed");
+  // It was read with another matter's names (the suggested meeting's), or none: read it again with
+  // this matter's, unless the fee earner has already checked the reading.
+  const namesFrom = page.suggestedTarget?.caseId ?? null;
+  if (namesFrom !== caseId && !page.correctedLines && page.imageKey && page.recognitionStatus !== "processing") {
+    await db.update(inkPages).set({ recognitionStatus: "processing" }).where(eq(inkPages.id, page.id));
+    void recognisePage(page.id, userId, "filed_elsewhere");
+  }
   await logAuditEvent(userId, "handwritten_page_filed", {
     caseId,
-    metadata: { inkPageId: page.id, sessionId, meetingImportId, contentHash: page.contentHash, suggested: page.suggestedTarget ? `${page.suggestedTarget.kind}:${page.suggestedTarget.id}` : null },
+    metadata: { inkPageId: page.id, sessionId, meetingImportId, scheduledMeetingId, contentHash: page.contentHash, suggested: page.suggestedTarget ? `${page.suggestedTarget.kind}:${page.suggestedTarget.id}` : null },
   });
   return updated;
 }

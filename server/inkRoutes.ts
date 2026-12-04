@@ -77,7 +77,7 @@ export async function registerInkRoutes(app: Express): Promise<void> {
         const { canTestPen } = await import("./penRoutes");
         if (!canTestPen(req.user.claims.sub)) return res.status(404).json({ message: "Not found" });
         const { ownPen } = await import("./services/penRegister");
-        const pen = await ownPen(req.user.claims.sub, req.body?.macAddress, { requirePassword: true });
+        const pen = await ownPen(req.user.claims.sub, req.body?.macAddress, { requirePassword: true, connectionId: req.body?.connectionId });
         deviceLabel = [pen.subName || pen.deviceName, pen.label].filter(Boolean).join(" · ") || "Smartpen";
       }
       const page = await createPage({
@@ -197,7 +197,8 @@ export async function registerInkRoutes(app: Express): Promise<void> {
     try {
       const caseId = str(req.body?.caseId);
       const meetingImportId = str(req.body?.meetingImportId);
-      if (!caseId && !meetingImportId) return res.status(400).json({ message: "Choose a matter" });
+      const useSuggestion = req.body?.useSuggestion === true;
+      if (!caseId && !meetingImportId && !useSuggestion) return res.status(400).json({ message: "Choose a matter" });
       const page = await filePage({
         storage,
         userId: req.user.claims.sub,
@@ -205,6 +206,7 @@ export async function registerInkRoutes(app: Express): Promise<void> {
         caseId: caseId ?? "",
         meetingSessionId: str(req.body?.meetingSessionId),
         meetingImportId,
+        useSuggestion,
         recordingType: str(req.body?.recordingType) ?? undefined,
         sessionTitle: str(req.body?.sessionTitle) ?? undefined,
       });

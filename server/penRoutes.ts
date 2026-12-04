@@ -17,7 +17,7 @@ import { getAdminUserId } from "./accessAllowlist";
 import { logAuditEvent } from "./auditMiddleware";
 import { storage } from "./storage";
 import { createPage, existingPenStrokeKeys, InkError } from "./services/inkService";
-import { macOf, meetingWindowsFor, ownMeetingWindow, ownPen } from "./services/penRegister";
+import { macOf, meetingWindowsFor, ownMeetingWindow, ownPen, PEN_PROOFS, type PenProof } from "./services/penRegister";
 
 /**
  * NeoLAB smartpen, for testing only. The NeoLAB SDK is GPL and its commercial permission is not
@@ -113,8 +113,15 @@ export function registerPenRoutes(app: Express): void {
         subName: str(req.body?.subName),
         firmware: str(req.body?.firmware, 20),
         protocol: str(req.body?.protocol, 20),
-        passwordSet: req.body?.passwordSet === true,
         lastSeenAt: new Date(),
+      };
+      // What the pen itself showed on this connection. The digits never reach LegalNote.
+      const proof: PenProof = (PEN_PROOFS as readonly string[]).includes(req.body?.proof) ? req.body.proof : "none";
+      const connection = {
+        passwordSet: proof !== "none",
+        connectionId: crypto.randomUUID(),
+        connectionProof: proof,
+        connectedAt: new Date(),
       };
       const [existing] = await db.select().from(pens).where(eq(pens.macAddress, mac)).limit(1);
       if (existing && existing.userId !== userId) {
@@ -123,13 +130,15 @@ export function registerPenRoutes(app: Express): void {
       if (existing?.status === "lost") throw new InkError("This pen is marked lost. Ask your firm to restore it.", 409, "pen_lost");
       let pen: Pen;
       if (existing) {
-        [pen] = await db.update(pens).set(details).where(eq(pens.id, existing.id)).returning();
-        if (!existing.passwordSet && pen.passwordSet) await logAuditEvent(userId, "pen_password_set", { metadata: { penId: pen.id } });
+        [pen] = await db.update(pens).set({ ...details, ...connection }).where(eq(pens.id, existing.id)).returning();
       } else {
-        [pen] = await db.insert(pens).values({ userId, macAddress: mac, ...details }).returning();
+        [pen] = await db.insert(pens).values({ userId, macAddress: mac, ...details, ...connection }).returning();
         await logAuditEvent(userId, "pen_registered", { metadata: { penId: pen.id, deviceName: pen.deviceName, subName: pen.subName, firmware: pen.firmware } });
       }
-      res.json(view(pen));
+      if (proof === "set_now") await logAuditEvent(userId, "pen_password_set", { metadata: { penId: pen.id } });
+      else if (proof === "changed") await logAuditEvent(userId, "pen_password_changed", { metadata: { penId: pen.id } });
+      else await logAuditEvent(userId, "pen_connected", { metadata: { penId: pen.id, protected: proof === "pen_asked" } });
+      res.json({ ...view(pen), connectionId: pen.connectionId });
     } catch (error) {
       fail(res, next, error);
     }
@@ -178,7 +187,7 @@ export function registerPenRoutes(app: Express): void {
   app.post("/api/pen/offline/plan", isAuthenticated, penOnly, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
-      const pen = await ownPen(userId, req.body?.macAddress, { requirePassword: true });
+      const pen = await ownPen(userId, req.body?.macAddress, { requirePassword: true, connectionId: req.body?.connectionId });
       const pageRef = str(req.body?.pageRef, 64);
       const strokes: unknown = req.body?.strokes;
       if (!pageRef || !Array.isArray(strokes)) return res.status(400).json({ message: "Page and strokes needed" });
@@ -204,7 +213,7 @@ export function registerPenRoutes(app: Express): void {
   app.post("/api/pen/offline/pages", isAuthenticated, penOnly, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
-      const pen = await ownPen(userId, req.body?.macAddress, { requirePassword: true });
+      const pen = await ownPen(userId, req.body?.macAddress, { requirePassword: true, connectionId: req.body?.connectionId });
       const pageRef = str(req.body?.pageRef, 64);
       if (!pageRef) return res.status(400).json({ message: "Page needed" });
       const clockCheck = clockCheckFor(pen, str(req.body?.clockReadingId, 64));
