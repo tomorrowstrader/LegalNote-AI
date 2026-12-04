@@ -28,6 +28,7 @@ import { ensureEvaluationStartsAtColumn } from "./evaluationStartsAtMigration";
 import { ensurePaymentSafetyColumns } from "./paymentSafetyMigration";
 import { ensureFirmProfileScopedToFirm } from "./firmProfileScopeMigration";
 import { ensureFirmBillingColumns } from "./firmBillingMigration";
+import { ensureSelfServeSignupColumns } from "./selfServeSignupMigration";
 import { ensureScheduledEmailsTable } from "./scheduledEmailsMigration";
 import { ensureSupportTicketsTable } from "./supportTicketsMigration";
 import { ensureScheduledMeetingClientReminderColumns } from "./scheduledMeetingClientRemindersMigration";
@@ -312,6 +313,8 @@ app.use((req, res, next) => {
   await ensureFirmProfileScopedToFirm();
 
   await ensureFirmBillingColumns();
+
+  await ensureSelfServeSignupColumns();
 
   await ensureScheduledEmailsTable();
 
