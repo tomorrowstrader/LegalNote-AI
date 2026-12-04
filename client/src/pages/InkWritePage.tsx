@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, Loader2, PenLine } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Camera, Loader2 } from "lucide-react";
+import { PenPanel } from "@/components/ink/PenPanel";
+import "@/components/ink/ink.css";
 import { InkWritingPad } from "@/components/ink/InkWritingPad";
 import { inkApi, type InkTarget } from "@/lib/ink";
 import { queryClient } from "@/lib/queryClient";
@@ -76,36 +77,61 @@ export default function InkWritePage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6 space-y-4" data-testid="page-ink-write">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold flex items-center gap-2">
-            <PenLine className="w-5 h-5" /> Handwritten notes
+    <div className="lnw" data-testid="page-ink-write">
+      <div className="lnw-in">
+        {!inWindow && (
+          <Link href={backTo} className="lnw-back">
+            Back
+          </Link>
+        )}
+        <header className="flex flex-col gap-3">
+          <p className="lnw-cap">{caseData?.title ? caseData.title : "Handwritten notes"}</p>
+          <h1 className="lnw-disp lnw-h1">
+            Your own notes, <span className="lnw-gilt">kept as written</span>
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {caseData?.title ? `${caseData.title}. ` : ""}
-            {where} Your writing is saved as you go. It is your own note: it never goes into a client letter.
+          <p className="lnw-p">
+            {where} Your writing is saved as you go and sealed when you finish. It is your own note: it never goes into a client letter.
           </p>
+        </header>
+        <div className="lnw-rule" aria-hidden>
+          <span />
+          <i />
+          <span />
         </div>
+
+        <PenPanel target={target} onSession={setMadeSessionId} />
+
+        <InkWritingPad target={target} onFinished={done} onSession={setMadeSessionId} />
+
         {!target.meetingImportId && (
-          <>
-            <input
-              ref={photoRef}
-              type="file"
-              accept="image/jpeg,image/png"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => void onPhoto(e.target.files?.[0])}
-              data-testid="input-ink-photo"
-            />
-            <Button variant="outline" size="sm" onClick={() => photoRef.current?.click()} disabled={uploading} data-testid="button-ink-photo">
-              {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4 mr-1.5" />}
-              Add a photo of a page
-            </Button>
-          </>
+          <section className="lnw-panel" aria-labelledby="photo-heading">
+            <div className="lnw-panel-head">
+              <div>
+                <p className="lnw-cap">Plain paper</p>
+                <h2 id="photo-heading" className="lnw-disp lnw-h3">
+                  Add a <span className="lnw-gilt">photo</span> of a page
+                </h2>
+                <p className="lnw-sm" style={{ marginTop: 6 }}>
+                  For notes on ordinary paper. The photo is kept as the original; it has no writing times.
+                </p>
+              </div>
+              <input
+                ref={photoRef}
+                type="file"
+                accept="image/jpeg,image/png"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => void onPhoto(e.target.files?.[0])}
+                data-testid="input-ink-photo"
+              />
+              <button type="button" className="lnw-btn lnw-btn-cream" onClick={() => photoRef.current?.click()} disabled={uploading} data-testid="button-ink-photo">
+                {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                Add a photo
+              </button>
+            </div>
+          </section>
         )}
       </div>
-      <InkWritingPad target={target} onFinished={done} onSession={setMadeSessionId} />
     </div>
   );
 }

@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalStrokes,
+  clockConsistentWithHistory,
   evaluateClockCheck,
   evidenceFor,
   formatHandwrittenNotesForNote,
   handwrittenSourceText,
   lineWithMarks,
+  ncodeToPage,
   normaliseStrokeBatch,
+  NCODE_UNITS_A4_WIDTH,
   parseInkLines,
+  penStrokeKey,
   strokesToSvg,
   timeLinesFromStrokes,
   type InkStroke,
+  type PenClockReading,
 } from "./ink";
 
 describe("normaliseStrokeBatch", () => {
@@ -127,5 +132,51 @@ describe("audio placement", () => {
     expect(audioSecondFor(Date.parse("2026-12-04T10:00:10Z"), clock)).toBeNull();
     expect(audioSecondFor(Date.parse("2026-12-04T09:00:00Z"), clock)).toBeNull();
     expect(audioSecondFor(1, null)).toBeNull();
+  });
+});
+
+describe("pen clock history and offline evidence", () => {
+  const base = Date.UTC(2026, 11, 4, 13, 50, 0);
+  const reading = (label: PenClockReading["label"], offsetMs: number, serverMs: number): PenClockReading => ({
+    id: label + serverMs, label, penClockMs: serverMs + offsetMs, serverMs, offsetMs, at: new Date(serverMs).toISOString(),
+  });
+
+  it("has no view on the first check of a pen", () => {
+    expect(clockConsistentWithHistory(214_800, [], base)).toBeNull();
+  });
+
+  it("accepts a clock that stayed near its last setting", () => {
+    const history = [reading("on_connect", 214_800, base), reading("after_reset", -200, base + 1000)];
+    expect(clockConsistentWithHistory(1_500, history, base + 4 * 86_400_000)).toBe(true);
+  });
+
+  it("flags a clock that moved since its last setting", () => {
+    const history = [reading("after_reset", -200, base)];
+    expect(clockConsistentWithHistory(3_600_000, history, base + 86_400_000)).toBe(false);
+  });
+
+  it("counts a measured, consistent offset as checked even when the pen was minutes out", () => {
+    const check = { ...evaluateClockCheck(base + 214_800, base), measuredBeforeReset: true, consistentWithHistory: null };
+    expect(check.withinTolerance).toBe(false);
+    expect(evidenceFor("neolab_offline", check)).toBe("pen_clock_checked");
+  });
+
+  it("does not count a clock that moved, or one read after a reset", () => {
+    const moved = { ...evaluateClockCheck(base + 214_800, base), measuredBeforeReset: true, consistentWithHistory: false };
+    expect(evidenceFor("neolab_offline", moved)).toBe("pen_clock_unverified");
+    const notBefore = { ...evaluateClockCheck(base + 214_800, base) };
+    expect(evidenceFor("neolab_offline", notBefore)).toBe("pen_clock_unverified");
+  });
+
+  it("identifies the same pen stroke across syncs", () => {
+    const a = { d: 1796392282000, p: [[120.4, 330.6, 0.2, 0], [121, 331, 0.3, 12]] as Array<[number, number, number, number]> };
+    const b = { d: 1796392282000, p: [[120.41, 330.62, 0.25, 0]] as Array<[number, number, number, number]> };
+    expect(penStrokeKey(a)).toBe(penStrokeKey(b));
+    expect(penStrokeKey({ ...a, d: a.d + 1 })).not.toBe(penStrokeKey(a));
+  });
+
+  it("scales Ncode paper to page units with A4 width as 1000", () => {
+    const [x] = ncodeToPage(NCODE_UNITS_A4_WIDTH, 0);
+    expect(Math.round(x)).toBe(1000);
   });
 });

@@ -40,7 +40,52 @@ export type ClockCheck = {
   offsetMs: number;
   withinTolerance: boolean;
   checkedAt: string;
+  /** Read on connect before anything reset the pen clock, so the offset is the clock the pages were written by. */
+  measuredBeforeReset?: boolean;
+  /** Agrees with this pen's last checked setting (null: first check of this pen). false means the clock moved. */
+  consistentWithHistory?: boolean | null;
 };
+
+/** A pen clock reading kept on the pen's register entry. */
+export type PenClockReading = {
+  id: string;
+  label: "on_connect" | "after_reset" | "reread";
+  penClockMs: number;
+  serverMs: number;
+  offsetMs: number;
+  at: string;
+};
+
+/** Allowed drift since the pen's last check, on top of CLOCK_TOLERANCE_MS. Generous: crystal clocks drift seconds a day. */
+const DRIFT_ALLOWANCE_MS_PER_DAY = 5000;
+
+/**
+ * Does this offset agree with what the pen's register says it should be? The last reading taken
+ * after a reset (or any reading, failing that) sets the expectation, widened by time-based drift.
+ * A large disagreement means the clock was changed or lost between checks.
+ */
+export function clockConsistentWithHistory(offsetMs: number, history: PenClockReading[], nowMs: number): boolean | null {
+  const prior = [...history].reverse().find((r) => r.label === "after_reset") ?? history[history.length - 1];
+  if (!prior) return null;
+  const days = Math.max(0, (nowMs - prior.serverMs) / 86_400_000);
+  return Math.abs(offsetMs - prior.offsetMs) <= CLOCK_TOLERANCE_MS + days * DRIFT_ALLOWANCE_MS_PER_DAY;
+}
+
+/**
+ * Ncode paper to LegalNote page units. One Ncode unit is about 2.371 mm, so an A4 width (210 mm)
+ * is about 88.58 units; pages are stored 1000 units wide, keeping the paper's real proportions.
+ */
+export const NCODE_UNITS_A4_WIDTH = 88.58;
+export function ncodeToPage(x: number, y: number): [number, number] {
+  const k = 1000 / NCODE_UNITS_A4_WIDTH;
+  return [x * k, y * k];
+}
+
+/** Identity of a pen stroke across syncs: the pen's own time of its first dot and where it starts. */
+export function penStrokeKey(stroke: { d: number; p: Array<[number, number, number, number]> }): string {
+  const [x, y] = stroke.p[0] ?? [0, 0];
+  return `${Math.round(stroke.d)}:${Math.round(x)}:${Math.round(y)}`;
+}
 
 export function evaluateClockCheck(penClockMs: number, serverMs: number, tolerance = CLOCK_TOLERANCE_MS): ClockCheck {
   const offsetMs = Math.round(penClockMs - serverMs);
@@ -59,7 +104,11 @@ export type InkEvidence = "received_live" | "pen_clock_checked" | "pen_clock_unv
 export function evidenceFor(source: InkSource, clock: ClockCheck | null | undefined): InkEvidence {
   if (source === "photo") return "untimed";
   if (source === "stylus" || source === "neolab_live") return "received_live";
-  return clock?.withinTolerance ? "pen_clock_checked" : "pen_clock_unverified";
+  if (!clock) return "pen_clock_unverified";
+  // Checked: either the clock was right, or its error was measured before any reset and agrees
+  // with the pen's history, so the times can be corrected by that measured amount.
+  if (clock.withinTolerance) return "pen_clock_checked";
+  return clock.measuredBeforeReset && clock.consistentWithHistory !== false ? "pen_clock_checked" : "pen_clock_unverified";
 }
 
 export const INK_EVIDENCE_LABELS: Record<InkEvidence, string> = {

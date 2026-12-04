@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/queryClient";
 import {
   drawStrokes,
@@ -79,7 +78,7 @@ export function InkWritingPad({
     ctx.fillStyle = "#FFFDF8";
     ctx.fillRect(0, 0, width, h);
     const k = width / PAGE_UNITS_W;
-    ctx.strokeStyle = "rgba(120,150,190,.28)";
+    ctx.strokeStyle = "rgba(176,138,69,.22)";
     ctx.lineWidth = 1;
     for (let y = RULE_GAP * 2; y < PAGE_UNITS_H; y += RULE_GAP) {
       ctx.beginPath();
@@ -87,13 +86,13 @@ export function InkWritingPad({
       ctx.lineTo(width, y * k);
       ctx.stroke();
     }
-    ctx.strokeStyle = "rgba(190,90,90,.3)";
+    ctx.strokeStyle = "rgba(156,107,67,.28)";
     ctx.beginPath();
     ctx.moveTo(90 * k, 0);
     ctx.lineTo(90 * k, h);
     ctx.stroke();
     const all = currentRef.current ? [...strokesRef.current, currentRef.current] : strokesRef.current;
-    drawStrokes(ctx, all, width);
+    drawStrokes(ctx, all, width, "#2E221B");
   }, [width]);
 
   useEffect(() => redraw(), [redraw]);
@@ -244,28 +243,33 @@ export function InkWritingPad({
   };
 
   return (
-    <div className="space-y-3" data-testid="ink-writing-pad">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          Page {pageNumber}
-          {saved > 0 ? ` · ${saved} page${saved === 1 ? "" : "s"} saved` : ""}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="ghost" onClick={undo} disabled={!hasInk || busy !== null} data-testid="button-ink-undo">
+    <div className="lnw-panel" data-testid="ink-writing-pad">
+      <div className="lnw-panel-head">
+        <div>
+          <p className="lnw-cap">
+            On this screen · page {pageNumber}
+            {saved > 0 ? ` · ${saved} saved` : ""}
+          </p>
+          <h2 className="lnw-disp lnw-h3">
+            Write with a <span className="lnw-gilt">stylus</span>
+          </h2>
+        </div>
+        <div className="lnw-row">
+          <button type="button" className="lnw-btn lnw-btn-ghost" onClick={undo} disabled={!hasInk || busy !== null} data-testid="button-ink-undo">
             Undo last stroke
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => void newPage()} disabled={!hasInk || busy !== null} data-testid="button-ink-new-page">
+          </button>
+          <button type="button" className="lnw-btn lnw-btn-cream" onClick={() => void newPage()} disabled={!hasInk || busy !== null} data-testid="button-ink-new-page">
             {busy === "page" ? <Loader2 className="w-4 h-4 animate-spin" /> : "New page"}
-          </Button>
-          <Button size="sm" onClick={() => void finish()} disabled={busy !== null} data-testid="button-ink-finish">
+          </button>
+          <button type="button" className="lnw-btn" onClick={() => void finish()} disabled={busy !== null} data-testid="button-ink-finish">
             {busy === "finish" ? <Loader2 className="w-4 h-4 animate-spin" /> : "Finish"}
-          </Button>
+          </button>
         </div>
       </div>
       <div ref={wrapRef} className="w-full flex justify-center">
         <canvas
           ref={canvasRef}
-          className="rounded-md shadow-sm border border-border touch-none select-none"
+          className="lnw-paper touch-none select-none"
           style={{ touchAction: "none" }}
           onPointerDown={onDown}
           onPointerMove={onMove}
@@ -277,7 +281,7 @@ export function InkWritingPad({
         />
       </div>
       {status && (
-        <p className={`text-sm ${status.error ? "text-destructive" : "text-muted-foreground"}`} role="status" aria-live="polite">
+        <p className="lnw-status" data-tone={status.error ? "bad" : undefined} role="status" aria-live="polite">
           {status.text}
         </p>
       )}

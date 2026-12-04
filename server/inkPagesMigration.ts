@@ -41,6 +41,24 @@ export async function ensureInkPagesTable(): Promise<void> {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS ink_pages_import_idx ON ink_pages (meeting_import_id)`);
     await db.execute(sql`ALTER TABLE meeting_imports ADD COLUMN IF NOT EXISTS audio_clock jsonb`);
     await db.execute(sql`ALTER TABLE meeting_sessions ADD COLUMN IF NOT EXISTS audio_clock jsonb`);
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS pens (
+        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id varchar NOT NULL REFERENCES users(id),
+        mac_address text NOT NULL UNIQUE,
+        device_name text,
+        sub_name text,
+        firmware text,
+        protocol text,
+        label text,
+        password_set boolean NOT NULL DEFAULT false,
+        status text NOT NULL DEFAULT 'active',
+        clock_readings jsonb NOT NULL DEFAULT '[]'::jsonb,
+        registered_at timestamp NOT NULL DEFAULT now(),
+        last_seen_at timestamp
+      )
+    `);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS ink_pages_page_ref_idx ON ink_pages (user_id, page_ref) WHERE page_ref IS NOT NULL`);
     console.log("[INK_PAGES] Table ready");
   } catch (error) {
     console.error("[INK_PAGES] Failed to ensure table:", error);

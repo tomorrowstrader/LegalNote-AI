@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, text, varchar, timestamp, boolean, integer, jsonb, unique, numeric } from "drizzle-orm/pg-core";
 import type { MarkedMoment } from "./markedMoments";
-import type { AudioClock, ClockCheck, InkLine, InkStroke } from "./ink";
+import type { AudioClock, ClockCheck, InkLine, InkStroke, PenClockReading } from "./ink";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { verificationWarningSchema, type VerificationWarning } from "./verificationWarnings";
@@ -771,6 +771,28 @@ export const inkPages = pgTable("ink_pages", {
 });
 
 export type InkPage = typeof inkPages.$inferSelect;
+
+/**
+ * The pen register: each smartpen belongs to one fee earner. Its clock readings are kept so a
+ * later sync can tell whether the clock moved between checks.
+ */
+export const pens = pgTable("pens", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  macAddress: text("mac_address").notNull().unique(),
+  deviceName: text("device_name"),
+  subName: text("sub_name"),
+  firmware: text("firmware"),
+  protocol: text("protocol"),
+  label: text("label"),
+  passwordSet: boolean("password_set").notNull().default(false),
+  status: text("status").notNull().default("active"), // active | lost
+  clockReadings: jsonb("clock_readings").$type<PenClockReading[]>().notNull().default([]),
+  registeredAt: timestamp("registered_at").notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at"),
+});
+
+export type Pen = typeof pens.$inferSelect;
 
 /** Fee-earner uploaded/pasted transcripts for derivation (no audio / AssemblyAI). */
 export const transcriptImports = pgTable("transcript_imports", {

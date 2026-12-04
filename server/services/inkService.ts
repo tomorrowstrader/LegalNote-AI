@@ -8,6 +8,7 @@ import {
   handwrittenSourceText,
   normaliseStrokeBatch,
   parseInkLines,
+  penStrokeKey,
   placeLinesOnAudio,
   timeLinesFromStrokes,
   MAX_STROKES_PER_PAGE,
@@ -107,6 +108,8 @@ export async function createPage(params: {
   pageRef?: string | null;
   deviceLabel?: string | null;
   penClockMs?: number | null;
+  /** A pen clock reading already checked by the server (pen register), for offline pen pages. */
+  clockCheck?: ClockCheck | null;
 }): Promise<InkPage> {
   const { storage, userId, source } = params;
   if (source === "photo") throw new InkError("Photos are uploaded, not written", 400, "bad_source");
@@ -137,8 +140,8 @@ export async function createPage(params: {
     meetingSessionId = await newHandwrittenSession(storage, userId, caseId, recordingType);
   }
 
-  let clockCheck: ClockCheck | null = null;
-  if (typeof params.penClockMs === "number" && Number.isFinite(params.penClockMs)) {
+  let clockCheck: ClockCheck | null = params.clockCheck ?? null;
+  if (!clockCheck && typeof params.penClockMs === "number" && Number.isFinite(params.penClockMs)) {
     clockCheck = evaluateClockCheck(params.penClockMs, Date.now());
   }
 
@@ -184,7 +187,19 @@ export async function appendStrokes(params: {
   const page = await getOwnPage(params.storage, params.pageId, params.userId);
   if (page.status !== "open") throw new InkError("This page is closed", 409, "closed");
   const received = Date.now();
-  const batch = normaliseStrokeBatch(params.strokes, params.sentAtDeviceMs, received);
+  let batch: InkStroke[];
+  if (page.source === "neolab_offline") {
+    // Written away from LegalNote: d is the pen's own clock. Place each stroke by the offset measured
+    // against server time at sync (uncorrected if there was no check), and drop strokes already
+    // stored from an earlier sync of the same page.
+    const offset = page.clockCheck?.offsetMs ?? 0;
+    const seen = await existingPenStrokeKeys(params.userId, page.pageRef);
+    batch = normaliseStrokeBatch(params.strokes, Number.NaN, received)
+      .filter((st) => !seen.has(penStrokeKey(st)))
+      .map((st) => ({ ...st, s: st.d - offset }));
+  } else {
+    batch = normaliseStrokeBatch(params.strokes, params.sentAtDeviceMs, received);
+  }
   if (batch.length === 0) return { strokeCount: page.strokeCount };
   if (page.strokeCount + batch.length > MAX_STROKES_PER_PAGE) throw new InkError("This page is full. Start a new page.", 413, "page_full");
 
@@ -203,6 +218,18 @@ export async function appendStrokes(params: {
     .where(and(eq(inkPages.id, page.id), eq(inkPages.status, "open")))
     .returning({ strokeCount: inkPages.strokeCount });
   return { strokeCount: updated?.strokeCount ?? page.strokeCount };
+}
+
+/** Pen strokes this fee earner already has for an Ncode page, from earlier syncs. */
+export async function existingPenStrokeKeys(userId: string, pageRef: string | null | undefined): Promise<Set<string>> {
+  const keys = new Set<string>();
+  if (!pageRef) return keys;
+  const rows = await db
+    .select({ strokes: inkPages.strokes })
+    .from(inkPages)
+    .where(and(eq(inkPages.userId, userId), eq(inkPages.pageRef, pageRef), eq(inkPages.source, "neolab_offline")));
+  for (const r of rows) for (const st of r.strokes ?? []) keys.add(penStrokeKey(st));
+  return keys;
 }
 
 function sha256(data: string | Buffer): string {
