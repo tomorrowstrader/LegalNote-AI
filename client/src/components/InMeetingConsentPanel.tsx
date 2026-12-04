@@ -32,6 +32,8 @@ type InMeetingConsentPanelProps = {
   compact?: boolean;
   /** Rendered inside the always-on-top window: no nested window button. */
   pipMode?: boolean;
+  /** The website look, for the meeting strip (styles in meetingStrip.css, under .lns). */
+  branded?: boolean;
 };
 
 export function InMeetingConsentPanel({
@@ -41,6 +43,7 @@ export function InMeetingConsentPanel({
   onConsentConfirmed,
   compact = false,
   pipMode = false,
+  branded = false,
 }: InMeetingConsentPanelProps) {
   const pip = useConsentPip();
   const [scriptStarted, setScriptStarted] = useState(false);
@@ -164,6 +167,20 @@ export function InMeetingConsentPanel({
     );
   }
 
+  if ((consentObtained || importData?.consentConfirmed) && branded) {
+    return (
+      <div className="lns-wg lns-done" data-testid="alert-consent-recorded">
+        <span className="lns-done-mark"><Check /></span>
+        <div>
+          <b>Consent recorded</b>
+          <p className="lns-sm">
+            Confirmed {formatElapsed(consentRecordedElapsed ?? recordingElapsed)} into the recording.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (consentObtained || importData?.consentConfirmed) {
     return (
       <div
@@ -183,6 +200,7 @@ export function InMeetingConsentPanel({
   }
 
   if (!showPanel) {
+    if (branded) return null; // The strip shows its own waiting message.
     if (importData && !isRecording && importData.status === "live" && !importData.consentConfirmed) {
       return (
         <p className="text-xs text-muted-foreground">
@@ -207,6 +225,68 @@ export function InMeetingConsentPanel({
         Keep on top of meeting
       </Button>
     ) : null;
+
+  const who = isParticipant ? "participant" : "client";
+
+  if (branded && !scriptStarted) {
+    return (
+      <div className="lns-paper lns-consent" data-testid="card-in-meeting-consent">
+        <p className="lns-cap">Consent first</p>
+        <p className="lns-disp">
+          LegalNote is in. <span className="lns-gilt">{isParticipant ? "Give the notice" : "Ask for consent"}</span>
+        </p>
+        <p className="lns-sm">Press as you start reading, so LegalNote knows where consent begins.</p>
+        <button
+          type="button"
+          className="lns-btn lns-btn-esp lns-btn-block"
+          disabled={scriptStartMutation.isPending}
+          onClick={() => scriptStartMutation.mutate()}
+          data-testid="button-start-consent-script"
+        >
+          {scriptStartMutation.isPending ? <Loader2 className="lns-spin" /> : <Mic />}
+          {isParticipant ? "Start participant notice" : "Start consent script"}
+        </button>
+        {scriptStartMutation.isError && (
+          <p className="lns-msg" data-error="1">Couldn&apos;t mark the start. Read the script anyway, then confirm below.</p>
+        )}
+      </div>
+    );
+  }
+
+  if (branded) {
+    return (
+      <div className="lns-paper lns-consent" data-testid="card-in-meeting-consent">
+        <p className="lns-cap">{isParticipant ? "Read to attendees" : "Read to the client"}</p>
+        <blockquote className="lns-script">&ldquo;{consentScriptWording(who).text}&rdquo;</blockquote>
+        <p className="lns-sm">
+          <span className="lns-mono">{formatElapsed(recordingElapsed)}</span> &middot;{" "}
+          {isParticipant ? "their answers are" : "their answer is"} captured on the recording.
+        </p>
+        <div className="lns-btn-row">
+          <button
+            type="button"
+            className="lns-btn lns-btn-cream"
+            disabled={consentMutation.isPending}
+            onClick={() => consentMutation.mutate(false)}
+            data-testid="button-client-declined"
+          >
+            <X />
+            Declined
+          </button>
+          <button
+            type="button"
+            className="lns-btn lns-btn-esp"
+            disabled={consentMutation.isPending}
+            onClick={() => consentMutation.mutate(true)}
+            data-testid="button-client-consented"
+          >
+            {consentMutation.isPending ? <Loader2 className="lns-spin" /> : <Check />}
+            {isParticipant ? "Everyone agreed" : "Consented"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!scriptStarted) {
     return (

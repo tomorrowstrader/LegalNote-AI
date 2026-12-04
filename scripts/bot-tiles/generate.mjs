@@ -14,8 +14,8 @@ const logo = readFileSync(join(here, "logo-black.png")).toString("base64");
 // Recall: 16:9 JPEG at 1280x720 (meeting apps cap the bot's camera there), quality 85-95,
 // under 1.3MB, bold text of at least 50px, few gradients (video compression blurs them).
 // Drawn at 2560x1440 and scaled down for sharp edges, as Recall recommends.
-// Google Meet crops tiles towards square, so content stays inside the centre 640px.
-// Words follow the website headline: Gilda Display, the key phrase in gilt.
+// Google Meet crops tiles to square or taller (a 3-person grid shows about the centre 540px),
+// so content stays inside the centre 470px. Words follow the website headline: Gilda Display, the key phrase in gilt.
 const TILES = {
   awaiting_consent: { mark: "dot", lead: "Awaiting", gilt: "consent" },
   consent_confirmed: { mark: "check", lead: "Consent", gilt: "confirmed" },
@@ -36,7 +36,7 @@ function page({ mark, lead, gilt }) {
   body::before{content:"";position:absolute;inset:0;
     background:radial-gradient(ellipse 60% 70% at 50% 50%,rgba(201,160,78,.10),transparent 70%)}
   /* The glass panel: lit top edge, faint sheen, deep shadow. */
-  .glass{position:relative;width:600px;height:600px;box-sizing:border-box;border-radius:36px;
+  .glass{position:relative;width:470px;height:640px;box-sizing:border-box;border-radius:36px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:linear-gradient(160deg,rgba(255,244,220,.10) 0%,rgba(255,244,220,.035) 42%,rgba(255,244,220,.02) 100%);
     border:1.5px solid rgba(230,201,135,.30);
@@ -51,15 +51,16 @@ function page({ mark, lead, gilt }) {
     background:rgba(22,16,11,.55);box-shadow:inset 0 1px 0 rgba(255,240,200,.25)}
   .rec i{width:16px;height:16px;border-radius:50%;background:#E8432B;display:block;
     box-shadow:0 0 0 3px rgba(232,67,43,.25)}
-  .logo{margin-top:46px;width:500px;height:155px;
+  .logo{margin-top:44px;width:390px;height:121px;
     background:linear-gradient(180deg,#FFF3CF 0%,#F0D48F 38%,#C99A45 52%,#E2C075 78%,#F6E2A8 100%);
     -webkit-mask:url(data:image/png;base64,${logo}) center/contain no-repeat;
     mask:url(data:image/png;base64,${logo}) center/contain no-repeat;
     filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
   .rule{margin:36px 0 32px;width:140px;height:2px;background:#C9A04E;opacity:.75}
-  .status{display:flex;align-items:center;gap:20px;font:400 54px/1.05 "Gilda Display",Georgia,serif;white-space:nowrap;
+  .status{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;font:400 60px/1.05 "Gilda Display",Georgia,serif;white-space:nowrap;
     -webkit-text-stroke:1px currentColor;text-shadow:0 2px 0 rgba(0,0,0,.45)}
   .gilt{color:#EBCB82;-webkit-text-stroke:1px #EBCB82}
+  .status .lead{display:flex;align-items:center;gap:18px;margin-left:-40px}
   .dot{width:22px;height:22px;border-radius:50%;background:#E8432B;display:block;
     box-shadow:0 0 0 4px rgba(232,67,43,.22)}
   .check{color:#A9D4AB;font:700 54px/1 Georgia,serif;-webkit-text-stroke:0}
@@ -67,7 +68,7 @@ function page({ mark, lead, gilt }) {
   <div class="rec"><i></i>REC</div>
   <div class="logo"></div>
   <div class="rule"></div>
-  <div class="status">${markHtml}<span>${lead} <span class="gilt">${gilt}</span></span></div>
+  <div class="status"><span class="lead">${markHtml}<span>${lead}</span></span><span class="gilt">${gilt}</span></div>
 </div></body></html>`;
 }
 
@@ -83,11 +84,11 @@ try {
   for (const [key, tile] of Object.entries(TILES)) {
     await tab.setContent(page(tile), { waitUntil: "load", timeout: 60000 });
     await tab.evaluate(() => document.fonts.ready);
-    // Google Meet crops tiles towards square: everything must sit inside the centre 640px.
+    // Google Meet crops tiles to square or taller: everything must sit inside the centre 470px.
     const widest = await tab.evaluate(() =>
       Math.max(...[".glass", ".rec", ".logo", ".status"].map((s) => document.querySelector(s).getBoundingClientRect().width)),
     );
-    if (widest > 640) throw new Error(`${key}: content is ${Math.round(widest)}px wide, over the 640px safe area`);
+    if (widest > 470) throw new Error(`${key}: content is ${Math.round(widest)}px wide, over the 470px safe area`);
     // Draw at 2560x1440, then scale down to 1280x720 with the browser's high-quality filter.
     const big = Buffer.from(await tab.screenshot({ type: "png" })).toString("base64");
     const dataUrl = await shrink.evaluate(async (src) => {

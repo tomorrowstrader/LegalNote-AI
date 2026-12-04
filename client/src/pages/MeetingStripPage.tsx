@@ -8,7 +8,7 @@ export default function MeetingStripPage() {
     return <p className="p-4 text-sm text-muted-foreground">Open the meeting strip from LegalNote.</p>;
   }
   return (
-    <div className="h-screen overflow-hidden bg-background p-3 text-foreground">
+    <div className="h-screen overflow-hidden">
       <MeetingStrip importId={importId} caseTitle={params.get("caseTitle")} />
     </div>
   );

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Clock, FileText, Gavel, ListTodo, Loader2, Undo2, Lightbulb } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { FileText, Gavel, ListTodo, Loader2, Undo2, Lightbulb } from "lucide-react";
+import "./meetingStrip.css";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
 import {
@@ -58,6 +57,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<MarkedMomentKind | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [justFlagged, setJustFlagged] = useState<MarkedMomentKind | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +101,8 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
       setMoments(parseMarkedMoments(data.moments));
       setMessage({ text: `${MARKED_MOMENT_LABELS[kind]} flagged at ${clockTime(data.moment.at)}` });
       if (kind === "note") setNote("");
+      setJustFlagged(kind);
+      window.setTimeout(() => setJustFlagged((k) => (k === kind ? null : k)), 1200);
     } catch (error) {
       setMessage({ text: getApiErrorMessage(error, "Couldn't flag that. Please try again."), error: true });
     } finally {
@@ -118,109 +120,109 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 text-sm" data-testid="meeting-strip">
-      <div className="flex items-center justify-between gap-2">
+    <div className="lns" data-testid="meeting-strip">
+      <div className="lns-head">
         <div className="min-w-0">
-          <p className="font-semibold leading-tight">LegalNote</p>
-          {caseTitle && <p className="truncate text-xs text-muted-foreground">{caseTitle}</p>}
+          <span className="lns-word" role="img" aria-label="LegalNote" />
+          {caseTitle && <p className="lns-matter">{caseTitle}</p>}
         </div>
-        <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-            status.tone === "rec"
-              ? "bg-red-500/10 text-red-700 dark:text-red-300"
-              : status.tone === "done"
-                ? "bg-muted text-muted-foreground"
-                : "bg-amber-500/10 text-amber-800 dark:text-amber-300"
-          }`}
-          data-testid="meeting-strip-status"
-        >
-          <span className={`h-2 w-2 rounded-full ${status.tone === "rec" ? "bg-red-500 animate-pulse" : status.tone === "done" ? "bg-muted-foreground" : "bg-amber-500"}`} />
+        <span className="lns-pill" data-tone={status.tone} data-testid="meeting-strip-status">
+          <i />
           {status.label}
         </span>
       </div>
 
       {imp?.botStatus === "in_waiting_room" && live && (
-        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          Let LegalNote in from your meeting's waiting room or lobby.
-        </p>
+        <p className="lns-note">Let LegalNote in from your meeting&apos;s waiting room or lobby.</p>
       )}
 
       {live && imp?.consentMode !== "pre_confirmed" && (
-        <InMeetingConsentPanel importId={importId} compact pipMode />
+        <InMeetingConsentPanel importId={importId} compact pipMode branded />
       )}
 
       {live && (
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">Flag this moment</p>
-          <div className="grid grid-cols-2 gap-2">
+        <>
+          <div className="lns-rule" aria-hidden="true">
+            <span />
+            <i />
+            <span />
+          </div>
+          <div>
+            <p className="lns-disp">
+              Flag <span className="lns-gilt">this moment</span>
+            </p>
+            <p className="lns-sm">Press as it&apos;s said. The note records it accurately.</p>
+          </div>
+          <div className="lns-flags">
             {FLAGS.map(({ kind, icon: Icon }) => (
-              <Button
+              <button
                 key={kind}
-                variant="outline"
-                className="h-auto min-h-11 justify-start gap-2 whitespace-normal px-3 py-2 text-left text-xs leading-tight"
+                type="button"
+                className="lns-flag lns-wg"
+                data-just={justFlagged === kind ? "1" : undefined}
                 disabled={busy !== null}
                 onClick={() => void flag(kind)}
                 data-testid={`button-flag-${kind}`}
               >
-                {busy === kind ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Icon className="h-4 w-4 shrink-0" />}
+                <span className="lns-flag-ic">
+                  {busy === kind ? <Loader2 className="lns-spin" /> : <Icon />}
+                </span>
                 {MARKED_MOMENT_LABELS[kind]}
-              </Button>
+              </button>
             ))}
           </div>
           <form
-            className="flex gap-2"
+            className="lns-noteform"
             onSubmit={(e) => {
               e.preventDefault();
               if (note.trim()) void flag("note", note);
             }}
           >
-            <Input
+            <input
+              className="lns-input"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Add a quick note (optional)"
+              placeholder="Quick note (optional)"
               maxLength={500}
-              className="h-9 text-xs"
               data-testid="input-strip-note"
             />
-            <Button type="submit" size="sm" variant="secondary" disabled={!note.trim() || busy !== null} data-testid="button-strip-note-add">
+            <button
+              type="submit"
+              className="lns-btn lns-btn-esp"
+              disabled={!note.trim() || busy !== null}
+              data-testid="button-strip-note-add"
+            >
               Add
-            </Button>
+            </button>
           </form>
-        </div>
+        </>
       )}
 
       {message && (
-        <p
-          className={`flex items-center gap-1.5 text-xs ${message.error ? "text-destructive" : "text-green-700 dark:text-green-400"}`}
-          role="status"
-        >
-          {!message.error && <CheckCircle2 className="h-3.5 w-3.5" />}
+        <p className="lns-msg" data-error={message.error ? "1" : undefined} role="status">
           {message.text}
         </p>
       )}
 
       {moments.length > 0 && (
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto border-t pt-2" data-testid="meeting-strip-flags">
-          <p className="text-xs font-medium text-muted-foreground">Flagged ({moments.length})</p>
+        <div className="lns-list" data-testid="meeting-strip-flags">
+          <p className="lns-cap">Flagged ({moments.length})</p>
           {[...moments].reverse().map((m) => (
-            <div key={m.id} className="flex items-start justify-between gap-2 rounded px-1 py-1 text-xs hover:bg-muted/50">
-              <div className="min-w-0">
-                <span className="inline-flex items-center gap-1 text-muted-foreground">
-                  <Clock className="h-3 w-3" />
-                  {clockTime(m.at)}
-                </span>{" "}
-                <span className="font-medium">{MARKED_MOMENT_LABELS[m.kind]}</span>
-                {m.text && <p className="truncate text-muted-foreground">{m.text}</p>}
+            <div key={m.id} className="lns-row">
+              <time>{clockTime(m.at)}</time>
+              <div>
+                <b>{MARKED_MOMENT_LABELS[m.kind]}</b>
+                {m.text && <p>{m.text}</p>}
               </div>
               {live && (
                 <button
                   type="button"
-                  className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground"
+                  className="lns-undo"
                   onClick={() => void undo(m.id)}
                   aria-label={`Undo ${MARKED_MOMENT_LABELS[m.kind]}`}
                   data-testid={`button-undo-flag-${m.id}`}
                 >
-                  <Undo2 className="h-3.5 w-3.5" />
+                  <Undo2 />
                 </button>
               )}
             </div>
@@ -228,9 +230,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         </div>
       )}
 
-      <p className="mt-auto text-[11px] leading-snug text-muted-foreground">
-        Flags help LegalNote record these points accurately in the attendance note. Only what was said is recorded.
-      </p>
+      <p className="lns-foot">Only what was said is recorded. Flags help LegalNote find it.</p>
     </div>
   );
 }

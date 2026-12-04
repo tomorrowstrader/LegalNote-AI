@@ -24,19 +24,23 @@ export function consentPipSupported(): boolean {
 
 /** Bring the app's styles (Tailwind, theme class) into the small window. */
 export function copyStyles(target: Window): void {
+  // The live site forbids inline <style> (Content-Security-Policy), so link each
+  // stylesheet by its address and inline only those that have none (dev mode).
   for (const sheet of Array.from(document.styleSheets)) {
+    if (sheet.href) {
+      const link = target.document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = sheet.href;
+      target.document.head.appendChild(link);
+      continue;
+    }
     try {
       const css = Array.from(sheet.cssRules).map((r) => r.cssText).join("\n");
       const style = target.document.createElement("style");
       style.textContent = css;
       target.document.head.appendChild(style);
     } catch {
-      if (sheet.href) {
-        const link = target.document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = sheet.href;
-        target.document.head.appendChild(link);
-      }
+      // Unreadable and no address: nothing to copy.
     }
   }
   target.document.documentElement.className = document.documentElement.className;

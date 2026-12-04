@@ -47,7 +47,7 @@ export function openMeetingStripOnTop(): Promise<boolean> {
     .then((win) => {
       win.document.title = "LegalNote";
       copyStyles(win);
-      win.document.body.className = "bg-background text-foreground p-3 h-screen overflow-hidden";
+      win.document.body.className = "lns-body";
       win.addEventListener("pagehide", () => setStripWindow(null), { once: true });
       setStripWindow(win);
       return true;
