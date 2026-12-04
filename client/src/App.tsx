@@ -36,12 +36,14 @@ import AdminDpaMintPage from "@/pages/AdminDpaMintPage";
 import AdminDpaAcceptancesPage from "@/pages/AdminDpaAcceptancesPage";
 import AdminProvisionFirmPage from "@/pages/AdminProvisionFirmPage";
 import AdminSupportTicketsPage from "@/pages/AdminSupportTicketsPage";
+import AdminBillingPage from "@/pages/AdminBillingPage";
+import AdminBookingLinksPage from "@/pages/AdminBookingLinksPage";
+import CallLinkPage from "@/pages/talk/CallLinkPage";
 import SupportPage from "@/pages/SupportPage";
 import FirmOverview from "@/pages/FirmOverview";
 import SecurityFeatures from "@/pages/SecurityFeatures";
 import Landing from "@/pages/Landing";
 import CampaignFunnel from "@/pages/CampaignFunnel";
-import Pricing from "@/pages/Pricing";
 import SubscribePage from "@/pages/SubscribePage";
 import ShareLinkView from "@/pages/ShareLinkView";
 import BookMeetingPage from "@/pages/BookMeetingPage";
@@ -78,6 +80,8 @@ import AccessPending from "@/pages/AccessPending";
 import ScrollToTop from "@/components/ScrollToTop";
 import { ErrorBoundary, PageErrorBoundary } from "@/components/ErrorBoundary";
 import PublicDemo from "@/pages/PublicDemo";
+import TalkPage from "@/pages/talk/TalkPage";
+import BookedPage from "@/pages/talk/BookedPage";
 import DemoGenerator from "@/pages/DemoGenerator";
 import MeetingNotesPopout from "@/pages/MeetingNotesPopout";
 import { isFeatureVisible } from "@/lib/features";
@@ -177,6 +181,9 @@ function Router() {
       <Route path="/demo-generation" component={() => <RedirectTo to="/demo-generator" />} />
       <Route path="/share/:linkId" component={ShareLinkView} />
       <Route path="/book/:token" component={BookMeetingPage} />
+      <Route path="/talk" component={TalkPage} />
+      <Route path="/booked" component={BookedPage} />
+      <Route path="/call/:token" component={CallLinkPage} />
       <Route path="/join/:token" component={JoinMeetingPage} />
       <Route path="/acknowledge/:token" component={AcknowledgePage} />
       {publicComplianceBadgeVisible && <Route path="/badge/:slug" component={ComplianceBadge} />}
@@ -185,7 +192,8 @@ function Router() {
       <Route path="/calendar-sync-confirmation" component={CalendarSyncConfirmation} />
       <Route path="/landing-preview" component={Landing} />
       <Route path="/start" component={CampaignFunnel} />
-      <Route path="/pricing" component={Pricing} />
+      {/* Old public price list retired 29 Nov 2026 (it showed plans that no longer exist); prices are shared after a conversation. */}
+      <Route path="/pricing" component={() => <RedirectTo to="/talk" replace />} />
       <Route path="/security" component={SecurityPage} />
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/terms" component={TermsPage} />
@@ -207,6 +215,8 @@ function Router() {
       <Route path="/admin/dpa-acceptances" component={AdminDpaAcceptancesPage} />
       <Route path="/admin/provision-firm" component={AdminProvisionFirmPage} />
       <Route path="/admin/support-tickets" component={AdminSupportTicketsPage} />
+      <Route path="/admin/billing" component={AdminBillingPage} />
+      <Route path="/admin/booking-links" component={AdminBookingLinksPage} />
       <Route path="/admin" component={AdminDashboard} />
       
       {isLoading || !isAuthenticated ? (
@@ -284,10 +294,11 @@ function AuthenticatedAppContent() {
     setRestartTourTrigger(prev => prev + 1);
   };
 
-  const isPublicDemoRoute = location.startsWith("/demo/");
+  // The public showroom and the booking pages show no app chrome, even when signed in.
+  const isChromelessPublicRoute = location.startsWith("/demo/") || location === "/talk" || location === "/booked" || location.startsWith("/call/");
   const isNotesPopout = isMeetingNotesPopoutRoute(location);
   const isOAuthPopup = isCalendarOAuthPopupWindow();
-  const hideAppChrome = isPublicDemoRoute || isNotesPopout || isFocusMode || isOAuthPopup;
+  const hideAppChrome = isChromelessPublicRoute || isNotesPopout || isFocusMode || isOAuthPopup;
   const recoveryBlocking = showRecoveryModal || showVideoBotRecovery;
   const showAppChrome = !isLoading && hasAppAccess && !hideAppChrome;
 
@@ -360,19 +371,19 @@ function AuthenticatedAppContent() {
       {showAppChrome && (
         <UpcomingMeetingPrompt blocked={recoveryBlocking} />
       )}
-      {!isLoading && hasAppAccess && !isPublicDemoRoute && !isNotesPopout && (
+      {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && (
         <RecordingRecoveryModal
           open={showRecoveryModal}
           onOpenChange={setShowRecoveryModal}
         />
       )}
-      {!isLoading && hasAppAccess && !isPublicDemoRoute && !isNotesPopout && (
+      {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && (
         <VideoBotRecoveryModal
           open={showVideoBotRecovery}
           onOpenChange={setShowVideoBotRecovery}
         />
       )}
-      {!isLoading && hasAppAccess && !isPublicDemoRoute && !isNotesPopout && <LiveBotSessionIndicator />}
+      {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && <LiveBotSessionIndicator />}
       {showAppChrome && <VoiceCommandTrigger />}
     </div>
   );

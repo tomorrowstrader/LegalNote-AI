@@ -11,6 +11,7 @@ import { ensureSystemUser } from "./systemUser";
 import { initializeWorkers } from "./workers";
 import { migrateClientsFromCases } from "./clientMigration";
 import { backfillSessions } from "./sessionMigration";
+import { dateSessionsFromRecordings } from "./sessionStartFromRecordingMigration";
 import { migrateReasoningGapPlaceholders } from "./reasoningGapMigration";
 import { migrateVerificationWarningsToJsonb } from "./verificationWarningsMigration";
 import { clearScheduledMeetingGuessedRecipients } from "./clearScheduledMeetingRecipientsMigration";
@@ -34,6 +35,8 @@ import { WebhookHandlers } from "./webhookHandlers";
 import "./envValidation"; // Validate environment on startup
 import { assertSealTriggersInstalled } from "./sealTriggerAssertion";
 import { assertLegalMasterHashes } from "./services/legalDocumentLoader";
+import { assertNotLiveDatabaseOutsideProduction } from "./liveDatabaseGuard";
+import { markMovedRecoveredRecordings } from "./recoveredMoveStatusMigration";
 
 // Development-only fallback when AUDIT_SIGNING_KEY is unset (production gate is in envValidation).
 if (!process.env.AUDIT_SIGNING_KEY && process.env.NODE_ENV !== "production") {
@@ -42,6 +45,9 @@ if (!process.env.AUDIT_SIGNING_KEY && process.env.NODE_ENV !== "production") {
     "[AUDIT] AUDIT_SIGNING_KEY not set - generated ephemeral dev key for this process.",
   );
 }
+
+// A local server must never run against the live database. Checked before anything else touches it.
+await assertNotLiveDatabaseOutsideProduction();
 
 const app = express();
 
@@ -267,6 +273,12 @@ app.use((req, res, next) => {
 
   // Backfill meeting sessions for existing cases (idempotent)
   await backfillSessions();
+
+  // Number sessions by when their meetings happened, not when they were filed (idempotent)
+  await dateSessionsFromRecordings();
+
+  // Matters that received a moved recording stop showing the recovered card.
+  await markMovedRecoveredRecordings();
 
   // Replace any legacy visible placeholder text with HTML comment markers (idempotent)
   await migrateReasoningGapPlaceholders();

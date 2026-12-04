@@ -6,6 +6,7 @@ import {
   meetingConsentStatus,
 } from "@shared/meetingAttendees";
 import { cleanMeetingLink } from "@shared/meetingLinks";
+import { recordingStartFromDevice } from "@shared/meetingTime";
 import { createServer, type Server } from "http";
 import path, { dirname } from "path";
 import { fileURLToPath } from "url";
@@ -141,6 +142,7 @@ import {
   authUserIpLimiter,
   pollingLimiter,
   dpaSigningLimiter,
+  discoveryBookingLimiter,
 } from "./rateLimiting";
 import { logAuditEvent, auditMiddleware } from "./auditMiddleware";
 import { normalizeMeetingCastInput } from "@shared/meetingCast";
@@ -167,10 +169,13 @@ import { AssemblyAIService } from "./services/assemblyAIService";
 import { sendCaseEmail, sendRecordingConfirmationEmail, sendConsentResponseNotification, sendAcknowledgementRequestEmail, sendInvitationEmail, sendDpaConfirmationEmail, sendDpaAcceptanceInviteEmail, sendLegalAgreementAcceptedEmail, sendEvaluationSetupEmail, sendEvaluationSetupSubmittedAdminEmail, sendGovernedEvaluationLoginInviteEmail, sendEvaluationFirmScheduleEmail, sendSupportTicketAdminNotification, sendSupportTicketReceivedEmail, sendSupportTicketStatusEmail, sendDemoMatterShareEmail, sendDemoColleagueLinkEmail, sendBoutiqueInvoiceRequestEmail } from "./email";
 import {
   ensureFirmStripeCustomer,
-  getBoutiqueMonthlyPrice,
+  getBoutiquePrice,
+  BOUTIQUE_MONTHLY_PRICE_ID,
   resolvePromotionCodeId,
   BOUTIQUE_UNIT_AMOUNT_PENCE,
 } from "./services/firmBillingService";
+import { allowedBoutiquePriceIds } from "@shared/boutiqueTier";
+import { DailyLimiter, DEMO_LIMITS, cleanDemoName, isPlausibleEmail, normaliseUkMobile, demoLinkFor } from "@shared/demoSendGuard";
 import {
   polishSupportTicketWithAi,
   createSupportTicketRecord,
@@ -2256,11 +2261,17 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
   app.post('/api/stripe/checkout', isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
-      const { priceId, trialDays } = req.body;
+      const { priceId } = req.body;
 
       if (!priceId) {
         return res.status(400).json({ message: 'priceId is required' });
       }
+      // Only the configured Boutique prices may be bought, and never with a trial chosen by the browser.
+      // Trials are granted by Jazz as evaluations, not at checkout.
+      if (!allowedBoutiquePriceIds(process.env, BOUTIQUE_MONTHLY_PRICE_ID).includes(String(priceId))) {
+        return res.status(400).json({ message: 'That price is not available.' });
+      }
+      const trialDays = 0;
 
       let user = await storage.getUser(userId);
       
@@ -5167,13 +5178,40 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
   app.post("/api/audio/chunk-session", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
-      const { mimeType, caseId } = req.body;
+      const { mimeType, caseId, deviceStartedAt, deviceNow } = req.body;
 
       if (!mimeType) {
         return res.status(400).json({ message: "mimeType is required" });
       }
 
-      const sessionId = await chunkedUploadService.createSession(userId, mimeType, caseId);
+      // Date the recording from when the device pressed record, so one started
+      // offline keeps its real start rather than the time the connection returned.
+      const serverNow = new Date();
+      const start = recordingStartFromDevice({ serverNow, deviceStartedAt, deviceNow });
+      const sessionId = await chunkedUploadService.createSession(
+        userId,
+        mimeType,
+        caseId,
+        start.source === "device" ? start.startedAt : undefined,
+      );
+      const waitedMs = serverNow.getTime() - start.startedAt.getTime();
+      if (waitedMs > 60_000 || (start.source === "server" && start.deviceStartedAt)) {
+        await storage.createAuditLog({
+          eventType: "recording_start_from_device",
+          userId,
+          caseId: caseId || null,
+          ipAddress: req.ip || req.socket?.remoteAddress,
+          metadata: {
+            recordingSessionId: sessionId,
+            startedAt: start.startedAt.toISOString(),
+            source: start.source,
+            deviceStartedAt: start.deviceStartedAt?.toISOString() ?? null,
+            deviceClockOffsetMs: start.deviceClockOffsetMs,
+            serverReceivedAt: serverNow.toISOString(),
+          },
+          severity: "info",
+        });
+      }
       
       res.json({ 
         sessionId,
@@ -5318,6 +5356,22 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
           consentSegmentPreserved: !!result.consentSegmentPath,
         },
       });
+
+      // Date the session from when recording began, not when it was filed.
+      try {
+        const { alignSessionStartToRecording } = await import("./services/alignSessionStart");
+        await alignSessionStartToRecording(storage, {
+          sessionId: audioRecording.meetingSessionId,
+          audioRecordingId,
+          recordingStart: await chunkedUploadService.getSessionStartedAt(sessionId, userId),
+          source: "chunked_upload",
+          userId,
+          caseId: audioRecording.caseId,
+          req,
+        });
+      } catch (alignErr) {
+        console.error("[ChunkedUpload] Could not date the session from the recording:", alignErr);
+      }
 
       const holdResult = await applyObjectLegalHoldForNewRecording({
         caseId: audioRecording.caseId,
@@ -5561,6 +5615,80 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
       });
       if (!result.ok) return res.status(result.status).json({ message: result.message });
       res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // "File later": keep a stopped Quick Record on the server, unfiled, to be filed on a matter later.
+  app.post("/api/audio/chunk-session/:sessionId/park", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { sessionId } = req.params;
+      const parked = await chunkedUploadService.parkSession(sessionId, userId);
+      if (!parked) return res.status(404).json({ message: "This recording could not be found to file later." });
+      await logAuditEvent(userId, "recording_parked_for_filing", {
+        metadata: { sessionId },
+        req,
+      });
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/audio/parked-recordings", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      res.json(await chunkedUploadService.getParkedSessions(userId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/audio/parked-recordings/:sessionId/file", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { fileParkedRecording } = await import("./services/fileParkedRecording");
+      const { recordConsentEvent } = await import("./services/recordConsentEvent");
+      const result = await fileParkedRecording(
+        {
+          storage,
+          getParked: (id, uid) => chunkedUploadService.getParkedSession(id, uid),
+          assemble: (id, uid, target) => chunkedUploadService.fileParkedSession(id, uid, target),
+          recordConsent: recordConsentEvent,
+          applyObjectHold: (params) => applyObjectLegalHoldForNewRecording(params),
+        },
+        {
+          recordingSessionId: req.params.sessionId,
+          targetCaseId: req.body?.targetCaseId,
+          recordingType: req.body?.recordingType,
+          practiceArea: req.body?.practiceArea,
+          consentConfirmed: req.body?.consentConfirmed,
+          userId,
+          practiceAreas: PRACTICE_AREAS,
+          req,
+        },
+      );
+      if (!result.ok) return res.status(result.status).json({ message: result.message });
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/audio/parked-recordings/:sessionId", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { sessionId } = req.params;
+      const discarded = await chunkedUploadService.discardParkedSession(sessionId, userId);
+      if (!discarded) return res.status(404).json({ message: "This recording is no longer waiting to be filed." });
+      await logAuditEvent(userId, "parked_recording_deleted", {
+        metadata: { sessionId },
+        severity: "warning",
+        req,
+      });
+      res.json({ success: true });
     } catch (error) {
       next(error);
     }
@@ -6423,7 +6551,24 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
         return res.status(403).json({ message: "Not authorized" });
       }
       
-      let transcript = await storage.getTranscriptByCase(caseId, userId);
+      // With ?sessionId=, only that session's transcript is returned, never another session's.
+      // An older transcript with no session is still shown on a matter with a single session.
+      const requestedSessionId = typeof req.query.sessionId === "string" ? req.query.sessionId : null;
+      let transcript;
+      if (requestedSessionId) {
+        const session = await storage.getMeetingSession(requestedSessionId);
+        if (!session || session.caseId !== caseId) {
+          return res.status(404).json({ message: "No transcript found" });
+        }
+        transcript = await storage.getTranscriptBySession(requestedSessionId);
+        if (!transcript) {
+          const latest = await storage.getTranscriptByCase(caseId, userId);
+          const sessions = await storage.getMeetingSessionsByCase(caseId, userId);
+          if (latest && !latest.meetingSessionId && sessions.length <= 1) transcript = latest;
+        }
+      } else {
+        transcript = await storage.getTranscriptByCase(caseId, userId);
+      }
       if (!transcript) {
         return res.status(404).json({ message: "No transcript found" });
       }
@@ -7831,6 +7976,10 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const caseData = await storage.getCase(caseId, userId);
       if (!caseData) {
         return res.status(403).json({ message: "Not authorized" });
+      }
+      // A care letter sets out terms of engagement with a client, so only a client matter has one.
+      if (!isClientMatterKind(caseData.matterKind)) {
+        return res.status(400).json({ message: "A client care letter is only produced on a client matter." });
       }
 
       const validatedBody = clientCareLetterSchema.parse(req.body);
@@ -9263,6 +9412,80 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       if (error?.message && /already|member/i.test(error.message)) {
         return res.status(409).json({ message: error.message });
       }
+      next(error);
+    }
+  });
+
+  // First-month promise: admin-only refund of a firm's first paid month (30-day window), logged to the audit trail.
+  app.get("/api/admin/billing/firms", isAuthenticated, isAdmin, async (_req, res, next) => {
+    try {
+      const list = await storage.listSubscribedFirms();
+      res.json(list.map((f) => ({
+        id: f.id,
+        name: f.name,
+        subscriptionStatus: f.subscriptionStatus ?? null,
+        subscriptionSeatQuantity: f.subscriptionSeatQuantity ?? null,
+        convertedAt: f.convertedAt ?? null,
+        hasSubscription: Boolean(f.stripeSubscriptionId),
+      })));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/admin/billing/firms/:firmId/first-month", isAuthenticated, isAdmin, async (req: any, res, next) => {
+    try {
+      const firm = await storage.getFirm(req.params.firmId);
+      if (!firm?.stripeSubscriptionId) return res.status(404).json({ message: "No subscription for this firm" });
+      const { getFirstMonthRefundStatus } = await import("./services/firstMonthRefundService");
+      const { payment, status } = await getFirstMonthRefundStatus(firm.stripeSubscriptionId);
+      res.json({
+        firmId: firm.id,
+        paidAt: payment?.paidAt ?? null,
+        amountPaid: payment?.amountPaid ?? 0,
+        amountRefunded: payment?.amountRefunded ?? 0,
+        currency: payment?.currency ?? "gbp",
+        status,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/admin/billing/firms/:firmId/refund-first-month", isAuthenticated, isAdmin, async (req: any, res, next) => {
+    try {
+      const body = z.object({
+        reason: z.string().trim().min(3).max(500),
+        cancelSubscription: z.boolean().default(true),
+      }).safeParse(req.body ?? {});
+      if (!body.success) return res.status(400).json({ message: "A short reason is required" });
+      const firm = await storage.getFirm(req.params.firmId);
+      if (!firm?.stripeSubscriptionId) return res.status(404).json({ message: "No subscription for this firm" });
+      const adminUserId = req.user.claims.sub;
+      const { refundFirstMonth } = await import("./services/firstMonthRefundService");
+      const result = await refundFirstMonth({
+        subscriptionId: firm.stripeSubscriptionId,
+        firmId: firm.id,
+        adminUserId,
+        reason: body.data.reason,
+        cancelSubscription: body.data.cancelSubscription,
+      });
+      if (!result.ok) return res.status(409).json({ message: "Not refundable", reason: result.reason });
+      await logAuditEvent(adminUserId, "billing_first_month_refunded", {
+        severity: "warning",
+        req,
+        metadata: {
+          firmId: firm.id,
+          refundId: result.refundId,
+          amount: result.amount,
+          currency: result.currency,
+          invoiceId: result.invoiceId,
+          subscriptionCanceled: result.canceled,
+          reason: body.data.reason,
+        },
+      });
+      res.json(result);
+    } catch (error) {
       next(error);
     }
   });
@@ -12047,6 +12270,11 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           durationSeconds: importData.durationSeconds || undefined,
         });
         createdSessionId = newSession.id;
+        // Number it by when the meeting happened, even before processing runs.
+        const { resolveBotMeetingStart } = await import('./services/botRecordingSession');
+        await storage.updateMeetingSession(newSession.id, {
+          startedAt: await resolveBotMeetingStart(storage, importData),
+        });
       } catch (sessionErr) {
         console.error('[Assign] Failed to create meeting session:', sessionErr);
         return res.status(500).json({ message: "Could not add this recording as a session. Nothing was assigned - please try again." });
@@ -12178,6 +12406,37 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     }
   });
 
+  // The solicitor is about to read the consent script. Audio before this moment
+  // (small talk) is not kept; the consent clip starts here. First press counts.
+  app.post("/api/recall/import/:importId/consent-script-started", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const importData = await storage.getMeetingImport(req.params.importId);
+      if (!importData || importData.userId !== userId) {
+        return res.status(404).json({ message: "Import not found" });
+      }
+      if (importData.consentConfirmed) {
+        return res.json({ consentScriptStartedAt: importData.consentScriptStartedAt, alreadyConsented: true });
+      }
+      if (importData.consentScriptStartedAt) {
+        return res.json({ consentScriptStartedAt: importData.consentScriptStartedAt });
+      }
+      const startedAt = new Date();
+      await storage.updateMeetingImport(importData.id, { consentScriptStartedAt: startedAt });
+      await storage.createAuditLog({
+        eventType: "consent_script_started",
+        userId,
+        caseId: importData.caseId || undefined,
+        ipAddress: req.ip || req.socket?.remoteAddress,
+        metadata: { importId: importData.id, botId: importData.recallBotId, startedAt: startedAt.toISOString() },
+        severity: "info",
+      });
+      res.json({ consentScriptStartedAt: startedAt });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Update consent status - requires audit log entry for GDPR compliance
   app.patch("/api/recall/import/:importId/consent", isAuthenticated, async (req: any, res, next) => {
     try {
@@ -12291,8 +12550,18 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         });
       }
       
+      // Change the bot's picture to "Consent confirmed", then "Recording for notes".
+      const { shouldShowConsentConfirmedTile } = await import("@shared/botTile");
+      if (shouldShowConsentConfirmedTile(importData) && importData.recallBotId) {
+        const { showConsentConfirmedTile } = await import("./services/botTile");
+        void showConsentConfirmedTile(importData.recallBotId);
+      }
+
       await storage.updateMeetingImport(importData.id, { 
         consentConfirmed: true,
+        // Server time of the press: measured against Recall's recording start when the
+        // consent clip is cut, instead of trusting a browser timer.
+        ...(consentSource === 'in_meeting_live_panel' ? { consentConfirmedAt: new Date() } : {}),
         preConsentEmailId: preConsentEmailId || undefined,
         ...(typeof elapsedSeconds === "number" && elapsedSeconds >= 0
           ? { consentElapsedSeconds: Math.round(elapsedSeconds) }
@@ -12495,8 +12764,27 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     try {
       const { recallService } = await import("./services/recallService");
       const userId = req.user.claims.sub;
-      const { meetingUrl, caseId, consentMode, consentScript } = req.body;
+      const { meetingUrl, caseId, consentMode, consentScript, scheduledMeetingId } = req.body;
       const resolvedConsentMode = consentMode === 'in_meeting' ? 'in_meeting' : 'pre_confirmed';
+
+      // Sent from a dashboard meeting card: link the bot to that meeting so the card
+      // shows its status and can send it back in. A bot sent after an earlier one left
+      // continues the same meeting (one note; consent already given carries over).
+      let linkedMeeting: Awaited<ReturnType<typeof storage.getScheduledMeeting>> | undefined;
+      let continues: Awaited<ReturnType<typeof storage.getMeetingImport>> | undefined;
+      if (typeof scheduledMeetingId === 'string' && scheduledMeetingId) {
+        const meeting = await storage.getScheduledMeeting(scheduledMeetingId);
+        if (meeting && meeting.userId === userId) {
+          linkedMeeting = meeting;
+          const { meetingSchedulerService } = await import("./services/meetingSchedulerService");
+          const previous = meeting.meetingImportId ? await storage.getMeetingImport(meeting.meetingImportId) : undefined;
+          if (previous) {
+            const blocked = meetingSchedulerService.previousPartBlocksSend(previous);
+            if (blocked) return res.status(409).json({ message: blocked });
+            if (meetingSchedulerService.isContinuablePart(previous)) continues = previous;
+          }
+        }
+      }
       // The script shown to the solicitor; the sealed consent uses the same wording.
       const resolvedConsentScript = isConsentScript(consentScript) ? consentScript : 'client';
 
@@ -12520,10 +12808,14 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         return res.status(503).json({ message: "Video conferencing integration is not configured" });
       }
 
-      // Deploy the bot
+      // Deploy the bot. Its picture starts on "Awaiting consent", or on "Recording for
+      // notes" when consent was confirmed beforehand or carries over from a rejoin.
+      const consentCarried = continues?.consentConfirmed === true;
+      const { initialBotTileState } = await import("@shared/botTile");
+      const tile = initialBotTileState({ consentMode: resolvedConsentMode, consentConfirmed: consentCarried });
       let bot;
       try {
-        bot = await recallService.createBot(meetingUrl, 'LegalNote');
+        bot = await recallService.createBot(meetingUrl, 'LegalNote', { tile });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         // Surface auth failures as a clear 503 so the frontend shows a readable message
@@ -12536,16 +12828,44 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       // Create an import record to track this live session
       const meetingImport = await storage.createMeetingImport({
         userId,
-        caseId: caseId || undefined,
+        caseId: continues?.caseId || caseId || undefined,
         recallBotId: bot.id,
         meetingPlatform: platform,
         meetingUrl,
+        meetingTitle: linkedMeeting?.title,
         status: 'live',
         botStatus: recallService.getBotStatusCode(bot) || 'joining_call',
-        consentConfirmed: false,
+        consentConfirmed: consentCarried,
         consentMode: resolvedConsentMode,
-        consentScript: resolvedConsentScript,
+        consentScript: (continues?.consentScript as typeof resolvedConsentScript | null | undefined) || resolvedConsentScript,
+        scheduledMeetingId: linkedMeeting?.id,
+        continuesImportId: continues?.id,
       });
+
+      if (linkedMeeting) {
+        await storage.updateScheduledMeeting(linkedMeeting.id, {
+          recallBotId: bot.id,
+          botStatus: 'joining',
+          meetingImportId: meetingImport.id,
+          ...(linkedMeeting.status === 'completed' ? { status: 'scheduled' } : {}),
+        });
+      }
+      if (continues) {
+        await storage.createAuditLog({
+          eventType: 'live_bot_rejoined',
+          userId,
+          caseId: continues.caseId || caseId || undefined,
+          ipAddress: req.ip || req.socket?.remoteAddress,
+          metadata: {
+            meetingId: linkedMeeting?.id,
+            botId: bot.id,
+            importId: meetingImport.id,
+            continuesImportId: continues.id,
+            consentCarriedOver: consentCarried,
+          },
+          severity: 'info',
+        });
+      }
 
       await storage.createAuditLog({
         eventType: 'live_bot_deployed',
@@ -12556,7 +12876,14 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         severity: 'info',
       });
 
-      res.json({ importId: meetingImport.id, botId: bot.id, platform, status: recallService.getBotStatusCode(bot) });
+      res.json({
+        importId: meetingImport.id,
+        botId: bot.id,
+        platform,
+        status: recallService.getBotStatusCode(bot),
+        rejoin: !!continues,
+        consentCarriedOver: consentCarried,
+      });
     } catch (error) {
       next(error);
     }
@@ -13172,6 +13499,12 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         const linkedImport = userImports.find(i => i.preConsentEmailId === consentEmail.id);
         if (linkedImport && status === 'granted' && !linkedImport.consentConfirmed) {
           linkedImportId = linkedImport.id;
+          // Consent given by link during the meeting changes the bot's picture too.
+          const { shouldShowConsentConfirmedTile } = await import("@shared/botTile");
+          if (shouldShowConsentConfirmedTile(linkedImport) && linkedImport.recallBotId) {
+            const { showConsentConfirmedTile } = await import("./services/botTile");
+            void showConsentConfirmedTile(linkedImport.recallBotId);
+          }
           await storage.updateMeetingImport(linkedImport.id, { consentConfirmed: true });
           await storage.createAuditLog({
             eventType: 'consent_attestation',
@@ -13872,6 +14205,181 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       }
     },
   );
+
+  // --- LegalNote's own discovery-call booking (legalnote.ai/talk) ---
+  app.get("/api/public/discovery-call/availability", generalApiLimiter, async (req, res, next) => {
+    try {
+      const { getDiscoveryAvailability } = await import("./services/discoveryBookingService");
+      res.setHeader("Cache-Control", "no-store");
+      res.json(await getDiscoveryAvailability(getCanonicalBaseUrl(req)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/public/discovery-call", discoveryBookingLimiter, async (req, res, next) => {
+    try {
+      const bodySchema = z.object({
+        startsAt: z.string().datetime(),
+        name: z.string().trim().min(2).max(120),
+        email: z.string().trim().toLowerCase().email().max(255),
+        firm: z.string().trim().max(160).optional().nullable(),
+        intakeAnswer: z.string().trim().max(600).optional().nullable(),
+        source: z.string().trim().max(60).regex(/^[a-z0-9_-]*$/i).optional().nullable(),
+        /** Honeypot: hidden from people, filled by bots. */
+        website: z.string().max(0).optional().nullable(),
+      });
+      const parsed = bodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please choose a time and enter your name and a valid email address." });
+      }
+      const { bookDiscoveryCall } = await import("./services/discoveryBookingService");
+      const result = await bookDiscoveryCall({
+        startsAt: new Date(parsed.data.startsAt),
+        name: parsed.data.name,
+        email: parsed.data.email,
+        firm: parsed.data.firm,
+        intakeAnswer: parsed.data.intakeAnswer,
+        source: parsed.data.source,
+        baseUrl: getCanonicalBaseUrl(req),
+      });
+      const { notifyHq } = await import("./services/hqWebhook");
+      notifyHq({
+        type: "booking.created",
+        data: {
+          name: parsed.data.name,
+          email: parsed.data.email,
+          firm: parsed.data.firm ?? null,
+          startsAt: new Date(result.startsAt).toISOString(),
+          source: parsed.data.source ?? null,
+          intakeAnswer: parsed.data.intakeAnswer ?? null,
+        },
+      });
+      res.json({ status: "booked", startsAt: result.startsAt, endsAt: result.endsAt, platform: result.platform });
+    } catch (error: any) {
+      if (error?.status) return res.status(error.status).json({ message: error.message });
+      console.error("[DISCOVERY_BOOKING] Error booking call:", error);
+      next(error);
+    }
+  });
+
+  // --- Personal booking links (one person, one link, /talk style) ---
+  const personalLinkError = (res: any, next: any, error: any, tag: string) => {
+    if (error?.status) return res.status(error.status).json({ message: error.message });
+    console.error(`[PERSONAL_LINK] ${tag}:`, error);
+    next(error);
+  };
+
+  app.get("/api/booking-links/enabled", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const { isLinkOwner } = await import("./services/personalBookingLinkService");
+      res.json({ enabled: await isLinkOwner(req.user.claims.sub) });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error checking access");
+    }
+  });
+
+  app.get("/api/booking-links", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const svc = await import("./services/personalBookingLinkService");
+      const owner = await svc.requireLinkOwner(req.user.claims.sub);
+      res.json({ links: await svc.listPersonalLinks(owner, getCanonicalBaseUrl(req)) });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error listing links");
+    }
+  });
+
+  app.post("/api/booking-links", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const bodySchema = z.object({
+        mode: z.enum(["open", "choose", "fixed"]),
+        guestName: z.string().trim().min(2).max(120),
+        guestEmail: z.union([z.string().trim().toLowerCase().email().max(255), z.literal(""), z.null()]).optional(),
+        title: z.string().trim().min(2).max(120),
+        note: z.string().trim().max(600).optional().nullable(),
+        durationMinutes: z.number().int(),
+        recordCall: z.boolean(),
+        slots: z.array(z.string().datetime()).max(5).optional(),
+        startsAt: z.string().datetime().optional(),
+        sendEmail: z.boolean().optional(),
+      });
+      const parsed = bodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please add a name, what the call is about, and the times." });
+      }
+      const svc = await import("./services/personalBookingLinkService");
+      const owner = await svc.requireLinkOwner(req.user.claims.sub);
+      const result = await svc.createPersonalLink(owner, {
+        ...parsed.data,
+        guestEmail: parsed.data.guestEmail || null,
+        slots: parsed.data.slots?.map((d) => new Date(d)),
+        startsAt: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
+        baseUrl: getCanonicalBaseUrl(req),
+      });
+      res.json(result);
+    } catch (error) {
+      personalLinkError(res, next, error, "Error creating link");
+    }
+  });
+
+  app.post("/api/booking-links/:id/cancel", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const svc = await import("./services/personalBookingLinkService");
+      const owner = await svc.requireLinkOwner(req.user.claims.sub);
+      await svc.cancelPersonalLink(owner, req.params.id);
+      res.json({ status: "cancelled" });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error withdrawing link");
+    }
+  });
+
+  app.get("/api/public/call/:token", generalApiLimiter, async (req, res, next) => {
+    try {
+      const { getPublicPersonalLink } = await import("./services/personalBookingLinkService");
+      res.setHeader("Cache-Control", "no-store");
+      res.json(await getPublicPersonalLink(req.params.token, getCanonicalBaseUrl(req)));
+    } catch (error) {
+      personalLinkError(res, next, error, "Error loading link");
+    }
+  });
+
+  app.post("/api/public/call/:token", discoveryBookingLimiter, async (req, res, next) => {
+    try {
+      const bodySchema = z.object({
+        startsAt: z.string().datetime(),
+        name: z.string().trim().min(2).max(120),
+        email: z.string().trim().toLowerCase().email().max(255),
+        /** Honeypot: hidden from people, filled by bots. */
+        website: z.string().max(0).optional().nullable(),
+      });
+      const parsed = bodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please choose a time and enter your name and a valid email address." });
+      }
+      const { bookPersonalLink } = await import("./services/personalBookingLinkService");
+      const result = await bookPersonalLink(req.params.token, {
+        startsAt: new Date(parsed.data.startsAt),
+        name: parsed.data.name,
+        email: parsed.data.email,
+        baseUrl: getCanonicalBaseUrl(req),
+      });
+      const { notifyHq } = await import("./services/hqWebhook");
+      notifyHq({
+        type: "booking.created",
+        data: {
+          name: parsed.data.name,
+          email: parsed.data.email,
+          firm: null,
+          startsAt: result.startsAt.toISOString(),
+          source: "personal_link",
+          intakeAnswer: null,
+        },
+      });
+      res.json({ status: "booked", startsAt: result.startsAt, endsAt: result.endsAt, platform: result.platform, recordCall: result.recordCall });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error booking link");
+    }
+  });
 
   app.get("/api/book/:token", generalApiLimiter, async (req, res, next) => {
     try {
@@ -14633,6 +15141,47 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     }
   });
   
+  // LegalNote left early and was being held for a possible rejoin; the solicitor
+  // says the meeting is over, so make the note from what was recorded now.
+  app.post("/api/scheduled-meetings/:id/make-note-now", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const meeting = await storage.getScheduledMeeting(req.params.id);
+      if (!meeting || meeting.userId !== userId) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      const imp = meeting.meetingImportId ? await storage.getMeetingImport(meeting.meetingImportId) : undefined;
+      if (!imp || imp.userId !== userId) {
+        return res.status(400).json({ message: "There is no recording for this meeting yet." });
+      }
+      const ended = ['done', 'recording_done', 'call_ended'].includes(imp.botStatus || '');
+      if (imp.status !== 'live' || !ended) {
+        return res.status(409).json({ message: "LegalNote is still in the meeting. Use Stop to end the recording." });
+      }
+      await storage.updateMeetingImport(imp.id, { holdForRejoinUntil: new Date() });
+      await storage.updateScheduledMeeting(meeting.id, { status: 'completed' });
+      await storage.createAuditLog({
+        eventType: 'meeting_rejoin_hold_released',
+        userId,
+        caseId: imp.caseId || undefined,
+        ipAddress: req.ip || req.socket?.remoteAddress,
+        metadata: { meetingId: meeting.id, importId: imp.id },
+        severity: 'info',
+      });
+      // Only once Recall has the recording ready; otherwise the 5-minute check picks it up.
+      if (imp.botStatus === 'done' || imp.botStatus === 'recording_done') {
+        const { processBotRecording } = await import("./services/recallProcessing");
+        const fresh = await storage.getMeetingImport(imp.id);
+        processBotRecording(fresh || imp).catch((err: Error) => {
+          console.error('[make-note-now] processBotRecording error:', err.message);
+        });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Manually deploy bot for a meeting
   app.post("/api/scheduled-meetings/:id/deploy-bot", isAuthenticated, async (req, res, next) => {
     try {
@@ -14653,12 +15202,18 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       }
 
       const { meetingSchedulerService } = await import("./services/meetingSchedulerService");
-      const success = await meetingSchedulerService.deployBotForMeeting(meeting);
-      
-      if (success) {
-        res.json({ success: true, message: "Bot deployed" });
+      const result = await meetingSchedulerService.sendBotFromCard(meeting);
+
+      if (result.success) {
+        res.json({
+          success: true,
+          rejoin: !!result.rejoin,
+          importId: result.importId,
+          botId: result.botId,
+          message: result.rejoin ? "LegalNote is going back into the meeting" : "LegalNote is joining the meeting",
+        });
       } else {
-        res.status(500).json({ success: false, message: "Failed to deploy bot" });
+        res.status(409).json({ success: false, message: result.reason || "LegalNote could not be sent to the meeting." });
       }
     } catch (error) {
       next(error);
@@ -15418,13 +15973,30 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     return clearDemoData(userId);
   }));
 
-  // Public demo interaction endpoints (unauthenticated)
-  // These allow demo visitors to trigger real emails/SMS without being logged in.
+  // Public demo interaction endpoints (unauthenticated).
+  // They send real email and SMS, so every input is validated, links always point at our own demo,
+  // names can't carry links, and sends are capped per recipient and per IP each day.
+  const demoLimiter = new DailyLimiter();
+  const demoIp = (req: any) => String(req.ip || req.socket?.remoteAddress || "unknown");
+  const tooMany = (res: any) => res.status(429).json({ message: "Demo send limit reached for today." });
 
-  // Capture lead data when a demo link is generated by a logged-in user
   app.post("/api/demo/capture-lead", generalApiLimiter, async (req, res, next) => {
     try {
-      const { firstName, lastName, firmName, practiceArea, firmSize, region, sraNumber, billingRate, demoUrl } = req.body;
+      if (!demoLimiter.take(`lead-ip:${demoIp(req)}`, DEMO_LIMITS.leadsPerIp)) return tooMany(res);
+      const parsed = z.object({
+        firstName: z.string().max(80).optional().nullable(),
+        lastName: z.string().max(80).optional().nullable(),
+        firmName: z.string().max(160).optional().nullable(),
+        practiceArea: z.string().max(60).optional().nullable(),
+        firmSize: z.string().max(40).optional().nullable(),
+        region: z.string().max(80).optional().nullable(),
+        sraNumber: z.string().max(20).optional().nullable(),
+        billingRate: z.union([z.string().max(10), z.number()]).optional().nullable(),
+        demoUrl: z.string().max(1000).optional().nullable(),
+      }).safeParse(req.body ?? {});
+      if (!parsed.success) return res.status(400).json({ message: "Invalid lead" });
+      const { firstName, lastName, firmName, practiceArea, firmSize, region, sraNumber, billingRate, demoUrl } = parsed.data;
+      const rate = billingRate != null ? parseInt(String(billingRate), 10) : NaN;
       await db.insert(demoLeads).values({
         firstName: firstName || null,
         lastName: lastName || null,
@@ -15433,8 +16005,8 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         firmSize: firmSize || null,
         region: region || null,
         sraNumber: sraNumber || null,
-        billingRate: billingRate ? parseInt(billingRate, 10) : null,
-        demoUrl: demoUrl || null,
+        billingRate: Number.isFinite(rate) ? rate : null,
+        demoUrl: demoUrl && demoUrl.startsWith(getCanonicalBaseUrl(req)) ? demoUrl : null,
       });
       console.log(`[DEMO] Lead captured (practiceArea: ${practiceArea || 'unknown'})`);
       res.json({ success: true });
@@ -15445,6 +16017,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
   app.post("/api/demo/leads", generalApiLimiter, async (req, res, next) => {
     try {
+      if (!demoLimiter.take(`lead-ip:${demoIp(req)}`, DEMO_LIMITS.leadsPerIp)) return tooMany(res);
       const demoLeadSchema = z.object({
         email: z.string().max(255).optional().nullable(),
         name: z.string().max(255).optional().nullable(),
@@ -15454,13 +16027,20 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       });
       const parsed = demoLeadSchema.parse(req.body);
       await db.insert(demoLeads).values({
-        email: parsed.email || null,
+        email: parsed.email && isPlausibleEmail(parsed.email) ? parsed.email.trim() : null,
         name: parsed.name || null,
         mobile: parsed.mobile || null,
         practiceArea: parsed.practiceArea || null,
         practiceAreaLabel: parsed.practiceAreaLabel || null,
       });
       console.log(`[DEMO] Tour lead captured (practiceArea: ${parsed.practiceArea || 'unknown'})`);
+      if (parsed.email && isPlausibleEmail(parsed.email)) {
+        const { notifyHq } = await import("./services/hqWebhook");
+        notifyHq({
+          type: "demo.lead",
+          data: { name: parsed.name || null, email: parsed.email.trim().toLowerCase(), practiceArea: parsed.practiceAreaLabel || parsed.practiceArea || null },
+        });
+      }
       res.json({ success: true });
     } catch (error) {
       next(error);
@@ -15469,15 +16049,17 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
   app.post("/api/demo/send-share", generalApiLimiter, async (req, res, next) => {
     try {
-      const { recipientEmail, caseTitle, senderName, firmName, demoUrl } = req.body;
-      if (!recipientEmail) return res.status(400).json({ message: "recipientEmail required" });
+      const { recipientEmail, senderName, firmName, practiceArea } = req.body ?? {};
+      if (!isPlausibleEmail(recipientEmail)) return res.status(400).json({ message: "A valid recipientEmail is required" });
+      const to = recipientEmail.trim().toLowerCase();
+      if (!demoLimiter.takeAll([[`email:${to}`, DEMO_LIMITS.emailPerRecipient], [`send-ip:${demoIp(req)}`, DEMO_LIMITS.sendsPerIp]])) return tooMany(res);
       console.log('[DEMO] Share request received');
       try {
         await sendDemoMatterShareEmail({
-          to: recipientEmail,
-          senderName: senderName || 'A colleague',
-          firmName: firmName || 'their firm',
-          demoUrl,
+          to,
+          senderName: cleanDemoName(senderName, 'A colleague'),
+          firmName: cleanDemoName(firmName, 'their firm', 80),
+          demoUrl: demoLinkFor(getCanonicalBaseUrl(req), practiceArea),
         });
       } catch (emailErr) {
         console.error("[DEMO] Email send failed:", emailErr);
@@ -15490,20 +16072,22 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
   app.post("/api/demo/send-consent-sms", generalApiLimiter, async (req, res, next) => {
     try {
-      const { phone, clientName, solicitorName, firmName } = req.body;
-      if (!phone) return res.status(400).json({ message: "phone required" });
+      const { phone, solicitorName, firmName } = req.body ?? {};
+      const to = normaliseUkMobile(phone);
+      if (!to) return res.status(400).json({ message: "A UK mobile number is required" });
+      if (!demoLimiter.takeAll([[`sms:${to}`, DEMO_LIMITS.smsPerNumber], [`send-ip:${demoIp(req)}`, DEMO_LIMITS.sendsPerIp]])) return tooMany(res);
       console.log('[DEMO] Consent SMS request received');
-      const smsBody = `${solicitorName} at ${firmName || "the firm"} is requesting your consent to record your upcoming meeting. Reply YES to consent. Sent via LegalNote.`;
+      const smsBody = `${cleanDemoName(solicitorName, "Your solicitor", 40)} at ${cleanDemoName(firmName, "the firm", 60)} is requesting your consent to record your upcoming meeting. Reply YES to consent. Sent via LegalNote.`;
       if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) {
         try {
           const twilio = require('twilio')(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
           await twilio.messages.create({
             body: smsBody,
             from: process.env.TWILIO_PHONE_NUMBER,
-            to: phone,
+            to,
           });
           console.log('[DEMO] Consent SMS delivered');
-          return res.json({ success: true, delivered: true, message: "Consent request sent to " + phone });
+          return res.json({ success: true, delivered: true, message: "Consent request sent to " + to });
         } catch (smsErr) {
           console.error("[DEMO] Twilio SMS send failed:", smsErr);
         }
@@ -15516,15 +16100,17 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
   app.post("/api/demo/send-colleague-link", generalApiLimiter, async (req, res, next) => {
     try {
-      const { email, senderName, firmName, demoUrl } = req.body;
-      if (!email) return res.status(400).json({ message: "email required" });
+      const { email, senderName, firmName, practiceArea } = req.body ?? {};
+      if (!isPlausibleEmail(email)) return res.status(400).json({ message: "A valid email is required" });
+      const to = email.trim().toLowerCase();
+      if (!demoLimiter.takeAll([[`email:${to}`, DEMO_LIMITS.emailPerRecipient], [`send-ip:${demoIp(req)}`, DEMO_LIMITS.sendsPerIp]])) return tooMany(res);
       console.log('[DEMO] Colleague link request received');
       try {
         await sendDemoColleagueLinkEmail({
-          to: email,
-          senderName: senderName || 'A colleague',
-          firmName: firmName || 'their firm',
-          demoUrl,
+          to,
+          senderName: cleanDemoName(senderName, 'A colleague'),
+          firmName: cleanDemoName(firmName, 'their firm', 80),
+          demoUrl: demoLinkFor(getCanonicalBaseUrl(req), practiceArea),
         });
       } catch (emailErr) {
         console.error("[DEMO] Colleague link email failed:", emailErr);
@@ -16220,12 +16806,13 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const firm = await storage.getFirm(user.firmId);
       if (!firm) return res.status(404).json({ message: "Firm not found" });
 
-      const price = await getBoutiqueMonthlyPrice();
+      const price = await getBoutiquePrice();
       const seats = await storage.countFirmSeatUsage(firm.id);
       const suggestedSeats = Math.max(1, seats.used || firm.seatLimit || 1);
 
       res.json({
         plan: "boutique",
+        tier: price.tier,
         priceId: price.priceId,
         productId: price.productId,
         unitAmount: price.unitAmount,
@@ -16273,7 +16860,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         promotionCodeId = resolved.promotionCodeId;
       }
 
-      const price = await getBoutiqueMonthlyPrice();
+      const price = await getBoutiquePrice();
       const customerId = await ensureFirmStripeCustomer({
         firmId: firm.id,
         email: user.email || req.user.claims.email,
@@ -16285,6 +16872,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const metadata = {
         firmId: firm.id,
         plan: "boutique",
+        tier: price.tier,
         seatQuantity: String(seatQuantity),
         convertedByUserId: user.id,
       };
@@ -16330,7 +16918,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           ? req.body.promotionCode.trim().slice(0, 64)
           : "";
 
-      const price = await getBoutiqueMonthlyPrice().catch(() => null);
+      const price = await getBoutiquePrice().catch(() => null);
       const unitAmount = price?.unitAmount ?? BOUTIQUE_UNIT_AMOUNT_PENCE;
       const currency = price?.currency ?? "gbp";
 

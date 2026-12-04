@@ -699,6 +699,18 @@ export const meetingImports = pgTable("meeting_imports", {
   recallCostUSD: text("recall_cost_usd"), // Cost for this recording from Recall.ai (stored as text for precision)
   createdAt: timestamp("created_at").notNull().defaultNow(),
   importedAt: timestamp("imported_at"), // When recording was successfully imported
+  /** The dashboard meeting this bot was sent to, when it came from a meeting card. */
+  scheduledMeetingId: varchar("scheduled_meeting_id"),
+  /** Set on a bot sent back into the same meeting: the earlier part it continues. */
+  continuesImportId: varchar("continues_import_id"),
+  /** When Recall says this bot's recording began (server clock reference for consent times). */
+  recordingStartedAt: timestamp("recording_started_at"),
+  /** Server time the solicitor pressed "Start consent script". Audio before it is not kept. */
+  consentScriptStartedAt: timestamp("consent_script_started_at"),
+  /** Server time the solicitor confirmed consent. Preferred over the browser's elapsed count. */
+  consentConfirmedAt: timestamp("consent_confirmed_at"),
+  /** The bot left before the scheduled end: hold processing so a rejoin joins the same note. */
+  holdForRejoinUntil: timestamp("hold_for_rejoin_until"),
 });
 
 /** Fee-earner uploaded/pasted transcripts for derivation (no audio / AssemblyAI). */
@@ -863,6 +875,21 @@ export const meetingBookingProposals = pgTable("meeting_booking_proposals", {
   emailStatus: text("email_status").notNull().default("pending"), // pending, sent, failed
   respondedAt: timestamp("responded_at"),
   expiresAt: timestamp("expires_at").notNull(),
+  /**
+   * "proposal" (a solicitor's offered times), "discovery" (a call booked on legalnote.ai/talk),
+   * or a personal link from LegalNote's own team: "personal_open" (any free time),
+   * "personal_choose" (one of the offered slots) or "personal_fixed" (a time already agreed).
+   */
+  bookingKind: text("booking_kind").notNull().default("proposal"),
+  /** Discovery calls only: the booked start, unique per organiser so a time can't be taken twice. */
+  bookedStartsAt: timestamp("booked_starts_at"),
+  /** Discovery calls only: the visitor's firm, their optional answer, and where the link came from. */
+  guestFirm: text("guest_firm"),
+  intakeAnswer: text("intake_answer"),
+  source: text("source"),
+  calendarEventId: text("calendar_event_id"),
+  /** Personal links only: whether LegalNote joins the call (consent email + bot). */
+  recordCall: boolean("record_call").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

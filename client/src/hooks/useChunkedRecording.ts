@@ -45,6 +45,8 @@ interface UseChunkedRecordingReturn {
   cancelRecording: () => void;
   markConsentConfirmed: () => Promise<{ success: boolean; consentChunk: number; elapsedSeconds: number } | null>;
   finalizeAndUpload: (audioRecordingId: string) => Promise<{ success: boolean; totalChunks: number; totalBytes: number }>;
+  /** Keep the uploaded recording on the server, unfiled, to be filed on a matter later. */
+  parkForLater: () => Promise<void>;
   /** Ensure a cloud chunk session exists and flush local pending chunks. */
   ensureCloudSynced: () => Promise<boolean>;
   mimeType: string;
@@ -126,6 +128,8 @@ export function useChunkedRecording(options: UseChunkedRecordingOptions = {}): U
   const durationIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const pendingChunksRef = useRef<Map<number, Blob>>(new Map());
   const lastAudioActivityRef = useRef<number>(Date.now());
+  /** Device time when record was pressed, sent with the upload session. */
+  const recordingStartedAtRef = useRef<number | null>(null);
   const silenceCheckIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -249,6 +253,9 @@ export function useChunkedRecording(options: UseChunkedRecordingOptions = {}): U
     try {
       const response = await apiRequest<{ sessionId: string }>("POST", "/api/audio/chunk-session", {
         mimeType: audioFormatRef.current.mimeType,
+        // Lets the server date a recording started offline from when record was pressed.
+        deviceStartedAt: recordingStartedAtRef.current ? new Date(recordingStartedAtRef.current).toISOString() : undefined,
+        deviceNow: new Date().toISOString(),
       });
 
       chunkSessionRef.current = {
@@ -407,6 +414,7 @@ export function useChunkedRecording(options: UseChunkedRecordingOptions = {}): U
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      recordingStartedAtRef.current = Date.now();
       setLastSyncTime(null);
       setChunksUploaded(0);
       setPendingChunksCount(0);
@@ -657,6 +665,41 @@ export function useChunkedRecording(options: UseChunkedRecordingOptions = {}): U
     }
   }, [duration]);
 
+  const parkForLater = useCallback(async (): Promise<void> => {
+    const synced = await ensureCloudSynced();
+    if (!synced || !chunkSessionRef.current) {
+      throw new Error("You're offline. Reconnect, then choose File later again. The recording is safe on this device.");
+    }
+    if (pendingChunksRef.current.size > 0 && networkOnlineRef.current) {
+      await retryPendingChunksRef.current?.();
+    }
+    if (pendingChunksRef.current.size > 0) {
+      throw new Error("Part of the recording is still uploading. Wait a moment, then try again.");
+    }
+
+    const sessionId = chunkSessionRef.current.sessionId;
+    await apiRequest("POST", `/api/audio/chunk-session/${sessionId}/park`, { duration });
+
+    clearLocalSession();
+    chunkSessionRef.current = null;
+    setChunkSessionId(null);
+    setIsLocalOnly(false);
+    setLastSyncTime(null);
+    setIsUploading(false);
+
+    const localId = localBackupSessionIdRef.current;
+    localBackupSessionIdRef.current = null;
+    setLocalBackupSessionId(null);
+    try {
+      if (localId) {
+        await indexedDBBackup.markSessionCompleted(localId);
+        await indexedDBBackup.clearSession(localId);
+      }
+    } catch (e) {
+      console.warn("[IndexedDB] Failed to clean up local session:", e);
+    }
+  }, [duration, clearLocalSession, ensureCloudSynced]);
+
   const finalizeAndUpload = useCallback(
     async (
       audioRecordingId: string,
@@ -744,6 +787,7 @@ export function useChunkedRecording(options: UseChunkedRecordingOptions = {}): U
     cancelRecording,
     markConsentConfirmed,
     finalizeAndUpload,
+    parkForLater,
     ensureCloudSynced,
     mimeType: audioFormatRef.current.mimeType,
     chunkSessionId,

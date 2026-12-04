@@ -25,6 +25,7 @@ import { DemoCinematicProcessing } from "@/demo/DemoCinematicProcessing";
 import { useDemoFlow } from "@/demo/useDemoFlow";
 import { DemoProblemIntro } from "@/demo/DemoProblemIntro";
 import ShareLinkModal from "@/components/ShareLinkModal";
+
 import { openBookACall } from "@/lib/bookACall";
 
 export const DemoModeContext = createContext<{
@@ -722,7 +723,7 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
   }, [advanceFlow, advanceTo, demoScreen, flowState, expandSidebarIfCollapsed]);
 
   const handleTourComplete = useCallback(() => {
-    openBookACall();
+    openBookACall("showroom");
   }, []);
 
   const isProcessing = flowState === "processing";

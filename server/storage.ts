@@ -110,6 +110,7 @@ import {
   type VerificationWarning,
 } from "@shared/verificationWarnings";
 import { allAdoptionDocsApproved } from "@shared/documentAdoption";
+import { DEFAULT_MEETING_LENGTH_MS, LIVE_WINDOW_TAIL_MS } from "@shared/meetingBotRejoin";
 
 // Enhanced search result with granular match information
 export interface SearchMatch {
@@ -724,6 +725,8 @@ export interface IStorage {
   createMeetingImport(importData: InsertMeetingImport): Promise<MeetingImport>;
   getMeetingImport(id: string): Promise<MeetingImport | undefined>;
   getMeetingImportByBotId(botId: string): Promise<MeetingImport | undefined>;
+  /** The bot sent back into the same meeting after this one, if any (newest first). */
+  getMeetingImportContinuations(importId: string): Promise<MeetingImport[]>;
   getMeetingImportsByUser(userId: string): Promise<MeetingImport[]>;
   getMeetingImportsByCase(caseId: string, userId: string): Promise<MeetingImport[]>;
   getLiveMeetingImports(): Promise<MeetingImport[]>;
@@ -742,6 +745,8 @@ export interface IStorage {
   createScheduledMeeting(meetingData: InsertScheduledMeeting): Promise<ScheduledMeeting>;
   getScheduledMeeting(id: string): Promise<ScheduledMeeting | undefined>;
   getScheduledMeetingByCalendarEvent(userId: string, calendarEventId: string, provider: string): Promise<ScheduledMeeting | undefined>;
+  /** A meeting this user already has with the same join link (the same call held in two calendars). */
+  getScheduledMeetingByMeetingUrl(userId: string, meetingUrl: string): Promise<ScheduledMeeting | undefined>;
   getScheduledMeetingByBotId(botId: string): Promise<ScheduledMeeting | undefined>;
   getScheduledMeetingsByUser(userId: string): Promise<ScheduledMeeting[]>;
   getScheduledMeetingsByCase(caseId: string, userId: string): Promise<ScheduledMeeting[]>;
@@ -846,6 +851,8 @@ export interface IStorage {
     evaluationEndsAt?: Date | null;
   }): Promise<Firm>;
   listEvaluationFirms(): Promise<Firm[]>;
+  /** Firms with a Stripe subscription (admin billing view). */
+  listSubscribedFirms(): Promise<Firm[]>;
   getFirmByProvisionedLeadEmail(email: string): Promise<Firm | undefined>;
   getFirmByStripeCustomerId(customerId: string): Promise<Firm | undefined>;
   /** Attach user as firm admin when their email matches a pending evaluation provision. */
@@ -2666,6 +2673,10 @@ export class MemStorage implements IStorage {
   async getMeetingImportByBotId(_botId: string): Promise<MeetingImport | undefined> {
     return undefined;
   }
+
+  async getMeetingImportContinuations(_importId: string): Promise<MeetingImport[]> {
+    return [];
+  }
   
   async getMeetingImportsByUser(_userId: string): Promise<MeetingImport[]> {
     return [];
@@ -2722,6 +2733,10 @@ export class MemStorage implements IStorage {
   }
   
   async getScheduledMeetingByCalendarEvent(_userId: string, _calendarEventId: string, _provider: string): Promise<ScheduledMeeting | undefined> {
+    return undefined;
+  }
+
+  async getScheduledMeetingByMeetingUrl(_userId: string, _meetingUrl: string): Promise<ScheduledMeeting | undefined> {
     return undefined;
   }
   
@@ -3002,6 +3017,7 @@ export class MemStorage implements IStorage {
     evaluationEndsAt?: Date | null;
   }): Promise<Firm> { throw new Error("Not implemented in MemStorage"); }
   async listEvaluationFirms(): Promise<Firm[]> { return []; }
+  async listSubscribedFirms(): Promise<Firm[]> { return []; }
   async getFirmByProvisionedLeadEmail(_email: string): Promise<Firm | undefined> { return undefined; }
   async getFirmByStripeCustomerId(_customerId: string): Promise<Firm | undefined> { return undefined; }
   async claimEvaluationFirmLead(_userId: string, _email: string | null | undefined): Promise<User | undefined> { return undefined; }
@@ -6099,6 +6115,14 @@ export class DbStorage implements IStorage {
       .limit(1);
     return result[0];
   }
+
+  async getMeetingImportContinuations(importId: string): Promise<MeetingImport[]> {
+    return await db
+      .select()
+      .from(meetingImports)
+      .where(eq(meetingImports.continuesImportId, importId))
+      .orderBy(desc(meetingImports.createdAt));
+  }
   
   async getMeetingImportsByUser(userId: string): Promise<MeetingImport[]> {
     return await db
@@ -6306,6 +6330,15 @@ export class DbStorage implements IStorage {
     return result[0];
   }
   
+  async getScheduledMeetingByMeetingUrl(userId: string, meetingUrl: string): Promise<ScheduledMeeting | undefined> {
+    const result = await db
+      .select()
+      .from(scheduledMeetings)
+      .where(and(eq(scheduledMeetings.userId, userId), eq(scheduledMeetings.meetingUrl, meetingUrl)))
+      .limit(1);
+    return result[0];
+  }
+
   async getScheduledMeetingByBotId(botId: string): Promise<ScheduledMeeting | undefined> {
     const result = await db
       .select()
@@ -6337,21 +6370,26 @@ export class DbStorage implements IStorage {
   
   async getUpcomingScheduledMeetings(userId: string, daysAhead: number = 7): Promise<ScheduledMeeting[]> {
     const now = new Date();
-    // Keep meetings visible for 15 minutes after start so late-joining solicitors can still open them.
-    const LATE_JOIN_GRACE_MS = 15 * 60 * 1000;
-    const windowStart = new Date(now.getTime() - LATE_JOIN_GRACE_MS);
+    // Keep a meeting on the dashboard until 15 minutes after its scheduled end (or an
+    // hour after the start when there is no end), so the solicitor can always see
+    // LegalNote's status and send it back in. A meeting marked completed because the
+    // bot left early stays too: the bot may need to go back in.
+    const tailMs = LIVE_WINDOW_TAIL_MS;
+    const defaultLengthMs = DEFAULT_MEETING_LENGTH_MS;
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + daysAhead);
-    
+    const windowEnd = sql`COALESCE(${scheduledMeetings.endTime}, ${scheduledMeetings.startTime} + make_interval(secs => ${defaultLengthMs / 1000})) + make_interval(secs => ${tailMs / 1000})`;
+
     return await db
       .select()
       .from(scheduledMeetings)
       .where(
         and(
           eq(scheduledMeetings.userId, userId),
-          eq(scheduledMeetings.status, 'scheduled'),
-          gte(scheduledMeetings.startTime, windowStart),
-          lte(scheduledMeetings.startTime, futureDate)
+          inArray(scheduledMeetings.status, ['scheduled', 'completed']),
+          lte(scheduledMeetings.startTime, futureDate),
+          // Stored timestamps are UTC without a zone; compare like with like.
+          sql`${windowEnd} >= (${now.toISOString()}::timestamptz AT TIME ZONE 'UTC')`,
         )
       )
       .orderBy(scheduledMeetings.startTime);
@@ -7130,6 +7168,14 @@ export class DbStorage implements IStorage {
       .from(firms)
       .where(eq(firms.isEvaluation, true))
       .orderBy(desc(firms.provisionedAt), desc(firms.createdAt));
+  }
+
+  async listSubscribedFirms(): Promise<Firm[]> {
+    return await db
+      .select()
+      .from(firms)
+      .where(isNotNull(firms.stripeSubscriptionId))
+      .orderBy(desc(firms.convertedAt), desc(firms.createdAt));
   }
 
   async getFirmByProvisionedLeadEmail(email: string): Promise<Firm | undefined> {

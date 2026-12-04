@@ -3,6 +3,7 @@
  */
 
 import { firmHasPaidAccess } from "@shared/evaluationAccess";
+import { chooseBoutiqueTier, type BillingInterval, type BoutiqueTier } from "@shared/boutiqueTier";
 import { getUncachableStripeClient } from "../stripeClient";
 import { storage } from "../storage";
 
@@ -22,6 +23,8 @@ export type BoutiquePriceInfo = {
   currency: string;
   interval: string;
   plan: "boutique";
+  /** founding (£99, held 24 months), list (£149), or legacy (the original Boutique price, until the new prices are configured). */
+  tier: BoutiqueTier;
 };
 
 /** Look up Boutique monthly price (env id first, then Stripe metadata). */
@@ -38,6 +41,7 @@ export async function getBoutiqueMonthlyPrice(): Promise<BoutiquePriceInfo> {
       currency: price.currency,
       interval: price.recurring?.interval || "month",
       plan: "boutique",
+      tier: "legacy",
     };
   } catch (err) {
     console.warn("[BILLING] Env Boutique price lookup failed, searching by metadata:", err);
@@ -59,7 +63,65 @@ export async function getBoutiqueMonthlyPrice(): Promise<BoutiquePriceInfo> {
       currency: monthly.currency,
       interval: "month",
       plan: "boutique",
+      tier: "legacy",
     };
+  }
+}
+
+const londonToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+
+/**
+ * The price a new Boutique subscription gets under the agreed model: founding while the offer is open,
+ * otherwise list. Until the new price ids are set in env, this returns the legacy Boutique price unchanged.
+ */
+let foundingCountCache: { at: number; count: number } | null = null;
+
+/**
+ * How many firms hold a founding-price subscription (any status except never-started), counted from
+ * Stripe by price, cached for five minutes. If Stripe can't be reached, the last count is used; with
+ * no count at all the offer is treated as open, so a checkout never fails over it.
+ */
+export async function countFoundingFirms(): Promise<number> {
+  if (foundingCountCache && Date.now() - foundingCountCache.at < 5 * 60_000) return foundingCountCache.count;
+  const ids = [process.env.STRIPE_PRICE_FOUNDING_MONTHLY, process.env.STRIPE_PRICE_FOUNDING_YEARLY].map((v) => v?.trim()).filter((v): v is string => !!v);
+  if (!ids.length) return 0;
+  try {
+    const stripe = await getUncachableStripeClient();
+    const customers = new Set<string>();
+    for (const price of ids) {
+      for await (const sub of stripe.subscriptions.list({ price, status: "all", limit: 100 })) {
+        if (sub.status === "incomplete" || sub.status === "incomplete_expired") continue;
+        customers.add(typeof sub.customer === "string" ? sub.customer : sub.customer.id);
+      }
+    }
+    foundingCountCache = { at: Date.now(), count: customers.size };
+    return customers.size;
+  } catch (err) {
+    console.warn("[BILLING] Couldn't count founding firms:", err);
+    return foundingCountCache?.count ?? 0;
+  }
+}
+
+export async function getBoutiquePrice(interval: BillingInterval = "month"): Promise<BoutiquePriceInfo> {
+  const choice = chooseBoutiqueTier(process.env, londonToday(), interval, await countFoundingFirms());
+  if (!choice.priceId) return getBoutiqueMonthlyPrice();
+  const stripe = await getUncachableStripeClient();
+  try {
+    const price = await stripe.prices.retrieve(choice.priceId);
+    if (!price.active) throw new Error(`${choice.tier} price is inactive`);
+    return {
+      productId: typeof price.product === "string" ? price.product : price.product.id,
+      priceId: price.id,
+      unitAmount: price.unit_amount ?? BOUTIQUE_UNIT_AMOUNT_PENCE,
+      currency: price.currency,
+      interval: price.recurring?.interval || choice.interval,
+      plan: "boutique",
+      tier: choice.tier,
+    };
+  } catch (err) {
+    // Never fail a checkout over a misconfigured new price: fall back to the price that works today.
+    console.warn(`[BILLING] ${choice.tier} price lookup failed, using the legacy Boutique price:`, err);
+    return getBoutiqueMonthlyPrice();
   }
 }
 

@@ -1,26 +1,20 @@
 /**
- * Where every "Book a call" button sends a prospect.
- *
- * The LegalNote Calendly account isn't set up yet (the old
- * calendly.com/legalnote/demo link returns 404), so this is an email to Jazz
- * for now. Once the Calendly event exists, change this one value.
+ * Where every "Book a call" button sends a prospect: LegalNote's own booking
+ * page, legalnote.ai/talk. If that page can't offer times it shows a backup
+ * booking link and an email option itself, so buttons never need to change.
  */
-export const BOOK_A_CALL_URL =
-  "mailto:jazz.dennis@legalnote.ai?subject=" + encodeURIComponent("LegalNote: 15-minute call");
+export const BOOK_A_CALL_URL = "/talk";
 
-const isMailto = (url: string) => url.startsWith("mailto:");
+const isInternal = (url: string) => url.startsWith("/");
 
-/** Link props for an <a>: a new tab for a web page, the same tab for an email link. */
-export function bookACallLinkProps(): { href: string; target?: string; rel?: string } {
-  return isMailto(BOOK_A_CALL_URL)
-    ? { href: BOOK_A_CALL_URL }
-    : { href: BOOK_A_CALL_URL, target: "_blank", rel: "noopener noreferrer" };
+/** Link props for an <a>: the same tab for our own page, a new tab for anything else. */
+export function bookACallLinkProps(source?: string): { href: string; target?: string; rel?: string } {
+  const href = source && isInternal(BOOK_A_CALL_URL) ? `${BOOK_A_CALL_URL}?src=${encodeURIComponent(source)}` : BOOK_A_CALL_URL;
+  return isInternal(BOOK_A_CALL_URL) ? { href } : { href, target: "_blank", rel: "noopener noreferrer" };
 }
 
-export function openBookACall(): void {
-  if (isMailto(BOOK_A_CALL_URL)) {
-    window.location.href = BOOK_A_CALL_URL;
-  } else {
-    window.open(BOOK_A_CALL_URL, "_blank", "noopener,noreferrer");
-  }
+export function openBookACall(source?: string): void {
+  const { href, target } = bookACallLinkProps(source);
+  if (target) window.open(href, target, "noopener,noreferrer");
+  else window.location.href = href;
 }

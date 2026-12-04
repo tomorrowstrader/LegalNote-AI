@@ -1,10 +1,17 @@
 import { storage } from '../storage';
 import type { MeetingImport, RecallConnection } from '@shared/schema';
 import {
+  EVERYONE_LEFT_TIMEOUT_SEC,
   NOONE_JOINED_TIMEOUT_SEC,
   WAITING_ROOM_TIMEOUT_SEC,
 } from '@shared/liveBotLifecycle';
 import { detectMeetingPlatform } from '@shared/meetingLinks';
+import type { BotTileState } from '@shared/botTile';
+import { BOT_TILE_JPEG_BASE64 } from './botTileImages';
+
+function botTileOutput(tile: BotTileState) {
+  return { kind: 'jpeg', b64_data: BOT_TILE_JPEG_BASE64[tile] };
+}
 
 // Recall.ai uses regional endpoints - default to us-west-2, can be overridden via env var
 // Options: us-west-2, us-east-1, eu-central-1, ap-northeast-1
@@ -193,12 +200,43 @@ export class RecallService {
     return (body ? JSON.parse(body) : undefined) as T;
   }
   
-  async createBot(meetingUrl: string, botName: string = 'LegalNote'): Promise<RecallBotResponse> {
+  /**
+   * Send a bot into a meeting. With a tile, the bot shows that LegalNote picture as its
+   * camera. If Recall refuses the picture, the bot is sent without it: a missing
+   * picture must never stop a meeting being recorded.
+   */
+  async createBot(
+    meetingUrl: string,
+    botName: string = 'LegalNote',
+    options: { tile?: BotTileState } = {},
+  ): Promise<RecallBotResponse> {
+    if (options.tile) {
+      try {
+        return await this.postBot(meetingUrl, botName, options.tile);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/video/i.test(msg)) throw err;
+        console.warn(`[Recall.ai] Bot picture refused, sending the bot without it: ${msg}`);
+      }
+    }
+    return this.postBot(meetingUrl, botName);
+  }
+
+  private async postBot(meetingUrl: string, botName: string, tile?: BotTileState): Promise<RecallBotResponse> {
     return this.apiRequest<RecallBotResponse>('/bot/', {
       method: 'POST',
       body: JSON.stringify({
         meeting_url: meetingUrl,
         bot_name: botName,
+        ...(tile
+          ? {
+              // The same picture whether or not Recall counts the bot as recording yet.
+              automatic_video_output: {
+                in_call_recording: botTileOutput(tile),
+                in_call_not_recording: botTileOutput(tile),
+              },
+            }
+          : {}),
         // Audio-only capture - LegalNote does not retain meeting video (GDPR / data-minimisation).
         recording_config: {
           video_mixed_layout: 'audio_only',
@@ -210,12 +248,20 @@ export class RecallService {
         automatic_leave: {
           waiting_room_timeout: WAITING_ROOM_TIMEOUT_SEC,
           noone_joined_timeout: NOONE_JOINED_TIMEOUT_SEC,
-          everyone_left_timeout: { timeout: 60, activate_after: null },
+          everyone_left_timeout: { timeout: EVERYONE_LEFT_TIMEOUT_SEC, activate_after: null },
         },
       }),
     });
   }
   
+  /** Change the picture a bot in a meeting is showing. */
+  async setBotTile(botId: string, tile: BotTileState): Promise<void> {
+    await this.apiRequest<unknown>(`/bot/${botId}/output_video/`, {
+      method: 'POST',
+      body: JSON.stringify(botTileOutput(tile)),
+    });
+  }
+
   async getBot(botId: string): Promise<RecallBotResponse> {
     return this.apiRequest<RecallBotResponse>(`/bot/${botId}/`);
   }

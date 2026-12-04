@@ -252,6 +252,12 @@ export default function AdminDashboard() {
               Evaluation firms &amp; invites
             </Link>
           </Button>
+          <Button asChild variant="outline" size="sm" data-testid="button-admin-billing">
+            <Link href="/admin/billing">
+              <Building2 className="w-4 h-4 mr-2" />
+              Billing &amp; refunds
+            </Link>
+          </Button>
         </div>
       </div>
 

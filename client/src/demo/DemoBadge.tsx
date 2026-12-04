@@ -17,7 +17,7 @@ export function DemoBadge() {
             <p className="text-xs text-white/60">Book a 15-minute call to see LegalNote for your firm - no obligation.</p>
           </div>
           <a
-            {...bookACallLinkProps()}
+            {...bookACallLinkProps("showroom")}
             data-testid="link-book-demo-call"
           >
             <Button

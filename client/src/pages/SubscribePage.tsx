@@ -19,6 +19,7 @@ import { apiRequest, getApiErrorMessage, queryClient } from "@/lib/queryClient";
 
 type BoutiqueBilling = {
   plan: "boutique";
+  tier?: "founding" | "list" | "legacy";
   priceId: string;
   unitAmount: number;
   currency: string;
@@ -172,8 +173,16 @@ export default function SubscribePage() {
       <p className="text-sm font-medium text-muted-foreground">LegalNote Boutique</p>
       <h1 className="mt-1 text-3xl font-semibold tracking-tight">Continue with your firm</h1>
       <p className="mt-3 text-muted-foreground">
-        {unitLabel} per seat / month. Pay by card now, or request an invoice. Promotion codes
+        {unitLabel} per fee earner a month. Pay by card now, or request an invoice. Promotion codes
         are supported at checkout.
+      </p>
+      {billing.tier === "founding" && (
+        <p className="mt-2 text-sm text-foreground" data-testid="text-founding-price">
+          Founding firm price, held for 24 months.
+        </p>
+      )}
+      <p className="mt-2 text-sm text-muted-foreground" data-testid="text-first-month-promise">
+        Monthly and rolling. If LegalNote isn't right for your firm in the first month, we'll refund that month.
       </p>
 
       <div className="mt-8 space-y-6 border-t border-border pt-8">
