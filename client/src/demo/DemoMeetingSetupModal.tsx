@@ -187,7 +187,7 @@ export function DemoMeetingSetupModal({
                 <p className="text-xs text-muted-foreground font-medium">Read this to your client:</p>
                 <p className="text-xs text-foreground leading-relaxed italic">{CONSENT_DISCLAIMER_TEXT}</p>
                 <p className="text-xs text-muted-foreground/70 pt-0.5">
-                  This script is standardized by the platform - identical GDPR-compliant wording, every time.
+                  The same wording every time, and the version you were shown is sealed with the consent record.
                 </p>
               </div>
 
@@ -253,7 +253,7 @@ export function DemoMeetingSetupModal({
                     <p className="text-xs text-foreground leading-relaxed italic">{CONSENT_DISCLAIMER_TEXT}</p>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Confirm verbal consent now - timestamped, GDPR Article 7 compliant, HMAC-sealed to the audit trail.
+                    Confirm verbal consent now - timestamped and sealed to the audit trail.
                   </p>
                   <div className="flex gap-2">
                     <Button

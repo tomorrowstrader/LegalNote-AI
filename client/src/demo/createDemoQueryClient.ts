@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { CONSENT_DISCLAIMER_TEXT } from "@shared/consent";
 
 const DEMO_ALLOWED_WRITE_PATHS = [
   "/api/demo/send-share",
@@ -42,6 +43,15 @@ const DEMO_URL_REWRITES: DemoUrlRewrite[] = [
 
 let _originalFetch: typeof window.fetch | null = null;
 let _demoToastFn: ((msg: string) => void) | null = null;
+/** Set by createDemoQueryClient so the fetch interceptor can serve the dashboard's Upcoming Meetings. */
+let _demoScheduledMeetings: unknown[] = [];
+
+function demoJson(data: unknown): Response {
+  return new Response(JSON.stringify(data), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+}
 
 /** Tiny silent WAV (~0.3s) so demo consent play buttons have something to play. */
 const DEMO_SILENT_WAV_BASE64 =
@@ -78,7 +88,14 @@ export function installDemoFetchInterceptor(toastFn: (msg: string) => void) {
 
     const isWriteMethod = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
 
-    if (!isWriteMethod) return _originalFetch!(input, init);
+    // Components that fetch for themselves (rather than through the demo query
+    // cache) would otherwise hit the real API with no session and show
+    // "Unauthorized" on the dashboard.
+    if (!isWriteMethod) {
+      if (/\/api\/scheduled-meetings(\?|$)/.test(url)) return demoJson(_demoScheduledMeetings);
+      if (/\/api\/meeting-booking-proposals(\?|$)/.test(url)) return demoJson([]);
+      return _originalFetch!(input, init);
+    }
 
     const isAllowed = DEMO_ALLOWED_WRITE_PATHS.some((p) => url.includes(p));
     if (isAllowed) return _originalFetch!(input, init);
@@ -126,6 +143,13 @@ function relDate(daysOffset: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Full UK date, as generated notes and letters write it ("26 September 2026"). */
+function relDateLong(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 function relDateTime(daysOffset: number, timeStr = "09:00"): string {
   const d = new Date();
   d.setDate(d.getDate() + daysOffset);
@@ -138,6 +162,9 @@ export const DEMO_SESSION_ID_2 = "demo-session-002";
 export const DEMO_SESSION_ID_3 = "demo-session-003";
 export const DEMO_DOC_ID = "demo-doc-attendance-001";
 export const DEMO_DOC_CCL_ID = "demo-doc-ccl-001";
+export const DEMO_DOC_CLIENT_LETTER_ID = "demo-doc-client-letter-001";
+/** Always a fictional client. Never derived from the prospect's own name, which is the solicitor's. */
+export const DEMO_CLIENT_NAME = "S. Hall";
 export const DEMO_TRANSCRIPT_ID = "demo-transcript-001";
 export const DEMO_USER_ID = "demo-user";
 export const DEMO_FIRM_ID = "demo-firm";
@@ -190,7 +217,9 @@ function getFamilyContent(clientName: string, solicitorName: string, firmName: s
       recordingType: "full_meeting",
       sessionTitle: "Initial Consultation",
       startedAt: relDateTime(-44, "10:00"),
-      durationSeconds: 3314,
+      // Matches the transcript below (ends at 16:02), so the note, the audio
+      // player and the transcript all agree on how long the meeting was.
+      durationSeconds: 962,
       status: "completed",
       notes: null,
       createdBy: DEMO_USER_ID,
@@ -225,37 +254,40 @@ function getFamilyContent(clientName: string, solicitorName: string, firmName: s
     meetingSessionId: DEMO_SESSION_ID,
     content: "Initial consultation covering child arrangements, MIAM requirements, C100 application, timeline, costs and international travel implications.",
     utterances: [
-      { speaker: "Solicitor", text: `Good morning. Thank you for coming in today. I'm ${solicitorName}, your solicitor. Before we begin, I need to confirm a few things with you. I'll be recording this meeting with your consent - the recording will be used solely to produce an accurate attendance note and will be stored securely. Do you consent to the recording?`, start: 0, end: 18000 },
-      { speaker: "Client", text: "Yes, that's fine. I consent to the recording.", start: 18000, end: 22000 },
+      { speaker: "Solicitor", text: `Good morning. Thank you for coming in today. I'm ${solicitorName}, your solicitor. Before we begin: ${CONSENT_DISCLAIMER_TEXT}`, start: 0, end: 18000 },
+      { speaker: "Client", text: "Yes, that's fine. I consent.", start: 18000, end: 22000 },
       { speaker: "Solicitor", text: "Thank you. I've made a note of your consent. Right, so let's start from the beginning. Can you tell me about your current living situation and the circumstances that have brought you here today?", start: 22000, end: 31000 },
       { speaker: "Client", text: "So, me and my husband - we separated about three months ago. He moved out of the family home. We have two children together - Emily, she's seven, and Oliver who's just turned five. At the moment they're living with me, but my husband is saying he wants shared care and we can't seem to agree on anything. Every time we try to talk about it, it becomes an argument.", start: 31000, end: 65000 },
       { speaker: "Solicitor", text: "I understand. That must be a very difficult situation. When you say shared care - has your husband made a specific proposal, or is it more of a general statement that he wants equal time with the children?", start: 65000, end: 78000 },
       { speaker: "Client", text: "He's said he wants them every other week. Week on, week off. But Emily is in Year 3 and she's really settled in her school, and Oliver's just started reception. I don't want that routine disrupted. And honestly, my husband - he was never the main carer. I did the school runs, I did the pickups, I dealt with the homework. He worked long hours. I don't think suddenly going to week-on week-off is in their best interests.", start: 78000, end: 115000 },
       { speaker: "Solicitor", text: "That's helpful context. The court will always focus on what's in the best interests of the children, and the reality of the pre-separation care arrangements is very relevant to that. Can I ask - has there been any involvement from social services or CAFCASS, or any concerns about either parent's ability to care for the children?", start: 115000, end: 138000 },
       { speaker: "Client", text: "No, nothing like that. We're both good parents. There's no history of anything like that. It's just that we can't agree, and he can be very - he's quite forceful, and I find it hard to deal with him directly. That's why I'm here. I need someone to help me through this.", start: 138000, end: 162000 },
-      { speaker: "Solicitor", text: "Absolutely, that's exactly why we're here. Before we look at the application for a Child Arrangements Order, I want to make sure you've considered mediation. The court will expect you to have attempted mediation, or at least attended a Mediation Information and Assessment Meeting - what's called a MIAM - before issuing proceedings. Have you explored that route at all?", start: 162000, end: 185000 },
-      { speaker: "Client", text: "I did look into it. My husband refused. He said he doesn't see the point of mediation and he wants to go straight to court. So that's why I'm having to take this step.", start: 185000, end: 205000 },
-      { speaker: "Solicitor", text: "Right. Well, if he's refused mediation, that's important. You'll need to attend a MIAM yourself - with a mediator - and the mediator will then issue a certificate confirming that mediation is not suitable or has been attempted and failed. That certificate is required before we can file the C100 application. You'll need to do that as a matter of priority, ideally this week.", start: 205000, end: 228000 },
-      { speaker: "Client", text: "Okay. Can you recommend someone for the MIAM?", start: 228000, end: 232000 },
-      { speaker: "Solicitor", text: "Yes, we work with a few local mediators. I'll provide you with a list of approved mediators in your area. Now, in terms of the C100 - that's the application form for a Child Arrangements Order - I want to talk you through what you're asking the court for. The standard order will specify who the children live with, when they see the other parent, and the arrangements for holidays and special occasions. Are you seeking a sole residency arrangement, or are you open to some shared time with your husband, just on more structured terms?", start: 232000, end: 275000 },
-      { speaker: "Client", text: "I'm open to him having the children regularly. I think they need their dad in their lives. I just don't want the week-on week-off arrangement because I think it's too disruptive for them at their ages. I'd be comfortable with him having them every other weekend, and maybe one evening during the week - say, Wednesday evenings for tea.", start: 275000, end: 300000 },
-      { speaker: "Solicitor", text: "That's a very reasonable starting position. Alternate weekends from Friday after school to Sunday evening, plus a midweek contact on Wednesdays is a very commonly seen arrangement in court orders. I think that's something we can build a strong case around. Now, let's talk about the timeline. Once we have the MIAM certificate, we can file the C100. The court will then list what's called a First Hearing Dispute Resolution Appointment - an FHDRA - usually within four to six weeks. At that hearing, a CAFCASS officer will have prepared a brief safeguarding letter, and the judge will try to narrow the issues and encourage the parties to agree.", start: 300000, end: 351000 },
-      { speaker: "Client", text: "And what if we can't agree at that first hearing?", start: 351000, end: 356000 },
-      { speaker: "Solicitor", text: "If the case can't be resolved at the FHDRA, it will be listed for a Dispute Resolution Appointment - a DRA. Before that, CAFCASS may be asked to prepare a full Section 7 report, which involves interviews with both parents and often the children. The Section 7 is really the court's main tool for understanding what the children want and need. It can take anywhere from eight to sixteen weeks to produce, which does mean the overall timeline for these proceedings can be six months or more.", start: 356000, end: 417000 },
-      { speaker: "Client", text: "Six months - that feels like a very long time. Is there anything we can do to speed things up?", start: 417000, end: 426000 },
-      { speaker: "Solicitor", text: "There are a few options. If there's genuine urgency - for example, if there's a risk that one parent might remove the children from the jurisdiction, or there's a safeguarding concern - we can apply for an emergency order. But on the facts as you've described them, I don't think we're in emergency territory. The best thing you can do to help the timeline is to be very responsive, to keep records of all contact that takes place, and to continue to encourage your husband to engage reasonably.", start: 426000, end: 480000 },
-      { speaker: "Client", text: "That makes sense. I'll try to keep a diary.", start: 480000, end: 490000 },
-      { speaker: "Solicitor", text: `That's an excellent idea. A contemporaneous diary of contact - when it happened, how long it lasted, any incidents or notable events - is extremely useful evidence if the matter becomes contested. I'd encourage you to start that today. Now, let's turn to costs. I want to be transparent with you about how this is likely to proceed financially. These are private family law proceedings, so you'll be funding this privately. My hourly rate is £${rate} plus VAT. The MIAM itself you'll pay directly to the mediator - typically around £100 to £150. The court fee for the C100 is currently £232. If the matter resolves at the FHDRA, you're looking at roughly £2,000 to £3,000 in total in solicitor's fees. If it goes to a DRA or beyond, that can rise significantly.`, start: 490000, end: 560000 },
-      { speaker: "Client", text: "I see. And what about legal aid? Is that something available to me?", start: 560000, end: 577000 },
-      { speaker: "Solicitor", text: "Legal aid for private children proceedings is very limited now. It's generally only available where there's evidence of domestic abuse or child abuse. As you've described the situation, where there's no history of abuse and both parents are loving, legal aid is unlikely to be available. However, I want to make sure you have the full picture, so I'll include details of the legal aid eligibility criteria in your client care letter.", start: 577000, end: 623000 },
-      { speaker: "Client", text: "Okay. I think I can manage the costs, especially if it resolves early. What's the next step then?", start: 623000, end: 644000 },
-      { speaker: "Solicitor", text: "The next step is for you to book the MIAM as soon as possible. I'll send you the list of mediators today along with your client care letter, which will confirm my terms of engagement and our costs information. Once you have the MIAM certificate, we can file the C100 application. In the meantime, I'll start drafting the application so we're ready to go the moment you have the certificate. Is there anything else you wanted to ask me today before we close?", start: 644000, end: 692000 },
-      { speaker: "Client", text: "I was wondering - can I stop my husband taking the children abroad? He mentioned a holiday to Portugal with them this summer. I'm not sure how I feel about that.", start: 692000, end: 724000 },
-      { speaker: "Solicitor", text: "Good question. Under the current law, as both parents have parental responsibility, your husband is entitled to take the children abroad for up to 28 days without your consent provided he gives you reasonable notice. However, once proceedings are issued, there will be an automatic stay preventing either parent from removing the children from the jurisdiction without the other's written consent or a court order. So if your husband is planning a trip for this summer, that's actually another reason to proceed promptly with the C100.", start: 724000, end: 800000 },
-      { speaker: "Client", text: "I hadn't thought of that. Okay, that does make me feel better about moving quickly.", start: 800000, end: 815000 },
-      { speaker: "Solicitor", text: "Right. Well, I think we've covered everything for today. Let me summarise what we've agreed. You're going to book a MIAM this week. I'm going to send you the client care letter and the list of mediators today. I'll start drafting the C100 application. You're going to start keeping a diary of contact and any relevant events. And we'll be in touch as soon as you have the MIAM certificate to move forward with the court application. Does that all sound right?", start: 815000, end: 868000 },
-      { speaker: "Client", text: "Yes, that all sounds right. Thank you so much - I feel a lot clearer about where we're going with this. It's been quite overwhelming.", start: 868000, end: 888000 },
-      { speaker: "Solicitor", text: "Of course. These are really difficult circumstances and it's completely understandable to feel overwhelmed. We'll guide you through every step of the process. I'll have those documents across to you by this evening. Take care.", start: 888000, end: 910000 },
+      { speaker: "Solicitor", text: "Thank you for telling me that. I ask everyone this, so please take your time. When you say forceful - has he ever threatened you, frightened you, been physically violent, or tried to control things like money, where you go or who you see?", start: 162000, end: 187000 },
+      { speaker: "Client", text: "No, nothing like that. He raises his voice and talks over me, but I've never felt unsafe. It's more that I can't get a word in.", start: 187000, end: 202000 },
+      { speaker: "Solicitor", text: "Okay. If that ever changes, tell me straight away, because it affects how we approach mediation and the court process.", start: 202000, end: 214000 },
+      { speaker: "Solicitor", text: "Absolutely, that's exactly why we're here. Before we look at the application for a Child Arrangements Order, I want to make sure you've considered mediation. The court will expect you to have attempted mediation, or at least attended a Mediation Information and Assessment Meeting - what's called a MIAM - before issuing proceedings. Have you explored that route at all?", start: 214000, end: 237000 },
+      { speaker: "Client", text: "I did look into it. My husband refused. He said he doesn't see the point of mediation and he wants to go straight to court. So that's why I'm having to take this step.", start: 237000, end: 257000 },
+      { speaker: "Solicitor", text: "Right. Well, if he's refused mediation, that's important. You'll need to attend a MIAM yourself - with a mediator - and the mediator will then issue a certificate confirming that mediation is not suitable or has been attempted and failed. That certificate is required before we can file the C100 application. You'll need to do that as a matter of priority, ideally this week.", start: 257000, end: 280000 },
+      { speaker: "Client", text: "Okay. Can you recommend someone for the MIAM?", start: 280000, end: 284000 },
+      { speaker: "Solicitor", text: "Yes, we work with a few local mediators. I'll provide you with a list of approved mediators in your area. Now, in terms of the C100 - that's the application form for a Child Arrangements Order - I want to talk you through what you're asking the court for. The standard order will specify who the children live with, when they see the other parent, and the arrangements for holidays and special occasions. Are you seeking a sole residency arrangement, or are you open to some shared time with your husband, just on more structured terms?", start: 284000, end: 327000 },
+      { speaker: "Client", text: "I'm open to him having the children regularly. I think they need their dad in their lives. I just don't want the week-on week-off arrangement because I think it's too disruptive for them at their ages. I'd be comfortable with him having them every other weekend, and maybe one evening during the week - say, Wednesday evenings for tea.", start: 327000, end: 352000 },
+      { speaker: "Solicitor", text: "That's a very reasonable starting position. Alternate weekends from Friday after school to Sunday evening, plus a midweek contact on Wednesdays is a very commonly seen arrangement in court orders. I think that's something we can build a strong case around. Now, let's talk about the timeline. Once we have the MIAM certificate, we can file the C100. The court will then list what's called a First Hearing Dispute Resolution Appointment - an FHDRA. How soon that happens depends on the local court's list, and at the moment it can be a matter of months rather than weeks. Before that hearing, Cafcass will carry out safeguarding checks and send a short letter to the court, and the judge will try to narrow the issues and encourage the parties to agree.", start: 352000, end: 403000 },
+      { speaker: "Client", text: "And what if we can't agree at that first hearing?", start: 403000, end: 408000 },
+      { speaker: "Solicitor", text: "If the case can't be resolved at the FHDRA, it will be listed for a Dispute Resolution Appointment - a DRA. Before that, Cafcass may be asked to prepare a full section 7 report, which involves interviews with both parents and often the children. The section 7 report is really the court's main tool for understanding what the children want and need. It takes a number of weeks to produce, so I'd plan on these proceedings taking well over six months overall.", start: 408000, end: 469000 },
+      { speaker: "Client", text: "That feels like a very long time. Is there anything we can do to speed things up?", start: 469000, end: 478000 },
+      { speaker: "Solicitor", text: "There are a few options. If there's genuine urgency - for example, if there's a risk that one parent might remove the children from the jurisdiction, or there's a safeguarding concern - we can apply for an emergency order. But on the facts as you've described them, I don't think we're in emergency territory. The best thing you can do to help the timeline is to be very responsive, to keep records of all contact that takes place, and to continue to encourage your husband to engage reasonably.", start: 478000, end: 532000 },
+      { speaker: "Client", text: "That makes sense. I'll try to keep a diary.", start: 532000, end: 542000 },
+      { speaker: "Solicitor", text: `That's an excellent idea. A contemporaneous diary of contact - when it happened, how long it lasted, any incidents or notable events - is extremely useful evidence if the matter becomes contested. I'd encourage you to start that today. Now, let's turn to costs. I want to be transparent with you about how this is likely to proceed financially. These are private family law proceedings, so you'll be funding this privately. My hourly rate is £${rate} plus VAT. The MIAM itself you'll pay directly to the mediator - typically around £100 to £150. There's also a court fee to issue the C100 - I'll confirm the current amount in your client care letter. If the matter resolves at the FHDRA, you're looking at roughly £2,000 to £3,000 in total in solicitor's fees. If it goes to a DRA or beyond, that can rise significantly.`, start: 542000, end: 612000 },
+      { speaker: "Client", text: "I see. And what about legal aid? Is that something available to me?", start: 612000, end: 629000 },
+      { speaker: "Solicitor", text: "Legal aid for private children proceedings is very limited now. It's generally only available where there's evidence of domestic abuse or child abuse. From what you've told me today, that doesn't apply, so legal aid is unlikely to be available. If anything changes on that front, though, tell me, because it could change the position. I'll include the legal aid eligibility criteria in your client care letter so you have the full picture.", start: 629000, end: 675000 },
+      { speaker: "Client", text: "Okay. I think I can manage the costs, especially if it resolves early. What's the next step then?", start: 675000, end: 696000 },
+      { speaker: "Solicitor", text: "The next step is for you to book the MIAM as soon as possible. I'll send you the list of mediators today along with your client care letter, which will confirm my terms of engagement and our costs information. Once you have the MIAM certificate, we can file the C100 application. In the meantime, I'll start drafting the application so we're ready to go the moment you have the certificate. Is there anything else you wanted to ask me today before we close?", start: 696000, end: 744000 },
+      { speaker: "Client", text: "I was wondering - can I stop my husband taking the children abroad? He mentioned a holiday to Portugal with them this summer. I'm not sure how I feel about that.", start: 744000, end: 776000 },
+      { speaker: "Solicitor", text: "Good question. You both have parental responsibility and there's no court order in place, so neither of you can take the children out of the UK without the other's written consent or the court's permission. So he does need your agreement for Portugal, and if you can't agree, either of you can ask the court to decide. My advice is not to agree to anything about the holiday yet.", start: 776000, end: 852000 },
+      { speaker: "Client", text: "I hadn't realised that. Okay, that does make me feel better.", start: 852000, end: 867000 },
+      { speaker: "Solicitor", text: "Right. Well, I think we've covered everything for today. Let me summarise what we've agreed. You're going to book a MIAM this week. I'm going to send you the client care letter and the list of mediators today. I'll start drafting the C100 application. You're going to start keeping a diary of contact and any relevant events. And we'll be in touch as soon as you have the MIAM certificate to move forward with the court application. Does that all sound right?", start: 867000, end: 920000 },
+      { speaker: "Client", text: "Yes, that all sounds right. Thank you so much - I feel a lot clearer about where we're going with this. It's been quite overwhelming.", start: 920000, end: 940000 },
+      { speaker: "Solicitor", text: "Of course. These are really difficult circumstances and it's completely understandable to feel overwhelmed. We'll guide you through every step of the process. I'll have those documents across to you by this evening. Take care.", start: 940000, end: 962000 },
     ],
     speakerCount: 2,
     createdAt: relDateTime(-44, "11:10"),
@@ -282,7 +314,7 @@ function getFamilyContent(clientName: string, solicitorName: string, firmName: s
       { speaker: "Client", text: "I'm happy to be flexible as they get older. I just don't think it's right for them now.", start: 205000, end: 215000 },
       { speaker: "Solicitor", text: "We'll make that clear in the position statement - that you are not seeking to limit the children's relationship with their father, but that the current proposals are not age-appropriate given Emily and Oliver's developmental stage and established routine.", start: 215000, end: 235000 },
       { speaker: "Client", text: "What about the Portugal holiday? My husband mentioned it again.", start: 235000, end: 243000 },
-      { speaker: "Solicitor", text: "We discussed this at our last meeting. The proceedings are live now, so the automatic stay is in place. Your husband cannot take the children abroad without your written consent. I would suggest we agree in correspondence to permit the Portugal holiday subject to you having details of the accommodation, travel dates, and a direct phone number for the children whilst they're away. That's a reasonable and proportionate response - it shows the court you're willing to facilitate contact, including international contact.", start: 243000, end: 290000 },
+      { speaker: "Solicitor", text: "We discussed this at our last meeting. Your husband still can't take the children abroad without your written consent or the court's permission. Now that we have his dates, I would suggest we agree in correspondence to permit the Portugal holiday subject to you having details of the accommodation, travel dates, and a direct phone number for the children whilst they're away. That's a reasonable and proportionate response - it shows the court you're willing to facilitate contact, including international contact.", start: 243000, end: 290000 },
       { speaker: "Client", text: "That seems reasonable. I don't want to stop him taking them on holiday. I just want to know where they are.", start: 290000, end: 303000 },
       { speaker: "Solicitor", text: "Exactly. We'll write to his solicitors along those lines. Now, one other thing I want to raise - we've been considering whether expert evidence might assist in this case. A child psychologist could provide an assessment of the children's emotional needs and the appropriateness of the proposed contact arrangement. It would be an independent voice supporting our position.", start: 303000, end: 335000 },
       { speaker: "Client", text: "Would that be expensive?", start: 335000, end: 338000 },
@@ -334,66 +366,175 @@ function getFamilyContent(clientName: string, solicitorName: string, firmName: s
     meetingSessionId: DEMO_SESSION_ID,
     transcriptSnapshotId: DEMO_TRANSCRIPT_ID,
     type: "attendance_note",
-    content: `ATTENDANCE NOTE
+    content: `**ATTENDANCE NOTE**
 
-Matter Reference: FAM/2025/0412
-Matter: Child Arrangements Order - ${clientName}
-Solicitor: ${solicitorName}
-Date: ${relDate(-44)}
-Duration: 55 minutes
-Attendees: ${solicitorName} (Solicitor), ${clientName} (Client)
+**File Ref:** FAM/2025/0412  
+**Advisor:** ${solicitorName}
 
----
+**Client Name:** ${clientName}  
+**Date:** ${relDateLong(-44)}
 
-PURPOSE OF MEETING
+**Time Spent (Units):** 3  
+**Duration:** 16 minutes
 
-Initial consultation to advise on the client's position following separation and to discuss the appropriate steps to secure a Child Arrangements Order regarding two minor children.
+**MATTERS DISCUSSED**
 
----
+Client consent to audio recording obtained.
 
-BACKGROUND
+**1. BACKGROUND AND SAFEGUARDING**
 
-The client and her husband separated approximately three months ago. The husband vacated the former matrimonial home. There are two children of the relationship: Emily (aged 7, currently in Year 3) and Oliver (aged 5, currently in Reception). Both children reside with the client following the separation.
+**What was discussed:**
 
-The husband has proposed a week-on week-off shared care arrangement. The client does not consider this to be in the children's best interests given: (a) the disruption to the children's established school routine; and (b) the fact that the client was the primary carer throughout the marriage.
+The client and her husband separated approximately 3 months ago and the husband has left the family home. There are 2 children of the family: Emily (aged 7, Year 3) and Oliver (aged 5, Reception). Both children live with the client.
 
----
+- The husband has proposed a week-on, week-off shared care arrangement.
+- The client was the children's main carer before the separation. She did the school runs, collections and homework while the husband worked long hours.
+- There has been no involvement from social services or Cafcass, and the client raised no concerns about either parent's care of the children.
+- The client described the husband as forceful and said she finds it hard to deal with him directly.
 
-KEY DISCUSSION POINTS
+**Advice given:**
 
-1. Mediation / MIAM
-The solicitor advised that attendance at a Mediation Information and Assessment Meeting (MIAM) is a pre-condition to issuing proceedings under Part 3 of the Family Procedure Rules 2010. The client confirmed that the husband has refused to engage with mediation. The solicitor advised the client to attend a MIAM independently. A list of approved mediators will be provided.
+I asked the client whether the husband had ever threatened her, frightened her, been physically violent, or tried to control her money, movements or contacts. The client said he had not. He raises his voice and talks over her, but she has never felt unsafe. I asked the client to tell me straight away if that changes.
 
-2. C100 Application
-The solicitor explained the C100 application process. The client's proposed position is for the children to reside with her, with the husband having alternate weekend contact (Friday after school to Sunday evening) and midweek contact on Wednesdays (for tea). This is confirmed as the initial position in proceedings.
+**Reasoning behind advice and decisions:**
 
-3. Court Timeline
-The solicitor advised that following issue of the C100, the matter will typically be listed for an FHDRA within four to six weeks. If the matter is not resolved at the FHDRA, it may proceed to a DRA with a CAFCASS Section 7 report ordered. The overall timeline from issue to final hearing is typically six to nine months.
+I explained that any change would affect how we approach mediation and the court process.
 
-4. International Travel
-The solicitor advised that once proceedings are issued, an automatic stay prevents either party from removing the children from the jurisdiction without the written consent of the other party or a court order. The client noted that the husband has mentioned a summer holiday to Portugal.
-<!-- REASONING_GAP: INTERNATIONAL TRAVEL: whether to consent to the Portugal holiday now or wait until proceedings are issued -->
+**Client's instructions and response:**
 
-5. Costs
-The solicitor provided a costs estimate. Court fee: £232. MIAM: approximately £100–£150. Solicitor fees to resolution at FHDRA: approximately £2,000–£3,000 plus VAT. Legal aid eligibility noted as unlikely given the absence of any domestic abuse history.
+The client confirmed she has never felt unsafe and that she understood she should tell me of any change.
 
----
+**2. MEDIATION AND THE MIAM**
 
-ACTION POINTS
+**What was discussed:**
 
-Client:
-- Book MIAM as a matter of priority (this week)
-- Commence contemporaneous diary of contact arrangements
-- Await client care letter and mediator list
+The client has looked into mediation. The husband has refused it and has said he wants to go straight to court.
 
-Solicitor:
-- Issue client care letter today
-- Provide list of approved MIAM mediators
-- Commence drafting of C100 application
+**Advice given:**
 
----
+I advised the client that the court will expect her to have attended a Mediation Information and Assessment Meeting ("MIAM") before proceedings are issued. As the husband has refused mediation, the client should attend a MIAM on her own. I advised her to book it as a matter of priority, ideally this week.
 
-Attendance note produced from session recording. Verified and approved by ${solicitorName}.`,
+**Reasoning behind advice and decisions:**
+
+The mediator will issue a certificate confirming that mediation is not suitable or has been attempted and failed. That certificate is needed before the C100 application can be filed.
+
+**Client's instructions and response:**
+
+The client asked me to recommend a mediator. I will send her a list of local mediators.
+
+**3. PROPOSED CHILD ARRANGEMENTS AND THE C100 APPLICATION**
+
+**What was discussed:**
+
+I explained that the C100 is the application for a Child Arrangements Order, and that an order will usually set out who the children live with, when they see the other parent, and the arrangements for holidays and special occasions. The client wants the children to keep a regular relationship with their father, but does not consider week-on, week-off suitable at their ages.
+
+**Advice given:**
+
+I advised the client that her proposal is a reasonable starting position:
+
+- The children to live with the client.
+- Alternate weekends with the father, from Friday after school to Sunday evening.
+- Wednesday evenings with the father for tea.
+
+**Reasoning behind advice and decisions:**
+
+I advised the client that the court will focus on the children's best interests, and that the care arrangements before the separation are very relevant to that. Alternate weekends with a midweek evening is an arrangement commonly seen in court orders.
+
+**Client's instructions and response:**
+
+The client instructed me to proceed on that basis.
+
+**4. COURT TIMETABLE**
+
+**What was discussed:**
+
+The client asked how long proceedings would take and whether they could be sped up.
+
+**Advice given:**
+
+I advised the client that:
+
+- Once the MIAM certificate is received, the C100 can be filed and the court will list a First Hearing Dispute Resolution Appointment ("FHDRA"). How soon that happens depends on the local court's list, and at present it can be a matter of months.
+- Before the FHDRA, Cafcass will carry out safeguarding checks and send a short letter to the court.
+- If the matter is not resolved at the FHDRA, it will be listed for a Dispute Resolution Appointment ("DRA"), and Cafcass may be asked to prepare a section 7 report.
+- She should plan on the proceedings taking well over 6 months overall.
+- An emergency application is not appropriate on the facts she has described.
+- She should keep a diary of contact, starting today.
+
+**Reasoning behind advice and decisions:**
+
+An emergency order is for genuine urgency, such as a risk of the children being removed from the jurisdiction or a safeguarding concern, and neither arises on what the client described. A diary recording when contact took place, how long it lasted and anything notable is useful evidence if the matter becomes contested.
+
+**Client's instructions and response:**
+
+The client said the timetable felt long and agreed to keep a diary.
+
+**5. COSTS AND FUNDING**
+
+**What was discussed:**
+
+The client asked about costs and whether legal aid is available.
+
+**Advice given:**
+
+I advised the client that:
+
+- She will be funding the matter privately. My hourly rate is £${rate} plus VAT.
+- The MIAM is paid directly to the mediator, typically £100 to £150.
+- There is a court fee to issue the C100. I will confirm the current amount in the client care letter.
+- If the matter resolves at the FHDRA, solicitor's fees are likely to be roughly £2,000 to £3,000 in total, and they can rise significantly if it goes to a DRA or beyond.
+- Legal aid is unlikely to be available.
+
+**Reasoning behind advice and decisions:**
+
+Legal aid for private children proceedings is generally only available where there is evidence of domestic abuse or child abuse, and on what the client told me that does not apply. I asked her to tell me if anything changes, as that could change the position.
+
+**Client's instructions and response:**
+
+The client said she can manage the costs.
+
+**6. TRAVEL ABROAD WITH THE CHILDREN**
+
+**What was discussed:**
+
+The husband has mentioned taking the children on holiday to Portugal this summer. The client is unsure about it.
+
+**Advice given:**
+
+I advised the client that, as both parents have parental responsibility and there is no court order, neither parent may take the children out of the United Kingdom without the other's written consent or the court's permission. If they cannot agree, either of them can ask the court to decide. I advised the client not to agree to the holiday at this stage.
+
+**Reasoning behind advice and decisions:**
+
+<!-- REASONING_GAP: TRAVEL ABROAD WITH THE CHILDREN: why the client should not agree to the Portugal holiday yet -->
+
+**Client's instructions and response:**
+
+The client said she had not realised this and that it reassured her.
+
+**7. NEXT STEPS**
+
+Solicitor to action:
+1. Send the client care letter and the list of local mediators
+   Due: This evening
+
+2. Begin drafting the C100 application
+   Due: Before the MIAM certificate is received
+
+Client to action:
+1. Book the MIAM
+   Due: This week
+
+2. Keep a diary of contact and any notable events
+   Due: Starting today
+
+Next appointment: This was not discussed on this occasion.
+
+**Time Engaged:** 16 minutes
+
+This attendance note is subject to legal professional privilege.
+
+**Prepared by:** ${solicitorName}  
+**Date Prepared:** ${relDateLong(-44)}`,
     contentHash: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
     version: 1,
     versionType: "auto",
@@ -404,6 +545,77 @@ Attendance note produced from session recording. Verified and approved by ${soli
     status: "approved",
     approvedBy: DEMO_USER_ID,
     approvedAt: relDateTime(-44, "14:30"),
+    approvalComment: null,
+    verificationWarnings: [],
+    isShortRecording: false,
+    acknowledgedAt: null,
+    acknowledgedByEmail: null,
+    acknowledgedIp: null,
+    acknowledgedToken: null,
+  };
+
+  // The letter to the client drafted from the same consultation. The tour's
+  // "client-ready letter" step opens this tab, so without it the tab is empty.
+  const clientLetter = {
+    id: DEMO_DOC_CLIENT_LETTER_ID,
+    caseId: DEMO_CASE_ID,
+    meetingSessionId: DEMO_SESSION_ID,
+    transcriptSnapshotId: DEMO_TRANSCRIPT_ID,
+    type: "client_letter",
+    content: `**Client:** ${clientName}  
+**Matter reference:** FAM/2025/0412  
+**Date:** ${relDateLong(-44)}
+
+Dear ${clientName},
+
+Thank you for meeting me on ${relDateLong(-44)}. This letter sets out what we discussed, what I advised and what happens next.
+
+**What we discussed**
+
+You and your husband separated about 3 months ago and he has left the family home. Emily and Oliver live with you. Your husband has suggested that the children spend alternate weeks with each of you. You do not think that suits them at their ages, given their school routine and the fact that you have been their main carer.
+
+You would like the children to live with you, and to spend alternate weekends with their father (Friday after school to Sunday evening) and Wednesday evenings with him for tea.
+
+We also talked about mediation, how the court process works and how long it can take, costs and legal aid, and your husband's plan to take the children to Portugal this summer.
+
+**What I advised**
+
+- Mediation: before an application can be made to the court, you need to attend a Mediation Information and Assessment Meeting (called a "MIAM"). As your husband has refused mediation, you can attend on your own.
+- Your proposal: having the children live with you, with alternate weekends and Wednesday evenings with their father, is a reasonable starting position.
+- Timing: once the application is filed, the court will list a first hearing. How soon depends on the local court, and at present it can be a matter of months. Cafcass will carry out safeguarding checks before that hearing. If things are not resolved there, there may be a further hearing and a report from Cafcass, so please plan on this taking well over 6 months overall.
+- Keeping a record: please keep a diary of contact, noting when it happens, how long it lasts and anything notable.
+- Costs: my hourly rate is £${rate} plus VAT. You pay the mediator directly for the MIAM, usually £100 to £150. There is a court fee to issue the application, which I will confirm in my client care letter. If things are resolved at the first hearing, I expect my fees to be roughly £2,000 to £3,000 in total. They can rise significantly if the case goes further.
+- Legal aid: from what you told me, legal aid is unlikely to be available.
+- Travel abroad: as you both have parental responsibility and there is no court order, neither of you can take the children out of the UK without the other's written consent or the court's permission. If you cannot agree, either of you can ask the court to decide. My advice is not to agree to the holiday at this stage.
+
+**What happens next**
+
+I will:
+
+- send you my client care letter and a list of local mediators this evening
+- start drafting the court application (form C100), so it is ready when you have the mediator's certificate
+
+You will:
+
+- book the MIAM this week
+- start keeping a diary of contact today
+
+If anything in this letter does not match your understanding of our meeting, or you have any questions, please contact me.
+
+Yours sincerely,
+
+${solicitorName}  
+${firmName}`,
+    contentHash: "c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+    version: 1,
+    versionType: "auto",
+    createdAt: relDateTime(-44, "11:16"),
+    createdBy: DEMO_USER_ID,
+    isActive: true,
+    parentVersionId: null,
+    status: "draft",
+    approvedBy: null,
+    approvedAt: null,
     approvalComment: null,
     verificationWarnings: [],
     isShortRecording: false,
@@ -439,7 +651,7 @@ Our current hourly rate is £${rate} plus VAT at 20%.
 ESTIMATE OF COSTS
 To resolution at FHDRA: £2,000–£3,000 plus VAT
 If proceeding to DRA: £4,000–£7,000 plus VAT
-Court filing fee (C100): £232
+Court fee to issue the C100: payable at the current HMCTS rate, confirmed on issue
 
 Yours sincerely,
 ${solicitorName}
@@ -853,7 +1065,7 @@ ${firmName}`,
     },
   ];
 
-  return { caseBase, sessions, transcript1, transcript2, transcript3, attendanceNote, ccl, auditLogs, undertakings, actionItems, timeEntries, sraReadiness, complianceData, consentLogs };
+  return { caseBase, sessions, transcript1, transcript2, transcript3, attendanceNote, clientLetter, ccl, auditLogs, undertakings, actionItems, timeEntries, sraReadiness, complianceData, consentLogs };
 }
 
 function getEmploymentContent(clientName: string, solicitorName: string, firmName: string, rate: number, sraNumber: string) {
@@ -1835,7 +2047,9 @@ function getPracticeAreaContent(practiceArea: string, clientName: string, solici
   }
   const familyContent = getFamilyContent(clientName, solicitorName, firmName, rate, sraNumber);
   const meta = PRACTICE_AREA_META[practiceArea] || PRACTICE_AREA_META[normalized];
-  if (!meta || normalized === "family_children_arrangements") {
+  // Plain "family" (the link the demo generator sends for family practices) is
+  // the child arrangements matter itself, not a relabelled copy of it.
+  if (!meta || normalized === "family_children_arrangements" || normalized === "family") {
     return familyContent;
   }
   const year = new Date().getFullYear();
@@ -1870,6 +2084,7 @@ function getPracticeAreaContent(practiceArea: string, clientName: string, solici
     ...familyContent,
     caseBase: updatedCaseBase,
     attendanceNote: patchDoc(familyContent.attendanceNote),
+    clientLetter: { ...familyContent.clientLetter, content: familyContent.clientLetter.content.replace(/FAM\/2025\/0412/g, matterRef) },
     ccl: patchCcl(familyContent.ccl),
     auditLogs: patchAudit(familyContent.auditLogs),
     sraReadiness: {
@@ -1882,11 +2097,7 @@ function getPracticeAreaContent(practiceArea: string, clientName: string, solici
 }
 
 export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; revealCase: () => void } {
-  const clientName = params.lastName
-    ? `S. ${params.lastName}`
-    : params.name
-      ? `${params.name.trim().split(/\s+/).slice(-1)[0]}, Client`
-      : "Demo Client";
+  const clientName = DEMO_CLIENT_NAME;
 
   const solicitorName = params.name || "Rachel Thornton";
   const firmName = params.firm || "Demo Law Firm";
@@ -1898,7 +2109,8 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
   const { caseBase: demoCaseBase, sessions: demoSessions, transcript1, transcript2, transcript3,
     attendanceNote: demoAttendanceNote, ccl: demoClientCareLetter, auditLogs: demoAuditLogs,
     undertakings: demoUndertakings, actionItems: demoActionItems, timeEntries: demoTimeEntries, sraReadiness: demoSraReadiness,
-    complianceData: demoComplianceData, consentLogs: demoConsentLogs } = content as typeof content & { actionItems?: unknown[] };
+    complianceData: demoComplianceData, consentLogs: demoConsentLogs,
+    clientLetter: demoClientLetter } = content as typeof content & { actionItems?: unknown[]; clientLetter?: typeof content.attendanceNote };
 
   const demoUser = {
     id: DEMO_USER_ID,
@@ -1916,9 +2128,13 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
     isAdmin: false,
     authProviders: ["google"] as ("google" | "microsoft")[],
     preferredCalendarProvider: "google" as const,
-    /** Unlocks eval-only features (SRA Matter Report, compliance dashboard) for the showroom. */
-    firmIsEvaluation: true,
-    evaluationActive: true,
+    /**
+     * A standard firm, not a governed evaluation. The showroom must show what
+     * a paying firm actually gets, so eval-only features (SRA readiness badge,
+     * firm compliance dashboard, calendar auto-record) stay hidden here.
+     */
+    firmIsEvaluation: false,
+    evaluationActive: false,
   };
 
   const demoFirmProfile = {
@@ -1932,7 +2148,7 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
     digestEnabled: false,
   };
 
-  const lockedCases = [
+  const baseLockedCases = [
     {
       ...demoCaseBase,
       id: "demo-case-002",
@@ -2021,7 +2237,21 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
     },
   ];
 
-  const demoDocuments = [demoAttendanceNote, demoClientCareLetter];
+  // A family practice should see family work on its dashboard, not an
+  // employment tribunal and a conveyance next to its one family matter.
+  const FAMILY_LOCKED_OVERRIDES: Record<string, { title: string; clientName: string; matterReference: string; practiceArea: string }> = {
+    "demo-case-002": { title: "Financial Remedy - J. Carter (Form E)", clientName: "J. Carter", matterReference: "FAM/2025/0388", practiceArea: "family_divorce_financial" },
+    "demo-case-003": { title: "Divorce Proceedings - L. Adeyemi", clientName: "L. Adeyemi", matterReference: "FAM/2025/0431", practiceArea: "family_divorce_financial" },
+    "demo-case-007": { title: "Child Arrangements - P. Singh (telephone enquiry)", clientName: "P. Singh", matterReference: "FAM/2025/0447", practiceArea: "family_children_arrangements" },
+  };
+  const isFamilyShowroom = normalizePracticeAreaKey(practiceArea).startsWith("family");
+  const lockedCases = isFamilyShowroom
+    ? baseLockedCases.map((c) => (FAMILY_LOCKED_OVERRIDES[c.id] ? { ...c, ...FAMILY_LOCKED_OVERRIDES[c.id] } : c))
+    : baseLockedCases;
+
+  const demoDocuments = demoClientLetter
+    ? [demoAttendanceNote, demoClientLetter, demoClientCareLetter]
+    : [demoAttendanceNote, demoClientCareLetter];
 
   const demoSessionWithDetails = {
     ...demoSessions[0],
@@ -2069,9 +2299,9 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
       id: "demo-notif-001",
       type: "deadline_approaching",
       title: "Deadline approaching",
-      message: "A deadline for “Employment Tribunal - K. Okafor v Meridian Ltd” is approaching.",
+      message: `A deadline for “${lockedCases[1].title}” is approaching.`,
       caseId: "demo-case-003",
-      caseTitle: "Employment Tribunal - K. Okafor v Meridian Ltd",
+      caseTitle: lockedCases[1].title,
       href: "/case/demo-case-003",
       createdAt: relDateTime(-1, "09:00"),
       readAt: undefined,
@@ -2182,7 +2412,7 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
       eventType: "meeting",
       syncedAt: relDateTime(-5),
       lastUpdatedAt: null,
-      title: "Patel - Exchange Completion Call",
+      title: isFamilyShowroom ? "Carter - Form E review call" : "Patel - Exchange Completion Call",
       startTime: relDateTime(3, "14:00"),
       endTime: relDateTime(3, "15:00"),
     },
@@ -2219,6 +2449,44 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
       location: "Zoom Meeting",
       meetingUrl: "https://zoom.us/j/demo-estate-planning",
       consentStatus: "granted",
+    },
+  ];
+
+  _demoScheduledMeetings = [
+    {
+      id: "demo-scheduled-001",
+      userId: DEMO_USER_ID,
+      caseId: DEMO_CASE_ID,
+      calendarEventId: "outlook-event-003",
+      calendarProvider: "outlook",
+      title: "Follow-up - Child Arrangements",
+      description: "Second consultation to review the Cafcass letter",
+      meetingUrl: "https://teams.microsoft.com/l/meetup-join/demo-consultation",
+      meetingPlatform: "teams",
+      startTime: relDateTime(3, "10:00"),
+      endTime: relDateTime(3, "11:00"),
+      attendees: [],
+      clientEmail: null,
+      clientName: demoCaseBase.clientName,
+      autoRecordEnabled: true,
+      recordingType: "full_meeting",
+      consentStatus: "sent",
+      preConsentEmailId: null,
+      recallBotId: null,
+      botStatus: null,
+      meetingImportId: null,
+      status: "scheduled",
+      replacedByMeetingId: null,
+      cancellationReason: null,
+      reminder30mSentAt: null,
+      reminder10mSentAt: null,
+      clientReminder30mSentAt: null,
+      clientReminder10mSentAt: null,
+      clientReminderStartSentAt: null,
+      guestClaimToken: null,
+      lastPolledAt: null,
+      createdAt: relDateTime(-1),
+      updatedAt: relDateTime(-1),
     },
   ];
 

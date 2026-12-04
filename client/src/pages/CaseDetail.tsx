@@ -513,7 +513,6 @@ export default function CaseDetail() {
     return flag;
   });
   const [showDemoJustProducedBadge, setShowDemoJustProducedBadge] = useState(false);
-  const demoJustProducedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { user } = useAuth();
   const audioPlayerRef = useRef<AudioPlayerHandle>(null);
@@ -536,6 +535,12 @@ export default function CaseDetail() {
     if (urlTab === 'compliance' && amlComplianceVisible) return 'compliance';
     return 'documents';
   });
+  // Demo only. It used to vanish after 5 seconds, which moved the page up under
+  // whatever the walkthrough was pointing at. Keep it until the person leaves
+  // Documents instead.
+  useEffect(() => {
+    if (activeSection !== 'documents') setShowDemoJustProducedBadge(false);
+  }, [activeSection]);
 
   useEffect(() => {
     if (urlSection && validSections.has(urlSection)) {
@@ -1478,8 +1483,6 @@ export default function CaseDetail() {
           if (item.id === 'documents' && isDemoJustRevealed) {
             setIsDemoJustRevealed(false);
             setShowDemoJustProducedBadge(true);
-            if (demoJustProducedTimerRef.current) clearTimeout(demoJustProducedTimerRef.current);
-            demoJustProducedTimerRef.current = setTimeout(() => setShowDemoJustProducedBadge(false), 5000);
           }
         }}
         title={sidebarCollapsed ? fullLabel : fullLabel !== item.label ? fullLabel : undefined}
@@ -1972,8 +1975,6 @@ export default function CaseDetail() {
                       if (item.id === 'documents' && isDemoJustRevealed) {
                         setIsDemoJustRevealed(false);
                         setShowDemoJustProducedBadge(true);
-                        if (demoJustProducedTimerRef.current) clearTimeout(demoJustProducedTimerRef.current);
-                        demoJustProducedTimerRef.current = setTimeout(() => setShowDemoJustProducedBadge(false), 5000);
                       }
                     }}
                     className={cn(isActive && "bg-accent/20")}

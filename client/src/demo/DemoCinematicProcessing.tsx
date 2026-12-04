@@ -11,7 +11,7 @@ const PROCESSING_STEPS: ProcessingStep[] = [
   { label: "Transcribing session", completedText: "2,124 words transcribed" },
   { label: "Identifying speakers", completedText: "2 speakers identified: Solicitor, Client" },
   { label: "Producing attendance note", completedText: "Attendance note ready" },
-  { label: "Applying SRA compliance checks", completedText: "3 checks passed, 1 pending" },
+  { label: "Checking for gaps in the reasoning", completedText: "1 passage flagged for you" },
   { label: "Extracting undertakings", completedText: "1 undertaking detected" },
   { label: "Logging to audit trail", completedText: "Audit trail sealed with HMAC-SHA256" },
 ];
@@ -73,7 +73,7 @@ export function DemoCinematicProcessing({ onComplete }: DemoCinematicProcessingP
           <>
             <div className="text-center space-y-2">
               <h2 className="text-xl font-semibold tracking-tight">Processing your session</h2>
-              <p className="text-sm text-muted-foreground">In your account this compiles in under 60 seconds, in the background</p>
+              <p className="text-sm text-muted-foreground">In your account this runs in the background while you get on with your day</p>
             </div>
 
             <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">

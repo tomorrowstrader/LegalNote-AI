@@ -24,7 +24,7 @@ const SLIDES = [
     id: 1,
     headline: "Every undocumented client interaction is a regulatory exposure.",
     subtext:
-      "The SRA Code of Conduct requires a contemporaneous record of every material piece of advice. If you cannot produce it on inspection, you cannot defend the file.",
+      "SRA expectations are that the advice you give is properly recorded. If you can't produce the record when it's asked for, the file is hard to defend.",
   },
   {
     id: 2,
@@ -35,21 +35,21 @@ const SLIDES = [
   {
     id: 3,
     headline:
-      "Writing attendance notes after every meeting is a significant neurological load.",
+      "Writing up after every meeting takes real effort.",
     subtext:
-      "For neurodivergent solicitors - and for any fee earner managing a full caseload - detailed post-meeting documentation is a recognised workplace barrier. Removing it is both good practice and a reasonable adjustment under the Equality Act 2010.",
+      "For neurodivergent solicitors, and for anyone carrying a full caseload, writing up after every meeting is a well-known barrier. Taking it off their plate is good practice.",
   },
   {
     id: 4,
     headline:
       "Compliance gaps, defensibility gaps, and staff welfare gaps - all from the same missing document.",
     subtext:
-      "An attendance note is not an administrative task. It is the legal record of professional judgement. It protects the client, the solicitor, and the firm.",
+      "One missing note can leave the client, the solicitor and the firm without a record when it matters.",
   },
   {
     id: 5,
-    headline: "Every session documented. Every record defensible. No additional effort.",
-    subtext: "A 2-minute walkthrough using your practice area and your workflows.",
+    headline: "Every session documented. Every record attributable.",
+    subtext: "A short walkthrough of a demo matter in your practice area.",
   },
 ];
 
@@ -124,7 +124,7 @@ function Slide3Visual() {
         </div>
       </div>
       <p className="text-xs text-muted-foreground/60 text-center max-w-xs">
-        Equality Act 2010, s.20 - duty to make reasonable adjustments
+        From the meeting to a note you review and adopt
       </p>
     </div>
   );

@@ -8,6 +8,8 @@ import { FocusModeProvider } from "@/contexts/FocusModeContext";
 import {
   createDemoQueryClient,
   DEMO_CASE_ID,
+  DEMO_CLIENT_NAME,
+  DEMO_SESSION_ID,
   DEMO_USER_ID,
   installDemoFetchInterceptor,
   uninstallDemoFetchInterceptor,
@@ -23,8 +25,7 @@ import { DemoCinematicProcessing } from "@/demo/DemoCinematicProcessing";
 import { useDemoFlow } from "@/demo/useDemoFlow";
 import { DemoProblemIntro } from "@/demo/DemoProblemIntro";
 import ShareLinkModal from "@/components/ShareLinkModal";
-
-const CALENDLY_URL = "https://calendly.com/legalnote/demo";
+import { openBookACall } from "@/lib/bookACall";
 
 export const DemoModeContext = createContext<{
   isDemoMode: boolean;
@@ -68,6 +69,27 @@ const DEMO_CLICK_GUARDS: Record<string, string> = {
 
 const SHOWROOM_TOAST_TITLE = "Showroom access";
 
+/** Tour steps that come after the attendance note, transcript and client letter tabs. */
+/** The flagged reasoning passage in the attendance note (its chip carries this test id). */
+const GAP_STEP_TARGET = "reasoning-gap-anchor-0";
+
+/** Steps that happen inside the meeting dialog. Closing it mid-step strands the tour. */
+const MEETING_STEP_TARGETS = ["demo-meeting-connect", "demo-consent-confirm", "demo-end-recording"];
+
+/** Sidebar items the tour itself asks for. Off-step, they would jump or strand the tour. */
+const TOUR_NAV_IDS = ["nav-sessions", "nav-obligations", "nav-consent", "nav-audit", "nav-undertakings"];
+
+const DOCUMENT_TAB_SELECTOR =
+  '[data-testid="tab-attendance"], [data-testid="tab-transcript"], [data-testid="tab-summary"], [data-testid="tab-care-letter"]';
+
+/**
+ * Set while "Take me back" clicks its way back to where a step expects the
+ * page to be, so the guard lets those clicks through.
+ */
+let demoRecoveryClick = false;
+
+const DOCUMENT_TABS_DONE_TARGETS = ["nav-obligations", "nav-consent", "nav-audit", "audit-trail-content", "demo-final-impact"];
+
 interface DemoInteractionGuardProps {
   currentTourTarget: string | null;
   tourActive: boolean;
@@ -105,7 +127,15 @@ function DemoInteractionGuard({
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
+      if (demoRecoveryClick) return;
       const target = e.target as HTMLElement;
+
+      // Once the tour has moved on to the sidebar steps, the document tabs are
+      // free to revisit - the person has already been shown each of them.
+      const pastDocumentTabs = !!currentTourTarget && DOCUMENT_TABS_DONE_TARGETS.includes(currentTourTarget);
+      if (pastDocumentTabs && target.closest('[data-testid="tab-attendance"], [data-testid="tab-transcript"], [data-testid="tab-summary"], [data-testid="tab-care-letter"]')) {
+        return;
+      }
 
       // ── Tab checks use closest() so taps on child <span> elements are caught ──
       if (target.closest('[data-testid="tab-attendance"]')) {
@@ -122,7 +152,7 @@ function DemoInteractionGuard({
       }
 
       if (target.closest('[data-testid="tab-transcript"]')) {
-        if (currentTourTarget === "tab-transcript" || currentTourTarget === "tab-attendance" || currentTourTarget === "button-gap-indicator" || currentTourTarget === "tab-summary") {
+        if (currentTourTarget === "tab-transcript" || currentTourTarget === "tab-attendance" || currentTourTarget === GAP_STEP_TARGET || currentTourTarget === "tab-summary") {
           if (currentTourTarget === "tab-transcript") {
             setTimeout(() => {
               const badge = document.querySelector('[data-testid="badge-diarized"]');
@@ -167,12 +197,22 @@ function DemoInteractionGuard({
       let el: HTMLElement | null = target;
 
       while (el) {
-        const testId = el.getAttribute("data-testid") || "";
+        // On a phone the sidebar items live in the case page's section menu,
+        // tagged mobile-nav-*. They do the same job, so count them the same.
+        const rawTestId: string = el.getAttribute("data-testid") || "";
+        const testId = rawTestId.startsWith("mobile-nav-") ? rawTestId.slice("mobile-".length) : rawTestId;
 
         if (testId === "button-join-meeting-dashboard") {
           e.preventDefault();
           e.stopImmediatePropagation();
           onJoinMeeting();
+          return;
+        }
+
+        if (TOUR_NAV_IDS.includes(testId) && tourActive && currentTourTarget && testId !== currentTourTarget) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          toast({ title: SHOWROOM_TOAST_TITLE, description: "Follow the highlighted step to continue your walkthrough.", duration: 2500 });
           return;
         }
 
@@ -185,8 +225,10 @@ function DemoInteractionGuard({
           return;
         }
 
-        if (testId === "button-gap-indicator" || testId.startsWith("button-gap-citation-")) {
-          if (currentTourTarget === "button-gap-indicator") {
+        // The flagged passage itself (the amber chip in the note) counts too,
+        // not just the small jump button - it is what people actually tap.
+        if (testId === "button-gap-indicator" || testId.startsWith("button-gap-citation-") || el.hasAttribute("data-reasoning-gap-index")) {
+          if (currentTourTarget === GAP_STEP_TARGET) {
             onGapIndicatorTap();
           }
           return;
@@ -274,6 +316,53 @@ function DemoInteractionGuard({
     return () => document.removeEventListener("click", handleClick, { capture: true });
   }, [toast, currentTourTarget, tourActive, onJoinMeeting, onNavSessions, onNavDocuments, onActionShare, onNavUndertakings, onNavAudit, onNavObligations, onNavConsent, onNavAttendanceTab, onNavTranscriptTab, onNavClientLetterTab, onGapIndicatorTap]);
 
+  // The document tabs switch on pointer-down. The new tab's content can move
+  // the page before the pointer comes up, so the click then lands somewhere
+  // else and the walkthrough never hears about the tap. Count the tap on
+  // pointer-down too; each handler only acts once per step.
+  useEffect(() => {
+    const handlePointerDown = (e: PointerEvent) => {
+      if (demoRecoveryClick) return;
+      const target = e.target as HTMLElement;
+      // Tabs switch on press, before any click guard runs. Mid-tour, a press on
+      // a tab the step isn't asking for would hide what the step points at.
+      const tab = target.closest(DOCUMENT_TAB_SELECTOR);
+      const pastDocumentTabs = !!currentTourTarget && DOCUMENT_TABS_DONE_TARGETS.includes(currentTourTarget);
+      if (tab && tourActive && currentTourTarget && !pastDocumentTabs && tab.getAttribute("data-testid") !== currentTourTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (currentTourTarget === "tab-attendance" && target.closest('[data-testid="tab-attendance"]')) {
+        onNavAttendanceTab();
+      } else if (currentTourTarget === "tab-transcript" && target.closest('[data-testid="tab-transcript"]')) {
+        setTimeout(() => {
+          const badge = document.querySelector('[data-testid="badge-diarized"]');
+          if (badge) badge.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
+        }, 200);
+        onNavTranscriptTab();
+      } else if (currentTourTarget === "tab-summary" && target.closest('[data-testid="tab-summary"]')) {
+        onNavClientLetterTab();
+      }
+    };
+    // Radix tabs actually switch on mousedown; stop that too for blocked tabs.
+    const handleMouseDown = (e: MouseEvent) => {
+      if (demoRecoveryClick) return;
+      const tab = (e.target as HTMLElement).closest(DOCUMENT_TAB_SELECTOR);
+      const pastDocumentTabs = !!currentTourTarget && DOCUMENT_TABS_DONE_TARGETS.includes(currentTourTarget);
+      if (tab && tourActive && currentTourTarget && !pastDocumentTabs && tab.getAttribute("data-testid") !== currentTourTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown, { capture: true });
+    document.addEventListener("mousedown", handleMouseDown, { capture: true });
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, { capture: true });
+      document.removeEventListener("mousedown", handleMouseDown, { capture: true });
+    };
+  }, [currentTourTarget, tourActive, onNavAttendanceTab, onNavTranscriptTab, onNavClientLetterTab]);
+
   return null;
 }
 
@@ -324,7 +413,7 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
   }, []);
 
   const DEMO_GAP_FILL_TEXT =
-    "The solicitor advised the client to defer consenting to the Portugal holiday until proceedings are issued, so the automatic stay formalises the position and removes any risk of unilateral travel.";
+    "The husband has not yet given the travel dates, accommodation details or a contact number for the children. Any consent should be given in writing, on clear terms, once he has.";
 
   /** Show the reasoning gap actually getting closed: fade the flagged chip, drop in the real wording, pulse it. */
   const fillDemoReasoningGap = useCallback(() => {
@@ -366,11 +455,26 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
 
   const prevTourTargetRef = useRef<string | null>(null);
   const handleStepTargetChange = useCallback((target: string | null) => {
-    if (prevTourTargetRef.current === "button-gap-indicator" && target !== "button-gap-indicator") {
+    if (prevTourTargetRef.current === GAP_STEP_TARGET && target !== GAP_STEP_TARGET) {
       fillDemoReasoningGap();
     }
     if (target === "nav-sessions") {
       expandSidebarIfCollapsed();
+    }
+    // The flagged passage sits well down the note: centre it so the card can
+    // point at the passage itself rather than the small button in the header.
+    if (target === GAP_STEP_TARGET) {
+      const chip = document.querySelector(`[data-testid="${GAP_STEP_TARGET}"]`);
+      chip?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "center" });
+    }
+    // Coming from the Sessions list: bring Documents back so the attendance
+    // tab the next card points at is actually on screen.
+    if (target === "tab-attendance") {
+      window.setTimeout(() => {
+        const tab = document.querySelector('[data-testid="tab-attendance"]') as HTMLElement | null;
+        if (tab && tab.getBoundingClientRect().height > 0) return;
+        (document.querySelector('[data-testid="nav-documents"]') as HTMLElement | null)?.click();
+      }, 50);
     }
     prevTourTargetRef.current = target;
     setCurrentTourTarget(target);
@@ -437,6 +541,16 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
   const handleProcessingComplete = useCallback(() => {
     revealCaseInCache();
     markCaseVisible();
+    // Open the consultation that was just "recorded", not the matter's latest
+    // session - otherwise the header, audio and note describe three different
+    // meetings. CaseDetail reads ?sessionId= once when it mounts.
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("sessionId", DEMO_SESSION_ID);
+      window.history.replaceState(window.history.state, "", url.toString());
+    } catch {
+      // Not fatal: the case page falls back to the latest session.
+    }
     localStorage.setItem("legalnote_demo_case_just_revealed", "1");
     setDemoScreen("case");
     setTimeout(() => {
@@ -446,14 +560,18 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
 
   /** Sessions: real tap required, confirms this matter's whole session history before diving into one session's docs. */
   const handleNavSessions = useCallback(() => {
-    advanceTo(7);
-  }, [advanceTo]);
+    // Let the Sessions list actually show; the reading dock's Continue moves on.
+    if (currentTourTarget === "nav-sessions") tourRef.current?.markActionCompleted();
+  }, [currentTourTarget]);
 
-  const handleNavDocuments = useCallback(() => {
-    advanceTo(7);
-  }, [advanceTo]);
+  // Documents is never a step of its own; going back to it shouldn't move the tour.
+  const handleNavDocuments = useCallback(() => {}, []);
 
-  /** Attendance tab: scroll into the note, then land on the flagged reasoning gap for the user to tap themselves. */
+  /**
+   * Attendance tab: bring the top of the note up under the tab strip and hand
+   * over to the reading dock, so the person reads it at their own pace. The
+   * tour only moves on to the reasoning flag when they press Continue.
+   */
   const handleNavAttendanceTab = useCallback(() => {
     if (attendanceScrollFiredRef.current) return;
     attendanceScrollFiredRef.current = true;
@@ -461,12 +579,29 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
       // There are two <main> landmarks on the page (the app shell's and CaseDetail's own
       // content pane) - pick whichever one actually has room to scroll.
       const main = Array.from(document.querySelectorAll("main")).find((m) => m.scrollHeight > m.clientHeight + 2);
-      if (main) main.scrollBy({ top: 420, behavior: "smooth" });
-    }, 600);
-    setTimeout(() => {
-      advanceTo(8);
-    }, 1800);
-  }, [advanceTo]);
+      if (main) {
+        // Skip the hidden copy the page view measures with (it sits far off-screen).
+        const heading = Array.from(main.querySelectorAll("p, h1, h2, h3, strong")).find((n) => {
+          const r = (n as HTMLElement).getBoundingClientRect();
+          return n.textContent?.trim() === "ATTENDANCE NOTE" && r.height > 0 && r.top > 0 && !n.closest("[data-page-view-measure]");
+        });
+        // The Documents header and tab strip stay pinned while the note scrolls,
+        // so land the note's title just below them.
+        // Their pinned height is only known once scrolling starts, so scroll
+        // first, then nudge the title out from under the tab strip.
+        if (heading) {
+          main.scrollBy({ top: heading.getBoundingClientRect().top - 280, behavior: "instant" as ScrollBehavior });
+          requestAnimationFrame(() => {
+            const tabs = document.querySelector('[data-testid="tab-attendance"]');
+            if (!tabs) return;
+            const gap = heading.getBoundingClientRect().top - (tabs.getBoundingClientRect().bottom + 28);
+            if (Math.abs(gap) > 8) main.scrollBy({ top: gap, behavior: "instant" as ScrollBehavior });
+          });
+        }
+      }
+      tourRef.current?.markActionCompleted();
+    }, 500);
+  }, []);
 
   useEffect(() => {
     if (currentTourTarget !== "tab-attendance") {
@@ -484,10 +619,9 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
   const handleNavTranscriptTab = useCallback(() => {
     if (transcriptAdvanceFiredRef.current) return;
     transcriptAdvanceFiredRef.current = true;
-    setTimeout(() => {
-      advanceTo(10);
-    }, 2000);
-  }, [advanceTo]);
+    // Hand over to the reading dock; Continue moves on when they're ready.
+    setTimeout(() => tourRef.current?.markActionCompleted(), 400);
+  }, []);
 
   useEffect(() => {
     if (currentTourTarget !== "tab-transcript") {
@@ -501,10 +635,8 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
     if (clientLetterAdvanceFiredRef.current) return;
     clientLetterAdvanceFiredRef.current = true;
     expandSidebarIfCollapsed();
-    setTimeout(() => {
-      advanceTo(11);
-    }, 1500);
-  }, [advanceTo, expandSidebarIfCollapsed]);
+    setTimeout(() => tourRef.current?.markActionCompleted(), 400);
+  }, [expandSidebarIfCollapsed]);
 
   useEffect(() => {
     if (currentTourTarget !== "tab-summary") {
@@ -545,8 +677,52 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
     scheduleNavAutoAdvance(14, 2500);
   }, [advanceTo, scheduleNavAutoAdvance]);
 
+  /** "Take me back": put the page where the current step expects it. */
+  const handleRecover = useCallback((target: string) => {
+    if (MEETING_STEP_TARGETS.includes(target)) {
+      // The meeting can't be resumed half-way; reopen it at Connect.
+      advanceFlow("meeting_setup");
+      advanceTo(2);
+      return;
+    }
+    if (target === "dashboard-welcome-header" || target === "button-join-meeting-dashboard") {
+      // e.g. "Restart tour" pressed while on the case page.
+      if (flowState === "meeting_setup") advanceFlow("dashboard");
+      setDemoScreen("dashboard");
+      return;
+    }
+    if (demoScreen !== "case") return;
+    const press = (testId: string) => {
+      const el = document.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
+      if (!el) return;
+      demoRecoveryClick = true;
+      try {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+        el.click();
+      } finally {
+        demoRecoveryClick = false;
+      }
+    };
+    expandSidebarIfCollapsed();
+    if (target === "audit-trail-content") {
+      press("nav-audit");
+      return;
+    }
+    if (target.startsWith("nav-")) return;
+    // Everything else lives on Documents.
+    press("nav-documents");
+    if (target === GAP_STEP_TARGET) {
+      window.setTimeout(() => {
+        press("tab-attendance");
+        window.setTimeout(() => {
+          document.querySelector(`[data-testid="${GAP_STEP_TARGET}"]`)?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "center" });
+        }, 300);
+      }, 300);
+    }
+  }, [advanceFlow, advanceTo, demoScreen, flowState, expandSidebarIfCollapsed]);
+
   const handleTourComplete = useCallback(() => {
-    window.open(CALENDLY_URL, "_blank");
+    openBookACall();
   }, []);
 
   const isProcessing = flowState === "processing";
@@ -584,6 +760,7 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
           hidden={isProcessing}
           onStepTargetChange={handleStepTargetChange}
           onComplete={handleTourComplete}
+          onRecover={handleRecover}
         />
         <DemoLockedOverlayManager />
         <div className="pt-16">
@@ -601,7 +778,13 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
         open={flowState === "meeting_setup"}
         caseTitle={caseTitle}
         onEndRecording={handleEndRecording}
-        onClose={() => advanceFlow("dashboard")}
+        onClose={() => {
+          // Escape or a click outside would close the meeting mid-step and
+          // leave the walkthrough pointing at nothing. Keep it open until the
+          // recording is ended.
+          if (tourActive && currentTourTarget && MEETING_STEP_TARGETS.includes(currentTourTarget)) return;
+          advanceFlow("dashboard");
+        }}
         onConsentConfirmed={handleConsentConfirmed}
         onConnectClick={handleConnectClick}
       />
@@ -662,13 +845,10 @@ function DemoApp() {
   }, [lastName, firstName]);
 
   const { demoQueryClient, revealCaseInCache, caseTitle } = useMemo(() => {
-    const clientName = resolvedLastName
-      ? `S. ${resolvedLastName}`
-      : firstName
-        ? `${firstName.trim().split(/\s+/).slice(-1)[0]}, Client`
-        : "Demo Client";
+    // The client is always a fictional person: the prospect's own name is the
+    // solicitor's, and must never also turn up as the client's.
     const { qc, revealCase } = createDemoQueryClient({
-      name: firstName || "Rachel",
+      name: firstName,
       lastName: resolvedLastName,
       firm: firmName,
       practiceArea,
@@ -678,7 +858,7 @@ function DemoApp() {
     return {
       demoQueryClient: qc,
       revealCaseInCache: revealCase,
-      caseTitle: `Child Arrangements Order \u2014 ${clientName}`,
+      caseTitle: `Child Arrangements Order - ${DEMO_CLIENT_NAME}`,
     };
   }, []);
 
