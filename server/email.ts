@@ -3628,6 +3628,106 @@ export async function sendDiscoveryBookingConfirmationEmail(params: {
   });
 }
 
+/** Personal booking link: the invitation to pick a time. */
+export async function sendPersonalBookingInviteEmail(params: {
+  to: string;
+  name: string;
+  title: string;
+  note: string | null;
+  durationMinutes: number;
+  url: string;
+  expiresAt: Date;
+}): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  const firstName = escapeHtml(params.name.trim().split(/\s+/)[0] || params.name);
+  const expires = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long' }).format(params.expiresAt);
+  const bodyHtml = `
+    <h2>Hello ${firstName},</h2>
+    <p>Please choose a time for our call: <strong>${escapeHtml(params.title)}</strong> (${params.durationMinutes} minutes, by video).</p>
+    ${params.note ? `<p>${escapeHtml(params.note)}</p>` : ''}
+    <p><a href="${escapeHtml(params.url)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#2a1c14;color:#fff3e0;text-decoration:none;font-weight:600">Choose a time</a></p>
+    <p>The link works once and is open until ${escapeHtml(expires)}. If none of the times suit, just reply to this email.</p>
+    <p>Jazz Dennis<br/>Founder, LegalNote</p>
+  `;
+  const html = wrapLegalNoteBrandedEmail({
+    eyebrow: 'Book a call',
+    bodyHtml,
+    footerNote: 'You are receiving this because Jazz Dennis invited you to book a call. See legalnote.ai/privacy for how we use your details.',
+  });
+  return sendEmail({
+    from: 'Jazz at LegalNote <support@legalnote.ai>',
+    to: params.to,
+    replyTo: 'jazz.dennis@legalnote.ai',
+    subject: `Choose a time: ${params.title}`,
+    html,
+  });
+}
+
+/** Personal booking link: confirmation to the guest. */
+export async function sendPersonalBookingConfirmationEmail(params: {
+  to: string;
+  name: string;
+  title: string;
+  startsAt: Date;
+  endsAt: Date;
+  durationMinutes: number;
+  platform: string;
+  recordCall: boolean;
+}): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  const firstName = escapeHtml(params.name.trim().split(/\s+/)[0] || params.name);
+  const when = escapeHtml(formatDiscoveryTime(params.startsAt, params.endsAt));
+  const bodyHtml = `
+    <h2>Thank you, ${firstName}. You're booked in.</h2>
+    <div class="meta"><strong>${escapeHtml(params.title)}</strong><br/>${when}<br/>${escapeHtml(params.platform)}, ${params.durationMinutes} minutes</div>
+    <p>A calendar invitation with the joining link is on its way from my diary. Please accept it so the call sits in yours.</p>
+    ${params.recordCall ? "<p>You'll also get LegalNote's recording consent email, because LegalNote will ask to join and take a note of our call. Agree or decline as you prefer: the call goes ahead either way.</p>" : ''}
+    <p>If the time stops working, reply to this email or to the invitation and we'll find another.</p>
+    <p>Jazz Dennis<br/>Founder, LegalNote</p>
+  `;
+  const html = wrapLegalNoteBrandedEmail({
+    eyebrow: 'Call booked',
+    bodyHtml,
+    footerNote: 'You are receiving this because you booked a call with LegalNote. See legalnote.ai/privacy for how we use your details.',
+  });
+  return sendEmail({
+    from: 'Jazz at LegalNote <support@legalnote.ai>',
+    to: params.to,
+    replyTo: 'jazz.dennis@legalnote.ai',
+    subject: `Booked: ${params.title}, ${formatDiscoveryTime(params.startsAt)}`,
+    html,
+  });
+}
+
+/** Personal booking link: tell the owner the guest picked a time. */
+export async function sendPersonalBookingOwnerNotification(params: {
+  to: string;
+  name: string;
+  email: string;
+  title: string;
+  startsAt: Date;
+  platform: string;
+}): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  const rows = [
+    ['Call', params.title],
+    ['When', formatDiscoveryTime(params.startsAt)],
+    ['Name', params.name],
+    ['Email', params.email],
+    ['Video', params.platform],
+  ]
+    .map(([k, v]) => `<strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}`)
+    .join('<br/>');
+  const html = wrapLegalNoteBrandedEmail({
+    eyebrow: 'Booking link used',
+    bodyHtml: `<h2>${escapeHtml(params.name)} has picked a time</h2><div class="meta">${rows}</div><p>The invitation is in your calendar.</p>`,
+    footerNote: 'Sent by LegalNote booking links.',
+  });
+  return sendEmail({
+    from: 'LegalNote <support@legalnote.ai>',
+    to: params.to,
+    subject: `Booked: ${params.title}, ${params.name}`,
+    html,
+  });
+}
+
 /** To the organiser when someone books a discovery call. */
 export async function sendDiscoveryBookingOwnerNotification(params: {
   to: string;

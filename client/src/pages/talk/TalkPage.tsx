@@ -2,25 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { ArrowRight, ArrowDown } from "lucide-react";
-import Logo from "@/components/Logo";
 import "./talk.css";
+import { DayTimePicker, HostCard, JAZZ_EMAIL, TalkFooter, TalkHeader, groupByDay, longWhen } from "./talkParts";
 
 type Availability =
   | { available: true; timeZone: string; durationMinutes: number; slots: string[] }
   | { available: false; fallbackUrl: string };
 
-const TZ = "Europe/London";
-const JAZZ_EMAIL = "jazz.dennis@legalnote.ai";
 const FALLBACK_URL = "https://cal.com/jazz-legalnote-technologies/discovery";
-
-const dayKey = (iso: string) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-const dayName = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short" }).format(new Date(iso));
-const dayDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "short" }).format(new Date(iso));
-const timeOf = (iso: string) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
-const longWhen = (iso: string) =>
-  `${new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).format(new Date(iso))} at ${timeOf(iso)} UK time`;
 
 /** Channel tag from ?src= or ?utm_source=, kept to a short safe word. */
 function readSource(): string | null {
@@ -50,15 +39,7 @@ export default function TalkPage() {
     retry: 1,
   });
 
-  const days = useMemo(() => {
-    if (!data?.available) return [];
-    const map = new Map<string, string[]>();
-    for (const s of data.slots) {
-      const k = dayKey(s);
-      map.set(k, [...(map.get(k) ?? []), s]);
-    }
-    return Array.from(map.entries()).map(([key, slots]) => ({ key, slots }));
-  }, [data]);
+  const days = useMemo(() => (data?.available ? groupByDay(data.slots) : []), [data]);
 
   const [day, setDay] = useState<string | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
@@ -71,7 +52,6 @@ export default function TalkPage() {
     if (!day && days.length) setDay(days[0].key);
   }, [days, day]);
 
-  const daySlots = days.find((d) => d.key === day)?.slots ?? [];
   const canSubmit = !!slot && form.name.trim().length >= 2 && /\S+@\S+\.\S+/.test(form.email) && !submitting;
 
   async function submit(e: React.FormEvent) {
@@ -116,12 +96,7 @@ export default function TalkPage() {
 
   return (
     <div className="lnb">
-      <header className="lnb-in lnb-nav">
-        <a href="/" aria-label="LegalNote home">
-          <Logo variant="wordmark" size="md" tone="light" />
-        </a>
-        <a className="lnb-navlink" href="/demo/family">See the showroom</a>
-      </header>
+      <TalkHeader />
 
       <main>
         <section className="lnb-in lnb-hero">
@@ -141,18 +116,13 @@ export default function TalkPage() {
             </a>
           </div>
 
-          <aside className="lnb-wg lnb-host">
-            <img src="/images/jazz-dennis-portrait.jpg" alt="Jazz Dennis" width={936} height={1030} />
-            <div className="lnb-host-name">
-              <h2 className="lnb-disp lnb-h3">Jazz Dennis</h2>
-              <span className="lnb-cap">Founder, LegalNote</span>
-            </div>
+          <HostCard>
             <p className="lnb-sm">
               I've spent my career in technology inside law firms and regulated institutions, including Clifford Chance,
               Coutts and Lloyd's of London. I'm not a solicitor, so I'll ask how your process works rather than tell you
               how to run it.
             </p>
-          </aside>
+          </HostCard>
         </section>
 
         <div className="lnb-in"><div className="lnb-rule" aria-hidden><span /><i /><span /></div></div>
@@ -214,34 +184,16 @@ export default function TalkPage() {
             </div>
           ) : (
             <div className="lnb-wg lnb-book">
-              <div className="lnb-days">
-                <span className="lnb-cap">1 · Day</span>
-                <div className="lnb-daylist" role="group" aria-label="Choose a day">
-                  {days.map((d) => (
-                    <button
-                      key={d.key}
-                      type="button"
-                      className="lnb-pill lnb-day"
-                      aria-pressed={day === d.key}
-                      onClick={() => {
-                        setDay(d.key);
-                        setSlot(null);
-                      }}
-                    >
-                      {dayName(d.slots[0])}
-                      <small>{dayDate(d.slots[0])}</small>
-                    </button>
-                  ))}
-                </div>
-                <span className="lnb-cap" style={{ marginTop: 8 }}>2 · Time</span>
-                <div className="lnb-timelist" role="group" aria-label="Choose a time">
-                  {daySlots.map((s) => (
-                    <button key={s} type="button" className="lnb-pill" aria-pressed={slot === s} onClick={() => setSlot(s)}>
-                      <span className="lnb-mono" style={{ fontSize: 14 }}>{timeOf(s)}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <DayTimePicker
+                days={days}
+                day={day}
+                slot={slot}
+                onDay={(key) => {
+                  setDay(key);
+                  setSlot(null);
+                }}
+                onSlot={setSlot}
+              />
 
               <form className="lnb-times lnb-form" onSubmit={submit} noValidate>
                 <span className="lnb-cap">3 · Your details</span>
@@ -309,12 +261,7 @@ export default function TalkPage() {
         </section>
       </main>
 
-      <footer className="lnb-foot">
-        <div className="lnb-in">
-          <span>LegalNote Technologies Ltd, 71–75 Shelton Street, London WC2H 9JQ</span>
-          <span><a href="/privacy">Privacy</a> · <a href="/security">Security</a> · <a href={`mailto:${JAZZ_EMAIL}`} target="_blank" rel="noopener noreferrer">{JAZZ_EMAIL}</a></span>
-        </div>
-      </footer>
+      <TalkFooter />
     </div>
   );
 }

@@ -14247,6 +14247,124 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     }
   });
 
+  // --- Personal booking links (one person, one link, /talk style) ---
+  const personalLinkError = (res: any, next: any, error: any, tag: string) => {
+    if (error?.status) return res.status(error.status).json({ message: error.message });
+    console.error(`[PERSONAL_LINK] ${tag}:`, error);
+    next(error);
+  };
+
+  app.get("/api/booking-links/enabled", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const { isLinkOwner } = await import("./services/personalBookingLinkService");
+      res.json({ enabled: await isLinkOwner(req.user.claims.sub) });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error checking access");
+    }
+  });
+
+  app.get("/api/booking-links", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const svc = await import("./services/personalBookingLinkService");
+      const owner = await svc.requireLinkOwner(req.user.claims.sub);
+      res.json({ links: await svc.listPersonalLinks(owner, getCanonicalBaseUrl(req)) });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error listing links");
+    }
+  });
+
+  app.post("/api/booking-links", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const bodySchema = z.object({
+        mode: z.enum(["open", "choose", "fixed"]),
+        guestName: z.string().trim().min(2).max(120),
+        guestEmail: z.union([z.string().trim().toLowerCase().email().max(255), z.literal(""), z.null()]).optional(),
+        title: z.string().trim().min(2).max(120),
+        note: z.string().trim().max(600).optional().nullable(),
+        durationMinutes: z.number().int(),
+        recordCall: z.boolean(),
+        slots: z.array(z.string().datetime()).max(5).optional(),
+        startsAt: z.string().datetime().optional(),
+        sendEmail: z.boolean().optional(),
+      });
+      const parsed = bodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please add a name, what the call is about, and the times." });
+      }
+      const svc = await import("./services/personalBookingLinkService");
+      const owner = await svc.requireLinkOwner(req.user.claims.sub);
+      const result = await svc.createPersonalLink(owner, {
+        ...parsed.data,
+        guestEmail: parsed.data.guestEmail || null,
+        slots: parsed.data.slots?.map((d) => new Date(d)),
+        startsAt: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
+        baseUrl: getCanonicalBaseUrl(req),
+      });
+      res.json(result);
+    } catch (error) {
+      personalLinkError(res, next, error, "Error creating link");
+    }
+  });
+
+  app.post("/api/booking-links/:id/cancel", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const svc = await import("./services/personalBookingLinkService");
+      const owner = await svc.requireLinkOwner(req.user.claims.sub);
+      await svc.cancelPersonalLink(owner, req.params.id);
+      res.json({ status: "cancelled" });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error withdrawing link");
+    }
+  });
+
+  app.get("/api/public/call/:token", generalApiLimiter, async (req, res, next) => {
+    try {
+      const { getPublicPersonalLink } = await import("./services/personalBookingLinkService");
+      res.setHeader("Cache-Control", "no-store");
+      res.json(await getPublicPersonalLink(req.params.token, getCanonicalBaseUrl(req)));
+    } catch (error) {
+      personalLinkError(res, next, error, "Error loading link");
+    }
+  });
+
+  app.post("/api/public/call/:token", discoveryBookingLimiter, async (req, res, next) => {
+    try {
+      const bodySchema = z.object({
+        startsAt: z.string().datetime(),
+        name: z.string().trim().min(2).max(120),
+        email: z.string().trim().toLowerCase().email().max(255),
+        /** Honeypot: hidden from people, filled by bots. */
+        website: z.string().max(0).optional().nullable(),
+      });
+      const parsed = bodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please choose a time and enter your name and a valid email address." });
+      }
+      const { bookPersonalLink } = await import("./services/personalBookingLinkService");
+      const result = await bookPersonalLink(req.params.token, {
+        startsAt: new Date(parsed.data.startsAt),
+        name: parsed.data.name,
+        email: parsed.data.email,
+        baseUrl: getCanonicalBaseUrl(req),
+      });
+      const { notifyHq } = await import("./services/hqWebhook");
+      notifyHq({
+        type: "booking.created",
+        data: {
+          name: parsed.data.name,
+          email: parsed.data.email,
+          firm: null,
+          startsAt: result.startsAt.toISOString(),
+          source: "personal_link",
+          intakeAnswer: null,
+        },
+      });
+      res.json({ status: "booked", startsAt: result.startsAt, endsAt: result.endsAt, platform: result.platform, recordCall: result.recordCall });
+    } catch (error) {
+      personalLinkError(res, next, error, "Error booking link");
+    }
+  });
+
   app.get("/api/book/:token", generalApiLimiter, async (req, res, next) => {
     try {
       const { getPublicBookingProposal } = await import("./services/meetingBookingService");

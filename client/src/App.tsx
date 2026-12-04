@@ -37,6 +37,8 @@ import AdminDpaAcceptancesPage from "@/pages/AdminDpaAcceptancesPage";
 import AdminProvisionFirmPage from "@/pages/AdminProvisionFirmPage";
 import AdminSupportTicketsPage from "@/pages/AdminSupportTicketsPage";
 import AdminBillingPage from "@/pages/AdminBillingPage";
+import AdminBookingLinksPage from "@/pages/AdminBookingLinksPage";
+import CallLinkPage from "@/pages/talk/CallLinkPage";
 import SupportPage from "@/pages/SupportPage";
 import FirmOverview from "@/pages/FirmOverview";
 import SecurityFeatures from "@/pages/SecurityFeatures";
@@ -181,6 +183,7 @@ function Router() {
       <Route path="/book/:token" component={BookMeetingPage} />
       <Route path="/talk" component={TalkPage} />
       <Route path="/booked" component={BookedPage} />
+      <Route path="/call/:token" component={CallLinkPage} />
       <Route path="/join/:token" component={JoinMeetingPage} />
       <Route path="/acknowledge/:token" component={AcknowledgePage} />
       {publicComplianceBadgeVisible && <Route path="/badge/:slug" component={ComplianceBadge} />}
@@ -213,6 +216,7 @@ function Router() {
       <Route path="/admin/provision-firm" component={AdminProvisionFirmPage} />
       <Route path="/admin/support-tickets" component={AdminSupportTicketsPage} />
       <Route path="/admin/billing" component={AdminBillingPage} />
+      <Route path="/admin/booking-links" component={AdminBookingLinksPage} />
       <Route path="/admin" component={AdminDashboard} />
       
       {isLoading || !isAuthenticated ? (
@@ -291,7 +295,7 @@ function AuthenticatedAppContent() {
   };
 
   // The public showroom and the booking pages show no app chrome, even when signed in.
-  const isChromelessPublicRoute = location.startsWith("/demo/") || location === "/talk" || location === "/booked";
+  const isChromelessPublicRoute = location.startsWith("/demo/") || location === "/talk" || location === "/booked" || location.startsWith("/call/");
   const isNotesPopout = isMeetingNotesPopoutRoute(location);
   const isOAuthPopup = isCalendarOAuthPopupWindow();
   const hideAppChrome = isChromelessPublicRoute || isNotesPopout || isFocusMode || isOAuthPopup;

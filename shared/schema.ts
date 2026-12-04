@@ -875,7 +875,11 @@ export const meetingBookingProposals = pgTable("meeting_booking_proposals", {
   emailStatus: text("email_status").notNull().default("pending"), // pending, sent, failed
   respondedAt: timestamp("responded_at"),
   expiresAt: timestamp("expires_at").notNull(),
-  /** "proposal" (a solicitor's offered times) or "discovery" (a call booked on legalnote.ai/talk). */
+  /**
+   * "proposal" (a solicitor's offered times), "discovery" (a call booked on legalnote.ai/talk),
+   * or a personal link from LegalNote's own team: "personal_open" (any free time),
+   * "personal_choose" (one of the offered slots) or "personal_fixed" (a time already agreed).
+   */
   bookingKind: text("booking_kind").notNull().default("proposal"),
   /** Discovery calls only: the booked start, unique per organiser so a time can't be taken twice. */
   bookedStartsAt: timestamp("booked_starts_at"),
@@ -884,6 +888,8 @@ export const meetingBookingProposals = pgTable("meeting_booking_proposals", {
   intakeAnswer: text("intake_answer"),
   source: text("source"),
   calendarEventId: text("calendar_event_id"),
+  /** Personal links only: whether LegalNote joins the call (consent email + bot). */
+  recordCall: boolean("record_call").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

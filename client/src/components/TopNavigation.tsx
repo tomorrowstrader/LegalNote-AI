@@ -171,6 +171,12 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
                           Security & Compliance
                         </Link>
                       </DropdownMenuItem>
+                      <DropdownMenuItem asChild data-testid="menu-item-booking-links">
+                        <Link href="/admin/booking-links">
+                          <Link2 className="w-4 h-4 mr-2" />
+                          Booking Links
+                        </Link>
+                      </DropdownMenuItem>
                       <DropdownMenuItem asChild data-testid="menu-item-demo-generator">
                         <Link href="/demo-generator">
                           <Link2 className="w-4 h-4 mr-2" />

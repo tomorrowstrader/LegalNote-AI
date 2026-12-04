@@ -76,7 +76,8 @@ export async function ensureMeetingBookingTables(): Promise<void> {
       ADD COLUMN IF NOT EXISTS guest_firm text,
       ADD COLUMN IF NOT EXISTS intake_answer text,
       ADD COLUMN IF NOT EXISTS source text,
-      ADD COLUMN IF NOT EXISTS calendar_event_id text
+      ADD COLUMN IF NOT EXISTS calendar_event_id text,
+      ADD COLUMN IF NOT EXISTS record_call boolean NOT NULL DEFAULT false
     `);
 
     // One discovery call per organiser per start time, so two visitors can't take the same slot.

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { meetingBookingProposals, meetingBookingSlots, scheduledMeetings, users } from "@shared/schema";
 import {
   DISCOVERY_BOOKING,
@@ -41,7 +41,7 @@ import {
 const RETENTION_MONTHS = 24;
 const AVAILABILITY_CACHE_MS = 60_000;
 
-type Owner = { id: string; email: string | null; firstName: string | null };
+export type Owner = { id: string; email: string | null; firstName: string | null };
 
 export type DiscoveryAvailability =
   | { available: true; timeZone: string; durationMinutes: number; slots: string[] }
@@ -49,11 +49,11 @@ export type DiscoveryAvailability =
 
 let cache: { at: number; value: DiscoveryAvailability } | null = null;
 
-function httpError(status: number, message: string): Error {
+export function httpError(status: number, message: string): Error {
   return Object.assign(new Error(message), { status });
 }
 
-async function resolveOwner(): Promise<Owner | null> {
+export async function resolveOwner(): Promise<Owner | null> {
   const email = process.env.DISCOVERY_BOOKING_OWNER_EMAIL?.trim().toLowerCase();
   if (!email) return null;
   const [row] = await db
@@ -155,9 +155,6 @@ export async function bookDiscoveryCall(
   }
 
   const startsAt = input.startsAt;
-  const endsAt = new Date(startsAt.getTime() + DISCOVERY_BOOKING.durationMinutes * 60_000);
-  const connected = await getConnectedProviders(owner.id, storage);
-  let provider: "outlook" | "google" = connected.outlook.connected ? "outlook" : "google";
   const firm = input.firm?.trim() || null;
   const intakeAnswer = input.intakeAnswer?.trim() || null;
   const source = input.source?.trim() || null;
@@ -174,13 +171,14 @@ export async function bookDiscoveryCall(
         clientEmail: input.email,
         clientName: input.name,
         durationMinutes: DISCOVERY_BOOKING.durationMinutes,
-        calendarProvider: provider,
+        calendarProvider: "google",
         status: "booked",
         bookingKind: "discovery",
         bookedStartsAt: startsAt,
         guestFirm: firm,
         intakeAnswer,
         source,
+        recordCall: true,
         respondedAt: new Date(),
         expiresAt: startsAt,
       })
@@ -201,31 +199,115 @@ export async function bookDiscoveryCall(
   ]
     .filter(Boolean)
     .join("\n");
-  const eventTitle = `LegalNote discovery call: ${input.name}${firm ? `, ${firm}` : ""}`;
+
+  let call: BookedCall;
+  try {
+    call = await createBookedCall({
+      owner,
+      proposalId,
+      startsAt,
+      durationMinutes: DISCOVERY_BOOKING.durationMinutes,
+      guestName: input.name,
+      guestEmail: input.email,
+      eventTitle: `LegalNote discovery call: ${input.name}${firm ? `, ${firm}` : ""}`,
+      description,
+      recordCall: true,
+      auditEvent: "discovery_call_booked",
+      auditSource: source,
+      baseUrl: input.baseUrl,
+    });
+  } catch {
+    await db.delete(meetingBookingProposals).where(eq(meetingBookingProposals.id, proposalId));
+    throw httpError(502, "We couldn't confirm that time. Please try again, or use the backup booking page.");
+  }
+
+  cache = null;
+
+  void sendDiscoveryBookingConfirmationEmail({
+    to: input.email,
+    name: input.name,
+    startsAt,
+    endsAt: call.endsAt,
+    platform: platformLabel(call.platform),
+  })
+    .then((r) => {
+      if (!r.success) console.warn("[DISCOVERY_BOOKING] Confirmation email failed:", r.error);
+    })
+    .catch((e) => console.warn("[DISCOVERY_BOOKING] Confirmation email failed:", e));
+
+  if (owner.email) {
+    void sendDiscoveryBookingOwnerNotification({
+      to: owner.email,
+      name: input.name,
+      email: input.email,
+      firm,
+      intakeAnswer,
+      source,
+      startsAt,
+    }).catch((e) => console.warn("[DISCOVERY_BOOKING] Owner notification failed:", e));
+  }
+
+  return { startsAt, endsAt: call.endsAt, platform: call.platform };
+}
+
+export type BookedCall = { endsAt: Date; platform: "teams" | "meet"; meetingId: string };
+
+export function platformLabel(platform: "teams" | "meet"): string {
+  return platform === "teams" ? "Microsoft Teams" : "Google Meet";
+}
+
+/**
+ * Put a booked call in the diary: the calendar invite with a Teams (or Meet) link,
+ * a scheduled meeting in LegalNote, the booking slot, and, when LegalNote is to join,
+ * the real consent email. Shared by /talk and personal booking links.
+ *
+ * On failure it removes whatever it created and throws; the caller releases its
+ * booking row.
+ */
+export async function createBookedCall(spec: {
+  owner: Owner;
+  proposalId: string;
+  /** A slot already on the proposal (personal "choose" links); otherwise one is added. */
+  selectedSlotId?: string;
+  startsAt: Date;
+  durationMinutes: number;
+  guestName: string;
+  guestEmail: string;
+  eventTitle: string;
+  description: string;
+  recordCall: boolean;
+  auditEvent: string;
+  auditSource?: string | null;
+  baseUrl: string;
+}): Promise<BookedCall> {
+  const { owner, proposalId, startsAt } = spec;
+  const endsAt = new Date(startsAt.getTime() + spec.durationMinutes * 60_000);
+  const connected = await getConnectedProviders(owner.id, storage);
+  let provider: "outlook" | "google" = connected.outlook.connected ? "outlook" : "google";
 
   let calendarEventId: string | undefined;
   let teamsEventId: string | undefined;
   let scheduledMeetingId: string | undefined;
   try {
     const event = {
-      title: eventTitle,
-      description,
+      title: spec.eventTitle,
+      description: spec.description,
       startTime: startsAt,
       endTime: endsAt,
-      attendees: [{ email: input.email, name: input.name }],
+      attendees: [{ email: spec.guestEmail, name: spec.guestName }],
       createConference: true,
     };
     let result: Awaited<ReturnType<typeof createMeetingCalendarEvent>>;
     let meetingPlatform: "teams" | "meet";
     if (connected.outlook.connected && connected.google.connected) {
       // Teams link from Microsoft, invite from Google. The Microsoft event has no
-      // guests, so Microsoft sends nothing and the prospect only sees an invite from
+      // guests, so Microsoft sends nothing and the guest only sees an invite from
       // the owner's own address, with replies landing in their Google inbox.
       const teams = await createOutlookMeetingCalendarEvent(
         owner.id,
-        { ...event, attendees: [], description: "Teams link for a discovery call booked on legalnote.ai/talk. The invitation was sent from Google Calendar." },
+        { ...event, attendees: [], description: "Teams link for a call booked through LegalNote. The invitation was sent from Google Calendar." },
         storage,
-        input.baseUrl,
+        spec.baseUrl,
       );
       if (teams.success && teams.eventId && teams.meetingUrl) {
         teamsEventId = teams.eventId;
@@ -238,16 +320,16 @@ export async function bookDiscoveryCall(
         meetingPlatform = "teams";
       } else {
         // No Teams licence, or Microsoft didn't return a link: book on Google Meet.
-        console.warn("[DISCOVERY_BOOKING] Teams link not available, booking on Google Meet instead:", teams.error);
+        console.warn("[BOOKED_CALL] Teams link not available, booking on Google Meet instead:", teams.error);
         if (teams.eventId) {
-          await deleteOutlookCalendarEvent(owner.id, teams.eventId, storage, input.baseUrl).catch(() => undefined);
+          await deleteOutlookCalendarEvent(owner.id, teams.eventId, storage, spec.baseUrl).catch(() => undefined);
         }
         result = await createMeetingCalendarEvent(owner.id, event, storage);
         meetingPlatform = "meet";
       }
       provider = "google";
     } else if (provider === "outlook") {
-      result = await createOutlookMeetingCalendarEvent(owner.id, event, storage, input.baseUrl);
+      result = await createOutlookMeetingCalendarEvent(owner.id, event, storage, spec.baseUrl);
       meetingPlatform = "teams";
     } else {
       result = await createMeetingCalendarEvent(owner.id, event, storage);
@@ -258,122 +340,115 @@ export async function bookDiscoveryCall(
     const meetingUrl = result.meetingUrl;
     if (!meetingUrl) throw new Error("Calendar event was created without a join link");
 
-    // Same downstream path as any booked meeting: it shows in Upcoming Meetings and
-    // the bot joins at the start unless the prospect declines by email.
+    // Same downstream path as any booked meeting: it shows in Upcoming Meetings and,
+    // when recording is on, the bot joins at the start unless the guest declines.
     const meeting = await storage.createScheduledMeeting({
       userId: owner.id,
       calendarEventId,
       calendarProvider: provider,
-      title: eventTitle,
-      description,
+      title: spec.eventTitle,
+      description: spec.description,
       meetingUrl,
       meetingPlatform,
       startTime: startsAt,
       endTime: endsAt,
-      attendees: [{ email: input.email, name: input.name }],
-      clientEmail: input.email,
-      clientName: input.name,
-      autoRecordEnabled: true,
+      attendees: [{ email: spec.guestEmail, name: spec.guestName }],
+      clientEmail: spec.guestEmail,
+      clientName: spec.guestName,
+      autoRecordEnabled: spec.recordCall,
       recordingType: "internal_meeting",
       consentStatus: "pending",
       status: "scheduled",
     });
     scheduledMeetingId = meeting.id;
 
-    const [slot] = await db
-      .insert(meetingBookingSlots)
-      .values({ proposalId, startsAt, endsAt, status: "selected" })
-      .returning({ id: meetingBookingSlots.id });
+    let slotId = spec.selectedSlotId;
+    if (slotId) {
+      await db.update(meetingBookingSlots).set({ status: "selected" }).where(eq(meetingBookingSlots.id, slotId));
+    } else {
+      const [slot] = await db
+        .insert(meetingBookingSlots)
+        .values({ proposalId, startsAt, endsAt, status: "selected" })
+        .returning({ id: meetingBookingSlots.id });
+      slotId = slot.id;
+    }
     await db
       .update(meetingBookingProposals)
-      .set({ selectedSlotId: slot.id, calendarEventId, scheduledMeetingId, calendarProvider: provider, updatedAt: new Date() })
+      .set({ selectedSlotId: slotId, calendarEventId, scheduledMeetingId, calendarProvider: provider, updatedAt: new Date() })
       .where(eq(meetingBookingProposals.id, proposalId));
 
-    cache = null;
-
-    void sendDiscoveryBookingConfirmationEmail({
-      to: input.email,
-      name: input.name,
-      startsAt,
-      endsAt,
-      platform: meetingPlatform === "teams" ? "Microsoft Teams" : "Google Meet",
-    })
-      .then((r) => {
-        if (!r.success) console.warn("[DISCOVERY_BOOKING] Confirmation email failed:", r.error);
-      })
-      .catch((e) => console.warn("[DISCOVERY_BOOKING] Confirmation email failed:", e));
-
-    // The real consent email, as a firm's client would get it. The prospect's own
-    // booking triggers it, so this is not the scheduler writing to attendees.
-    void (async () => {
-      try {
-        const { meetingSchedulerService } = await import("./meetingSchedulerService");
-        const sent = await meetingSchedulerService.sendConsentEmailForMeeting(meeting);
-        if (!sent) {
-          console.warn("[DISCOVERY_BOOKING] Consent email not sent for meeting", meeting.id);
-          return;
+    if (spec.recordCall) {
+      // The real consent email, as a firm's client would get it. The guest's own
+      // booking (or the owner's explicit choice) triggers it, not the scheduler.
+      void (async () => {
+        try {
+          const { meetingSchedulerService } = await import("./meetingSchedulerService");
+          const sent = await meetingSchedulerService.sendConsentEmailForMeeting(meeting);
+          if (!sent) {
+            console.warn("[BOOKED_CALL] Consent email not sent for meeting", meeting.id);
+            return;
+          }
+          await storage.createAuditLog({
+            userId: owner.id,
+            eventType: "pre_consent_email_sent",
+            metadata: { meetingId: meeting.id, source: spec.auditEvent },
+            severity: "info",
+          });
+        } catch (e) {
+          console.warn("[BOOKED_CALL] Consent email failed:", e);
         }
-        await storage.createAuditLog({
-          userId: owner.id,
-          eventType: "pre_consent_email_sent",
-          metadata: { meetingId: meeting.id, source: "discovery_booking" },
-          severity: "info",
-        });
-      } catch (e) {
-        console.warn("[DISCOVERY_BOOKING] Consent email failed:", e);
-      }
-    })();
-
-    if (owner.email) {
-      void sendDiscoveryBookingOwnerNotification({
-        to: owner.email,
-        name: input.name,
-        email: input.email,
-        firm,
-        intakeAnswer,
-        source,
-        startsAt,
-      }).catch((e) => console.warn("[DISCOVERY_BOOKING] Owner notification failed:", e));
+      })();
     }
 
     // The audit trail is sealed and permanent, so it records the booking but no
-    // personal details (not even the visitor's IP address).
+    // personal details (not even the guest's IP address).
     try {
       await storage.createAuditLog({
         userId: owner.id,
-        eventType: "discovery_call_booked",
-        metadata: { proposalId, meetingId: meeting.id, startsAt: startsAt.toISOString(), source, provider },
+        eventType: spec.auditEvent,
+        metadata: {
+          proposalId,
+          meetingId: meeting.id,
+          startsAt: startsAt.toISOString(),
+          source: spec.auditSource ?? null,
+          provider,
+          recordCall: spec.recordCall,
+        },
         severity: "info",
       });
     } catch (auditError) {
-      console.warn("[DISCOVERY_BOOKING] Audit entry failed (booking kept):", auditError);
+      console.warn("[BOOKED_CALL] Audit entry failed (booking kept):", auditError);
     }
 
-    return { startsAt, endsAt, platform: meetingPlatform };
+    return { endsAt, platform: meetingPlatform, meetingId: meeting.id };
   } catch (error) {
-    console.error("[DISCOVERY_BOOKING] Booking failed, releasing the time:", error);
+    console.error("[BOOKED_CALL] Booking failed, releasing the time:", error);
     try {
       if (calendarEventId) {
-        if (provider === "outlook") await deleteOutlookCalendarEvent(owner.id, calendarEventId, storage, input.baseUrl);
+        if (provider === "outlook") await deleteOutlookCalendarEvent(owner.id, calendarEventId, storage, spec.baseUrl);
         else await deleteCalendarEvent(owner.id, calendarEventId, storage);
       }
-      if (teamsEventId) await deleteOutlookCalendarEvent(owner.id, teamsEventId, storage, input.baseUrl);
+      if (teamsEventId) await deleteOutlookCalendarEvent(owner.id, teamsEventId, storage, spec.baseUrl);
     } catch (cleanupError) {
-      console.warn("[DISCOVERY_BOOKING] Calendar cleanup failed:", cleanupError);
+      console.warn("[BOOKED_CALL] Calendar cleanup failed:", cleanupError);
     }
     if (scheduledMeetingId) {
       await db
         .update(meetingBookingProposals)
-        .set({ scheduledMeetingId: null })
+        .set({ scheduledMeetingId: null, selectedSlotId: null })
         .where(eq(meetingBookingProposals.id, proposalId));
       await db.delete(scheduledMeetings).where(eq(scheduledMeetings.id, scheduledMeetingId));
     }
-    await db.delete(meetingBookingProposals).where(eq(meetingBookingProposals.id, proposalId));
-    throw httpError(502, "We couldn't confirm that time. Please try again, or use the backup booking page.");
+    if (spec.selectedSlotId) {
+      await db.update(meetingBookingSlots).set({ status: "available" }).where(eq(meetingBookingSlots.id, spec.selectedSlotId));
+    } else {
+      await db.delete(meetingBookingSlots).where(and(eq(meetingBookingSlots.proposalId, proposalId), eq(meetingBookingSlots.status, "selected")));
+    }
+    throw error;
   }
 }
 
-/** Delete discovery bookings 24 months after the call (privacy policy retention). */
+/** Delete discovery and personal-link bookings 24 months after the call or link expiry (privacy policy retention). */
 export async function purgeOldDiscoveryBookings(now = new Date()): Promise<number> {
   const cutoff = new Date(now);
   cutoff.setMonth(cutoff.getMonth() - RETENTION_MONTHS);
@@ -381,8 +456,8 @@ export async function purgeOldDiscoveryBookings(now = new Date()): Promise<numbe
     .delete(meetingBookingProposals)
     .where(
       and(
-        eq(meetingBookingProposals.bookingKind, "discovery"),
-        lt(meetingBookingProposals.bookedStartsAt, cutoff),
+        inArray(meetingBookingProposals.bookingKind, ["discovery", "personal_open", "personal_choose", "personal_fixed"]),
+        lt(sql`coalesce(${meetingBookingProposals.bookedStartsAt}, ${meetingBookingProposals.expiresAt})`, cutoff),
       ),
     )
     .returning({ id: meetingBookingProposals.id });
