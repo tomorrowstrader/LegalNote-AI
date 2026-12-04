@@ -293,7 +293,7 @@ export function LiveBotSessionIndicator() {
     const result = await cancelSession();
     if (result.success) {
       toast({
-        title: "LegalNote cancelled",
+        title: result.errorMessage?.startsWith("This meeting had already ended") ? "Meeting already ended" : "LegalNote cancelled",
         description: result.errorMessage || "LegalNote left the meeting. No attendance note will be produced.",
         duration: 5000,
       });
