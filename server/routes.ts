@@ -12,6 +12,10 @@ import path, { dirname } from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import crypto from "crypto";
+import {
+  SCHEDULE_IDEMPOTENCY_KEY_PATTERN,
+  googleEventIdForScheduleRequest,
+} from "./services/meetingIdempotency";
 import puppeteer from "puppeteer";
 
 // Returns the canonical base URL for generating public-facing links (consent, share, OAuth, etc.)
@@ -13836,6 +13840,8 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           .default([]),
         clientEmail: z.union([z.string().email().max(255), z.literal(""), z.null()]).optional(),
         clientName: z.union([z.string().trim().max(200), z.literal(""), z.null()]).optional(),
+        /** Same value on a retry of the same click, so a retry never makes a second meeting. */
+        idempotencyKey: z.string().regex(SCHEDULE_IDEMPOTENCY_KEY_PATTERN).optional(),
       });
 
       const parsed = createSchema.safeParse(req.body);
@@ -13925,6 +13931,23 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         });
       }
 
+      const googleEventId =
+        provider === "google" && data.idempotencyKey
+          ? googleEventIdForScheduleRequest(userId, data.idempotencyKey)
+          : undefined;
+      if (googleEventId) {
+        // The first attempt finished after the browser gave up (proxy 502/504 or a
+        // deploy). Hand back the meeting it made instead of creating another.
+        const existingMeeting = await storage.getScheduledMeetingByCalendarEvent(
+          userId,
+          googleEventId,
+          "google",
+        );
+        if (existingMeeting) {
+          return res.status(200).json(existingMeeting);
+        }
+      }
+
       let calendarEventId: string | undefined;
       let meetingUrl = providedMeetingUrl;
       let meetingPlatform: "zoom" | "teams" | "meet" | "webex" | undefined;
@@ -13975,6 +13998,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
             meetingUrl: providedMeetingUrl,
             attendees,
             createConference,
+            googleEventId,
           },
           storage,
         );

@@ -6,6 +6,7 @@ import { computeReminderSchedule } from './reminderScheduler';
 import { ensureFreshOutlookToken } from './oauth';
 import { formatGraphLocalDateTime } from './graphDateTime';
 import { zonedTimeToUtc } from '@shared/discoveryBooking';
+import { isGoogleEventAlreadyExistsError } from './services/meetingIdempotency';
 
 // Calendar integration types
 export interface CalendarEventData {
@@ -357,6 +358,11 @@ export interface MeetingEventData {
   attendees?: Array<{ email: string; name?: string }>;
   /** When true (default if no meetingUrl), mint a Google Meet link on the event */
   createConference?: boolean;
+  /**
+   * Google only: our own event id, derived from the dialog's idempotency key. A retry
+   * of the same click reuses the event Google already made instead of adding another.
+   */
+  googleEventId?: string;
 }
 
 /** Include the join URL in the calendar body so invitees can find it outside the Join button. */
@@ -507,16 +513,41 @@ export async function createMeetingCalendarEvent(
 
     // sendUpdates: none keeps this under the proxy timeout; Google Calendar invites
     // are dispatched below once the Meet URL is known.
-    const response = await withTimeout(
-      calendar.events.insert({
-        calendarId: 'primary',
-        conferenceDataVersion: createConference ? 1 : undefined,
-        sendUpdates: 'none',
-        requestBody: eventBody,
-      }),
-      15000,
-      'Google Meet calendar event create',
-    );
+    const insertEvent = (id?: string) =>
+      withTimeout(
+        calendar.events.insert({
+          calendarId: 'primary',
+          conferenceDataVersion: createConference ? 1 : undefined,
+          sendUpdates: 'none',
+          requestBody: id ? { ...eventBody, id } : eventBody,
+        }),
+        15000,
+        'Google Meet calendar event create',
+      );
+
+    let response: Awaited<ReturnType<typeof insertEvent>>;
+    try {
+      response = await insertEvent(data.googleEventId);
+    } catch (insertErr) {
+      if (!data.googleEventId || !isGoogleEventAlreadyExistsError(insertErr)) throw insertErr;
+      // A previous attempt of this same click already made the event (the browser
+      // never saw the answer). Reuse it rather than creating a duplicate.
+      const existing = await withTimeout(
+        calendar.events.get({
+          calendarId: 'primary',
+          eventId: data.googleEventId,
+        }),
+        8000,
+        'Google Calendar existing event fetch',
+      );
+      if (existing.data.status === 'cancelled') {
+        // The earlier attempt was cleaned up (for example, no Meet link). Start fresh.
+        response = await insertEvent(undefined);
+      } else {
+        console.warn('[CALENDAR] Reusing Google event from an earlier attempt of the same schedule request.');
+        response = existing as typeof response;
+      }
+    }
 
     const eventId = response.data.id || undefined;
     let meetingUrl: string | undefined = data.meetingUrl;

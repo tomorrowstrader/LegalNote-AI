@@ -39,6 +39,7 @@ import { assertSealTriggersInstalled } from "./sealTriggerAssertion";
 import { assertLegalMasterHashes } from "./services/legalDocumentLoader";
 import { assertNotLiveDatabaseOutsideProduction } from "./liveDatabaseGuard";
 import { markMovedRecoveredRecordings } from "./recoveredMoveStatusMigration";
+import { installShutdownHandlers } from "./gracefulShutdown";
 
 // Development-only fallback when AUDIT_SIGNING_KEY is unset (production gate is in envValidation).
 if (!process.env.AUDIT_SIGNING_KEY && process.env.NODE_ENV !== "production") {
@@ -52,6 +53,12 @@ if (!process.env.AUDIT_SIGNING_KEY && process.env.NODE_ENV !== "production") {
 await assertNotLiveDatabaseOutsideProduction();
 
 const app = express();
+
+// Health check for Railway. The server only listens after the startup checks and
+// migrations below, so a new deploy is not sent traffic until it can answer.
+app.get("/healthz", (_req, res) => {
+  res.status(200).type("text/plain").send("ok");
+});
 
 // Security headers and CORS (must be first)
 configureSecurityHeaders(app);
@@ -383,4 +390,6 @@ app.use((req, res, next) => {
   }, () => {
     log(`serving on port ${port}`);
   });
+
+  installShutdownHandlers(server);
 })();
