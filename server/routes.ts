@@ -12550,6 +12550,13 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         });
       }
       
+      // Change the bot's picture to "Consent confirmed", then "Recording for notes".
+      const { shouldShowConsentConfirmedTile } = await import("@shared/botTile");
+      if (shouldShowConsentConfirmedTile(importData) && importData.recallBotId) {
+        const { showConsentConfirmedTile } = await import("./services/botTile");
+        void showConsentConfirmedTile(importData.recallBotId);
+      }
+
       await storage.updateMeetingImport(importData.id, { 
         consentConfirmed: true,
         // Server time of the press: measured against Recall's recording start when the
@@ -12801,10 +12808,14 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         return res.status(503).json({ message: "Video conferencing integration is not configured" });
       }
 
-      // Deploy the bot
+      // Deploy the bot. Its picture starts on "Awaiting consent", or on "Recording for
+      // notes" when consent was confirmed beforehand or carries over from a rejoin.
+      const consentCarried = continues?.consentConfirmed === true;
+      const { initialBotTileState } = await import("@shared/botTile");
+      const tile = initialBotTileState({ consentMode: resolvedConsentMode, consentConfirmed: consentCarried });
       let bot;
       try {
-        bot = await recallService.createBot(meetingUrl, 'LegalNote');
+        bot = await recallService.createBot(meetingUrl, 'LegalNote', { tile });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         // Surface auth failures as a clear 503 so the frontend shows a readable message
@@ -12815,7 +12826,6 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       }
 
       // Create an import record to track this live session
-      const consentCarried = continues?.consentConfirmed === true;
       const meetingImport = await storage.createMeetingImport({
         userId,
         caseId: continues?.caseId || caseId || undefined,
@@ -13489,6 +13499,12 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         const linkedImport = userImports.find(i => i.preConsentEmailId === consentEmail.id);
         if (linkedImport && status === 'granted' && !linkedImport.consentConfirmed) {
           linkedImportId = linkedImport.id;
+          // Consent given by link during the meeting changes the bot's picture too.
+          const { shouldShowConsentConfirmedTile } = await import("@shared/botTile");
+          if (shouldShowConsentConfirmedTile(linkedImport) && linkedImport.recallBotId) {
+            const { showConsentConfirmedTile } = await import("./services/botTile");
+            void showConsentConfirmedTile(linkedImport.recallBotId);
+          }
           await storage.updateMeetingImport(linkedImport.id, { consentConfirmed: true });
           await storage.createAuditLog({
             eventType: 'consent_attestation',

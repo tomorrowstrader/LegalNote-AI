@@ -632,7 +632,8 @@ export class MeetingSchedulerService {
     try {
       await storage.updateScheduledMeeting(meeting.id, { botStatus: 'waiting' });
 
-      const bot = await recallService.createBot(meeting.meetingUrl, 'LegalNote');
+      // Consent is taken in the meeting, so the bot's picture starts on "Awaiting consent".
+      const bot = await recallService.createBot(meeting.meetingUrl, 'LegalNote', { tile: 'awaiting_consent' });
       const platform = recallService.detectMeetingPlatform(meeting.meetingUrl);
 
       // Participant notice when the linked matter's meeting type means the client is not there.
