@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { MobileViewportSync } from "@/components/MobileViewportSync";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -81,6 +81,8 @@ import ScrollToTop from "@/components/ScrollToTop";
 import { ErrorBoundary, PageErrorBoundary } from "@/components/ErrorBoundary";
 import PublicDemo from "@/pages/PublicDemo";
 import TalkPage from "@/pages/talk/TalkPage";
+import GetStarted from "@/pages/GetStarted";
+import Welcome from "@/pages/Welcome";
 import BookedPage from "@/pages/talk/BookedPage";
 import DemoGenerator from "@/pages/DemoGenerator";
 import MeetingNotesPopout from "@/pages/MeetingNotesPopout";
@@ -118,6 +120,13 @@ function RedirectTo({ to, replace = false }: { to: string; replace?: boolean }) 
   const [, setLocation] = useLocation();
   useEffect(() => { setLocation(to, { replace }); }, [setLocation, to, replace]);
   return null;
+}
+
+/** /pricing: the buy flow while online signup is open, otherwise a conversation (Jazz, 4 Dec 2026). */
+function PricingRedirect() {
+  const { data, isLoading } = useQuery<{ enabled: boolean }>({ queryKey: ["/api/signup/offer"] });
+  if (isLoading) return null;
+  return <RedirectTo to={data?.enabled ? "/get-started" : "/talk"} replace />;
 }
 
 /** Deep link from emails - sign in first, then land on Help & Support. */
@@ -195,7 +204,9 @@ function Router() {
       <Route path="/landing-preview" component={Landing} />
       <Route path="/start" component={CampaignFunnel} />
       {/* Old public price list retired 29 Nov 2026 (it showed plans that no longer exist); prices are shared after a conversation. */}
-      <Route path="/pricing" component={() => <RedirectTo to="/talk" replace />} />
+      <Route path="/pricing" component={PricingRedirect} />
+      <Route path="/get-started" component={GetStarted} />
+      <Route path="/welcome" component={Welcome} />
       <Route path="/security" component={SecurityPage} />
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/terms" component={TermsPage} />
@@ -226,7 +237,9 @@ function Router() {
       ) : isAccessPending ? (
         <>
           <Route path="/access-pending" component={AccessPending} />
-          <Route component={AccessPending} />
+          {/* Self-serve: a signed-in person without access goes to signup (which shows the
+              access-pending screen itself when online signup is closed). */}
+          <Route component={() => <RedirectTo to="/get-started" replace />} />
         </>
       ) : isPendingApproval && !isAdmin ? (
         <>
@@ -298,7 +311,7 @@ function AuthenticatedAppContent() {
   };
 
   // The public showroom and the booking pages show no app chrome, even when signed in.
-  const isChromelessPublicRoute = location.startsWith("/demo/") || location === "/talk" || location === "/booked" || location.startsWith("/call/");
+  const isChromelessPublicRoute = location.startsWith("/demo/") || location === "/talk" || location === "/booked" || location.startsWith("/call/") || location === "/get-started" || location === "/welcome";
   const isNotesPopout = isMeetingNotesPopoutRoute(location) || isMeetingStripRoute(location);
   const isOAuthPopup = isCalendarOAuthPopupWindow();
   const hideAppChrome = isChromelessPublicRoute || isNotesPopout || isFocusMode || isOAuthPopup;

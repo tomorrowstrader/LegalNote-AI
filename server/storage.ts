@@ -860,6 +860,8 @@ export interface IStorage {
   listSubscribedFirms(): Promise<Firm[]>;
   getFirmByProvisionedLeadEmail(email: string): Promise<Firm | undefined>;
   getFirmByStripeCustomerId(customerId: string): Promise<Firm | undefined>;
+  /** Another firm with this SRA number that already took the first-month refund (self-serve abuse guard). */
+  findRefundedFirmBySraNumber(sraNumber: string, excludeFirmId: string): Promise<Firm | undefined>;
   /** Attach user as firm admin when their email matches a pending evaluation provision. */
   claimEvaluationFirmLead(userId: string, email: string | null | undefined): Promise<User | undefined>;
   countFirmSeatUsage(firmId: string): Promise<{ members: number; pendingInvites: number; used: number; limit: number | null }>;
@@ -3031,6 +3033,7 @@ export class MemStorage implements IStorage {
   async listSubscribedFirms(): Promise<Firm[]> { return []; }
   async getFirmByProvisionedLeadEmail(_email: string): Promise<Firm | undefined> { return undefined; }
   async getFirmByStripeCustomerId(_customerId: string): Promise<Firm | undefined> { return undefined; }
+  async findRefundedFirmBySraNumber(_sraNumber: string, _excludeFirmId: string): Promise<Firm | undefined> { return undefined; }
   async claimEvaluationFirmLead(_userId: string, _email: string | null | undefined): Promise<User | undefined> { return undefined; }
   async countFirmSeatUsage(_firmId: string): Promise<{ members: number; pendingInvites: number; used: number; limit: number | null }> {
     return { members: 0, pendingInvites: 0, used: 0, limit: null };
@@ -7231,6 +7234,16 @@ export class DbStorage implements IStorage {
       .select()
       .from(firms)
       .where(eq(firms.stripeCustomerId, customerId))
+      .limit(1);
+    return result[0];
+  }
+
+  async findRefundedFirmBySraNumber(sraNumber: string, excludeFirmId: string): Promise<Firm | undefined> {
+    if (!sraNumber) return undefined;
+    const result = await db
+      .select()
+      .from(firms)
+      .where(and(eq(firms.sraNumber, sraNumber), isNotNull(firms.refundedAt), not(eq(firms.id, excludeFirmId))))
       .limit(1);
     return result[0];
   }

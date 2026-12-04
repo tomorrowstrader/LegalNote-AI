@@ -173,7 +173,12 @@ import {
   BOUTIQUE_MONTHLY_PRICE_ID,
   resolvePromotionCodeId,
   BOUTIQUE_UNIT_AMOUNT_PENCE,
+  cancelAndRefundFirstPayment,
+  cancelAtPeriodEnd,
+  RefundError,
 } from "./services/firmBillingService";
+import { selfServeFirmSchema, selfServeFirmHasAccess } from "@shared/selfServeSignup";
+import { refundEligibility } from "@shared/refundWindow";
 import { allowedBoutiquePriceIds } from "@shared/boutiqueTier";
 import { DailyLimiter, DEMO_LIMITS, cleanDemoName, isPlausibleEmail, normaliseUkMobile, demoLinkFor } from "@shared/demoSendGuard";
 import {
@@ -16927,6 +16932,8 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         subscriptionStatus: firm.subscriptionStatus ?? null,
         subscriptionSeatQuantity: firm.subscriptionSeatQuantity ?? null,
         allowPromotionCodes: true,
+        selfServe: Boolean(firm.selfServeSignupAt),
+        refund: refundEligibility(firm),
       });
     } catch (error) {
       next(error);
@@ -16939,15 +16946,36 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const firm = await storage.getFirm(user.firmId);
       if (!firm) return res.status(404).json({ message: "Firm not found" });
 
-      if (firmHasPaidAccess(firm)) {
+      if (firmHasPaidAccess(firm) || selfServeFirmHasAccess(firm.subscriptionStatus)) {
         return res.status(400).json({ message: "This firm already has an active subscription." });
+      }
+
+      // This route is reachable before the allowlist (for self-serve signup). Anyone else still
+      // needs the access they needed before.
+      const isSelfServe = Boolean(firm.selfServeSignupAt);
+      if (!isSelfServe && !(await resolveUserAccessAllowed(user.id, user.email))) {
+        return res.status(403).json({ message: "Access denied", code: "NOT_ALLOWLISTED" });
+      }
+      let excludeFounding = false;
+      if (isSelfServe) {
+        const { assertSelfServeCheckoutAllowed, SignupError } = await import("./services/selfServeSignupService");
+        try {
+          ({ excludeFounding } = await assertSelfServeCheckoutAllowed(firm));
+        } catch (err) {
+          if (err instanceof SignupError) {
+            return res.status(err.statusCode).json({ message: err.message, code: err.code });
+          }
+          throw err;
+        }
       }
 
       const rawSeats = Number(req.body?.seatQuantity);
       const seats = await storage.countFirmSeatUsage(firm.id);
-      const seatQuantity = Number.isFinite(rawSeats)
-        ? Math.min(500, Math.max(1, Math.floor(rawSeats)))
-        : Math.max(1, seats.used || firm.seatLimit || 1);
+      const seatQuantity = isSelfServe
+        ? Math.min(50, Math.max(1, firm.seatLimit || 1))
+        : Number.isFinite(rawSeats)
+          ? Math.min(500, Math.max(1, Math.floor(rawSeats)))
+          : Math.max(1, seats.used || firm.seatLimit || 1);
 
       const promotionCodeRaw =
         typeof req.body?.promotionCode === "string" ? req.body.promotionCode.trim() : "";
@@ -16963,7 +16991,15 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         promotionCodeId = resolved.promotionCodeId;
       }
 
-      const price = await getBoutiquePrice();
+      const price = await getBoutiquePrice("month", { excludeFounding });
+      if (isSelfServe && price.tier === "legacy") {
+        // Never sell online at the retired £199 price if the founding/list price ids aren't set.
+        console.error("[BILLING] Self-serve checkout refused: founding/list price ids not configured");
+        return res.status(503).json({
+          message: "Online checkout isn't available right now. Please try again later or talk to us.",
+          code: "PRICE_NOT_CONFIGURED",
+        });
+      }
       const customerId = await ensureFirmStripeCustomer({
         firmId: firm.id,
         email: user.email || req.user.claims.email,
@@ -16983,14 +17019,18 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const session = await stripeService.createCheckoutSession({
         customerId,
         priceId: price.priceId,
-        successUrl: `${baseUrl}/subscribe?checkout=success`,
-        cancelUrl: `${baseUrl}/subscribe?checkout=cancel`,
+        successUrl: isSelfServe ? `${baseUrl}/welcome?checkout=success` : `${baseUrl}/subscribe?checkout=success`,
+        cancelUrl: isSelfServe ? `${baseUrl}/get-started?checkout=cancel` : `${baseUrl}/subscribe?checkout=cancel`,
         trialDays: 0,
         quantity: seatQuantity,
         metadata,
         subscriptionMetadata: metadata,
         allowPromotionCodes: !promotionCodeId,
         promotionCodeId,
+        // The first-month refund lives here and in the terms only, never in the selling message.
+        submitMessage: isSelfServe
+          ? "By subscribing you accept the LegalNote Subscription Agreement and Data Processing Agreement. If LegalNote isn't right for your firm, cancel within 30 days of your first payment for a full refund."
+          : undefined,
       });
 
       res.json({ url: session.url });
@@ -17046,6 +17086,162 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       next(error);
     }
   });
+
+  // First-month cancel and refund (self-serve, no LegalNote person involved).
+  app.post("/api/billing/cancel-and-refund", isAuthenticated, requireFirmAdmin, async (req: any, res, next) => {
+    try {
+      if (req.body?.confirm !== true) {
+        return res.status(400).json({ message: "Please confirm the cancellation.", code: "CONFIRM_REQUIRED" });
+      }
+      const user = req.firmAdminUser;
+      try {
+        const result = await cancelAndRefundFirstPayment({
+          firmId: user.firmId,
+          userId: user.id,
+          ipAddress: req.ip,
+          userAgent: req.get("user-agent"),
+        });
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        if (err instanceof RefundError) {
+          return res.status(err.statusCode).json({ message: err.message, code: err.code });
+        }
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/billing/cancel-at-period-end", isAuthenticated, requireFirmAdmin, async (req: any, res, next) => {
+    try {
+      if (req.body?.confirm !== true) {
+        return res.status(400).json({ message: "Please confirm the cancellation.", code: "CONFIRM_REQUIRED" });
+      }
+      const user = req.firmAdminUser;
+      try {
+        res.json({ ok: true, ...(await cancelAtPeriodEnd({ firmId: user.firmId, userId: user.id, ipAddress: req.ip, userAgent: req.get("user-agent") })) });
+      } catch (err) {
+        if (err instanceof RefundError) return res.status(err.statusCode).json({ message: err.message, code: err.code });
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ==================== SELF-SERVE SIGNUP ====================
+  // Reachable before the allowlist (see isAllowlistExemptPath), so each route only touches the
+  // caller's own personal firm shell.
+
+  app.get("/api/signup/offer", generalApiLimiter, async (_req, res, next) => {
+    try {
+      const { isSelfServeSignupEnabled } = await import("./services/selfServeSignupService");
+      const enabled = isSelfServeSignupEnabled();
+      if (!enabled) return res.json({ enabled: false });
+      const price = await getBoutiquePrice().catch(() => null);
+      if (!price || price.tier === "legacy") return res.json({ enabled: false });
+      res.json({ enabled: true, tier: price.tier, unitAmount: price.unitAmount, currency: price.currency, interval: price.interval });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  const sendSignupError = async (res: any, err: unknown) => {
+    const { SignupError } = await import("./services/selfServeSignupService");
+    if (err instanceof SignupError) {
+      res.status(err.statusCode).json({ message: err.message, code: err.code });
+      return true;
+    }
+    return false;
+  };
+
+  app.get("/api/signup/state", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const { getSignupState } = await import("./services/selfServeSignupService");
+      res.json(await getSignupState(req.user.claims.sub));
+    } catch (error) {
+      if (!(await sendSignupError(res, error))) next(error);
+    }
+  });
+
+  app.post("/api/signup/firm", isAuthenticated, dpaSigningLimiter, async (req: any, res, next) => {
+    try {
+      const parsed = selfServeFirmSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          message: "Please check the form and try again.",
+          code: "VALIDATION_ERROR",
+          errors: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const { saveSelfServeFirm } = await import("./services/selfServeSignupService");
+      const firm = await saveSelfServeFirm(req.user.claims.sub, parsed.data);
+      res.json({ ok: true, firmId: firm.id });
+    } catch (error) {
+      if (!(await sendSignupError(res, error))) next(error);
+    }
+  });
+
+  app.get("/api/signup/terms", isAuthenticated, async (_req, res, next) => {
+    try {
+      const { signupTermsDocuments } = await import("./services/selfServeSignupService");
+      res.json(signupTermsDocuments());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/signup/terms", isAuthenticated, dpaSigningLimiter, async (req: any, res, next) => {
+    try {
+      const body = z
+        .object({
+          subscriptionAccepted: z.literal(true),
+          dpaAccepted: z.literal(true),
+          signerTitle: z.string().trim().min(2).max(120),
+        })
+        .safeParse(req.body);
+      if (!body.success) {
+        return res.status(400).json({
+          message: "Tick both boxes and give your job title to continue.",
+          code: "ASSENT_REQUIRED",
+        });
+      }
+      const { acceptSelfServeTerms } = await import("./services/selfServeSignupService");
+      const sealed = await acceptSelfServeTerms({
+        userId: req.user.claims.sub,
+        signerTitle: body.data.signerTitle,
+        req,
+      });
+
+      if (sealed.verifyToken && sealed.dpaContentHash && sealed.evaluationContentHash && sealed.acceptedAt) {
+        try {
+          await sendLegalAgreementAcceptedEmail({
+            to: sealed.email,
+            firmName: sealed.firmName,
+            signerName: sealed.signerName,
+            signerTitle: sealed.signerTitle,
+            evaluationPeriodDays: sealed.evaluationPeriodDays,
+            feeEarnerCount: sealed.feeEarnerCount,
+            acceptedAt: sealed.acceptedAt,
+            acceptanceId: sealed.id,
+            dpaContentHash: sealed.dpaContentHash,
+            evaluationContentHash: sealed.evaluationContentHash,
+            verifyToken: sealed.verifyToken,
+            agreementKind: "subscription",
+          });
+        } catch (emailErr) {
+          console.error("[SIGNUP] Acceptance email failed (acceptance stands):", emailErr);
+        }
+      }
+
+      res.json({ ok: true, acceptanceId: sealed.id, acceptedAt: sealed.acceptedAt?.toISOString() });
+    } catch (error) {
+      if (!(await sendSignupError(res, error))) next(error);
+    }
+  });
+
+  // ==================== END SELF-SERVE SIGNUP ====================
 
   // ==================== END FIRM BILLING ====================
   // Firm evaluation / team value stats (firm admin only)

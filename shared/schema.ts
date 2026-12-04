@@ -62,6 +62,13 @@ export const firms = pgTable("firms", {
   subscriptionSeatQuantity: integer("subscription_seat_quantity"),
   /** When the firm first converted from evaluation (or went paid). */
   convertedAt: timestamp("converted_at"),
+  /** Set when a firm was created through the public self-serve signup (no LegalNote admin step). */
+  selfServeSignupAt: timestamp("self_serve_signup_at"),
+  /** First subscription invoice paid: starts the 30-day first-month refund window. */
+  firstPaidAt: timestamp("first_paid_at"),
+  firstInvoiceId: varchar("first_invoice_id"),
+  /** When the firm took the first-month cancel and refund (one per firm). */
+  refundedAt: timestamp("refunded_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -2152,7 +2159,7 @@ export type DpaSigningEnvelope = typeof dpaSigningEnvelopes.$inferSelect;
  */
 export const legalDocumentSnapshots = pgTable("legal_document_snapshots", {
   contentHash: text("content_hash").primaryKey(),
-  documentSlug: text("document_slug").notNull(), // dpa | evaluation
+  documentSlug: text("document_slug").notNull(), // dpa | evaluation | subscription
   text: text("text").notNull(),
   byteLength: integer("byte_length").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -2195,6 +2202,14 @@ export const legalAgreementAcceptances = pgTable("legal_agreement_acceptances", 
   /** Opaque token for verify/certificate access without a user account. */
   verifyToken: text("verify_token").unique(),
   auditTrailEntryId: varchar("audit_trail_entry_id"),
+  /**
+   * evaluation: DPA + Governed Evaluation Agreement (email-confirmed).
+   * subscription: DPA + Subscription Agreement, accepted in-app by a Google/Microsoft-verified user.
+   * For subscription rows the evaluation* columns hold the Subscription Agreement (the commercial
+   * agreement the DPA relies on), so sealing and verification work unchanged.
+   */
+  agreementKind: text("agreement_kind").notNull().default("evaluation"),
+  firmId: varchar("firm_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

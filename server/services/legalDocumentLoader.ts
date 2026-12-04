@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
-export type LegalDocumentSlug = "dpa" | "evaluation";
+export type LegalDocumentSlug = "dpa" | "evaluation" | "subscription";
 
 export type LoadedLegalDocument = {
   slug: LegalDocumentSlug;
@@ -17,11 +17,14 @@ export type LoadedLegalDocument = {
 export const EXPECTED_LEGAL_MASTER_HASHES: Record<LegalDocumentSlug, string> = {
   dpa: "4395fe00a6f056fe24591a43c7b9370d327350792949cd6e3aece1c2fa2ddcc2",
   evaluation: "0eb5eb8cc21558c3cbdb83ac7bab0698599a26565088c1b6a0cf44f3d7d3e017",
+  // Placeholder until LegalNote supplies the adviser-checked text (self-serve stays off until then).
+  subscription: "9e8b0f66e63ee23fab3f036e9c0dd8b12dba4aac4cb1170eceab28938cef1841",
 };
 
 const MASTER_RELATIVE_PATHS: Record<LegalDocumentSlug, string> = {
   dpa: "docs/legal/masters/DATA_PROCESSING_AGREEMENT.md",
   evaluation: "docs/legal/masters/GOVERNED_EVALUATION_AGREEMENT.md",
+  subscription: "docs/legal/masters/SUBSCRIPTION_AGREEMENT.md",
 };
 
 const cacheByHash = new Map<string, LoadedLegalDocument>();

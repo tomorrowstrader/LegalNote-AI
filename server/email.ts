@@ -2845,8 +2845,12 @@ export async function sendLegalAgreementAcceptedEmail(params: {
   dpaContentHash: string;
   evaluationContentHash: string;
   verifyToken: string;
+  /** subscription: self-serve firms (Subscription Agreement in place of the Evaluation Agreement). */
+  agreementKind?: 'evaluation' | 'subscription';
 }): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const baseUrl = getLegalNoteEmailBaseUrl();
+  const isSubscription = params.agreementKind === 'subscription';
+  const agreementName = isSubscription ? 'Subscription Agreement' : 'Governed Evaluation Agreement';
   const certificateUrl = `${baseUrl}/legal/acceptance/${params.acceptanceId}?token=${encodeURIComponent(params.verifyToken)}`;
   const verifyUrl = `${baseUrl}/api/legal-acceptances/${params.acceptanceId}/verify?token=${encodeURIComponent(params.verifyToken)}`;
   const acceptedUtc = params.acceptedAt.toISOString();
@@ -2858,15 +2862,15 @@ export async function sendLegalAgreementAcceptedEmail(params: {
     bodyHtml: `
       <h2>Agreements accepted</h2>
       <p>Dear ${escapeHtmlEmail(params.signerName)},</p>
-      <p>This email confirms that <strong>${escapeHtmlEmail(params.firmName)}</strong> has accepted LegalNote&apos;s Data Processing Agreement and Governed Evaluation Agreement.</p>
+      <p>This email confirms that <strong>${escapeHtmlEmail(params.firmName)}</strong> has accepted LegalNote&apos;s Data Processing Agreement and ${agreementName}.</p>
       <div class="meta">
         <p style="margin:0 0 8px"><strong>Signatory:</strong> ${escapeHtmlEmail(params.signerName)}, ${escapeHtmlEmail(params.signerTitle)}</p>
         <p style="margin:0 0 8px"><strong>Accepted at (UTC):</strong> ${acceptedUtc}</p>
-        <p style="margin:0 0 8px"><strong>Evaluation Period:</strong> ${params.evaluationPeriodDays} days</p>
+        ${isSubscription ? '' : `<p style="margin:0 0 8px"><strong>Evaluation Period:</strong> ${params.evaluationPeriodDays} days</p>`}
         <p style="margin:0 0 8px"><strong>Fee Earner Count:</strong> ${params.feeEarnerCount}</p>
         <p style="margin:0 0 8px"><strong>Acceptance ID:</strong> <code>${escapeHtmlEmail(params.acceptanceId)}</code></p>
         <p style="margin:0 0 8px"><strong>DPA content hash:</strong> <code>${escapeHtmlEmail(params.dpaContentHash)}</code></p>
-        <p style="margin:0"><strong>Evaluation content hash:</strong> <code>${escapeHtmlEmail(params.evaluationContentHash)}</code></p>
+        <p style="margin:0"><strong>${isSubscription ? 'Subscription Agreement' : 'Evaluation'} content hash:</strong> <code>${escapeHtmlEmail(params.evaluationContentHash)}</code></p>
       </div>
       <p>LegalNote retains the exact text corresponding to each hash so the accepted version can be reproduced.</p>
       <p style="text-align:center;margin:28px 0;">
@@ -2882,7 +2886,9 @@ export async function sendLegalAgreementAcceptedEmail(params: {
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: params.to,
       replyTo: 'legal@legalnote.ai',
-      subject: 'LegalNote — Executed DPA and Evaluation Agreement acceptance',
+      subject: isSubscription
+        ? 'LegalNote: your accepted DPA and Subscription Agreement'
+        : 'LegalNote — Executed DPA and Evaluation Agreement acceptance',
       html: emailHtml,
     });
     if (!result.success) {
