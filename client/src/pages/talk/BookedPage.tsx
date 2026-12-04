@@ -49,34 +49,21 @@ export default function BookedPage() {
   }, []);
 
   return (
-    <div className="lnb">
+    <div className="lnb lnb-booked">
       <header className="lnb-in lnb-nav">
         <a href="/" aria-label="LegalNote home">
           <Logo variant="wordmark" size="md" tone="light" />
         </a>
       </header>
 
-      <main className="lnb-in" style={{ display: "flex", flexDirection: "column", gap: 32, paddingBlock: "clamp(24px,5vw,56px)" }}>
-        <section style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 18 }}>
-          <div className="lnb-seal" aria-hidden><Check size={34} strokeWidth={1.6} /></div>
+      <main className="lnb-in lnb-booked-main">
+        <section className="lnb-booked-hero">
+          <div className="lnb-seal" aria-hidden><Check size={26} strokeWidth={1.6} /></div>
           <span className="lnb-cap">Booked</span>
-          <h1 className="lnb-disp lnb-h1" style={{ maxWidth: 820 }}>
+          <h1 className="lnb-disp lnb-h1">
             Thank you. <em className="lnb-gilt" style={{ fontStyle: "normal" }}>You're booked in.</em>
           </h1>
           {when && <span className="lnb-cursorline">{when} · {platform} · {minutes} minutes</span>}
-        </section>
-
-        <div className="lnb-rule" aria-hidden><span /><i /><span /></div>
-
-        {/* Two or four cards sit in a 2-column grid, three in a row, so a row is never left half empty. */}
-        <section className={`lnb-tiles${tiles.length === 2 ? " two" : tiles.length === 4 ? " four" : ""}`}>
-          {tiles.map(([title, body], i) => (
-            <article key={title} className="lnb-paper lnb-tile">
-              <span className="lnb-tile-n">{String(i + 1).padStart(2, "0")}</span>
-              <h2 className="lnb-disp lnb-h3">{title}</h2>
-              <p className="lnb-sm">{body}</p>
-            </article>
-          ))}
         </section>
 
         <section className="lnb-wg lnb-next">
@@ -102,6 +89,18 @@ export default function BookedPage() {
             </a>
           </div>
         </section>
+
+        {/* All the next steps sit in one row, so the whole page fits on one screen. */}
+        <section className="lnb-tiles lnb-booked-tiles" style={{ ["--n" as string]: tiles.length } as React.CSSProperties}>
+          {tiles.map(([title, body], i) => (
+            <article key={title} className="lnb-paper lnb-tile">
+              <span className="lnb-tile-n">{String(i + 1).padStart(2, "0")}</span>
+              <h2 className="lnb-disp lnb-h3">{title}</h2>
+              <p className="lnb-sm">{body}</p>
+            </article>
+          ))}
+        </section>
+
       </main>
 
       <footer className="lnb-foot">
