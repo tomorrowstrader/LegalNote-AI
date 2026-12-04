@@ -121,6 +121,27 @@ async function recoverSessionRequest(sessionId: string): Promise<RecoveryResult>
   return result;
 }
 
+/** An empty recording older than this, with nothing on the server or this device, is cleared quietly. */
+const EMPTY_SESSION_GRACE_MS = 10 * 60 * 1000;
+
+/**
+ * A recording that started but saved no audio anywhere: no chunks on the server and none in this
+ * browser (for example, stopped within seconds, or the tab closed before the first chunk). There is
+ * nothing to recover, so it is discarded instead of being shown as "interrupted".
+ */
+async function isEmptyAbandoned(session: { id: string; chunksReceived: number; lastActivityAt: string }): Promise<boolean> {
+  if (session.chunksReceived > 0) return false;
+  const last = new Date(session.lastActivityAt).getTime();
+  if (!Number.isFinite(last) || Date.now() - last < EMPTY_SESSION_GRACE_MS) return false;
+  const local = await indexedDBBackup.getSessionChunks(session.id).catch(() => null);
+  return local !== null && local.length === 0;
+}
+
+async function discardEmptySession(sessionId: string) {
+  await indexedDBBackup.clearSession(sessionId).catch(() => {});
+  await fetch(`/api/audio/recover-session/${sessionId}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
+}
+
 export function RecordingRecoveryModal({ open, onOpenChange }: RecordingRecoveryModalProps) {
   const [localSessions, setLocalSessions] = useState<StoredSession[]>([]);
   const [recovering, setRecovering] = useState<string | null>(null);
@@ -130,16 +151,43 @@ export function RecordingRecoveryModal({ open, onOpenChange }: RecordingRecovery
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const { data: serverSessions = [], isLoading, refetch } = useQuery<IncompleteSession[]>({
+  const { data: rawServerSessions = [], isLoading, refetch } = useQuery<IncompleteSession[]>({
     queryKey: ["/api/audio/incomplete-sessions"],
     enabled: open,
   });
+  const [emptyIds, setEmptyIds] = useState<Set<string>>(new Set());
+  const serverSessions = rawServerSessions.filter((s) => !emptyIds.has(s.id));
+
+  // Clear recordings that never saved any audio, rather than listing them as 0:00 / 0 chunks.
+  useEffect(() => {
+    if (!open || rawServerSessions.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const empty: string[] = [];
+      for (const s of rawServerSessions) {
+        if (await isEmptyAbandoned(s)) empty.push(s.id);
+      }
+      if (cancelled || empty.length === 0) return;
+      setEmptyIds((prev) => new Set([...Array.from(prev), ...empty]));
+      await Promise.all(empty.map(discardEmptySession));
+      queryClient.invalidateQueries({ queryKey: ["/api/audio/incomplete-sessions"] });
+    })();
+    return () => { cancelled = true; };
+  }, [open, rawServerSessions]);
 
   useEffect(() => {
     if (open) {
       setDiscardConfirmId(null);
-      indexedDBBackup.getInterruptedSessions().then(sessions => {
-        setLocalSessions(sessions);
+      indexedDBBackup.getInterruptedSessions().then(async sessions => {
+        const keep: StoredSession[] = [];
+        for (const ls of sessions) {
+          if (ls.chunksStored <= 0 && await isEmptyAbandoned({ id: ls.id, chunksReceived: 0, lastActivityAt: new Date(ls.lastActivityAt).toISOString() })) {
+            await indexedDBBackup.clearSession(ls.id).catch(() => {});
+          } else {
+            keep.push(ls);
+          }
+        }
+        setLocalSessions(keep);
       });
     }
   }, [open]);
@@ -517,6 +565,7 @@ export function useRecordingRecovery(enabled: boolean = true) {
         ]);
 
         const needsManualIds = new Set<string>();
+        const emptyIds = new Set<string>();
         let autoRecovered = 0;
 
         // Option A: auto-recover server sessions with contiguous durable chunks
@@ -524,7 +573,12 @@ export function useRecordingRecovery(enabled: boolean = true) {
           autoRecoveringRef.current = true;
           for (const session of serverSessions) {
             if (session.chunksReceived <= 0) {
-              needsManualIds.add(session.id);
+              if (await isEmptyAbandoned(session)) {
+                await discardEmptySession(session.id);
+                emptyIds.add(session.id);
+              } else {
+                needsManualIds.add(session.id);
+              }
               continue;
             }
 
@@ -567,9 +621,19 @@ export function useRecordingRecovery(enabled: boolean = true) {
           autoRecoveringRef.current = false;
         }
 
+        // Local-only sessions that never stored any audio: clear them too
+        for (const ls of localSessions) {
+          if (serverSessions.some((ss) => ss.id === ls.id)) continue;
+          if (await isEmptyAbandoned({ id: ls.id, chunksReceived: ls.chunksStored, lastActivityAt: new Date(ls.lastActivityAt).toISOString() })) {
+            await indexedDBBackup.clearSession(ls.id).catch(() => {});
+            emptyIds.add(ls.id);
+          }
+        }
+
         // Local-only sessions, or server sessions that need backfill / have gaps
         const unresolvedServer = serverSessions.filter((s) => needsManualIds.has(s.id));
         const unresolvedLocal = localSessions.filter((ls) => {
+          if (emptyIds.has(ls.id)) return false;
           const matchedServer = serverSessions.find((ss) => ss.id === ls.id);
           if (!matchedServer) return true; // local-only
           return needsManualIds.has(ls.id); // server still needs manual help
