@@ -12982,7 +12982,28 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         return res.status(404).json({ message: "Bot not found" });
       }
 
-      const bot = await recallService.getBot(botId);
+      // If Recall can't be reached or no longer has the bot (for example after its retention period),
+      // still answer from our own record so the app can show the real state instead of "Joining" forever.
+      let bot: Awaited<ReturnType<typeof recallService.getBot>>;
+      try {
+        bot = await recallService.getBot(botId);
+      } catch (recallError) {
+        console.warn(`[recall] status check failed for bot ${botId}; answering from the import record`);
+        return res.json({
+          importId: importRecord.id,
+          botId,
+          botStatus: importRecord.botStatus || null,
+          subCode: null,
+          importStatus: importRecord.status,
+          errorMessage: importRecord.errorMessage || null,
+          recallUnavailable: true,
+          statusLabel: null,
+          participants: [],
+          meetingTitle: null,
+          consentMode: importRecord.consentMode || 'pre_confirmed',
+          consentConfirmed: importRecord.consentConfirmed,
+        });
+      }
       const botStatusCode = recallService.getBotStatusCode(bot);
       const subCode = recallService.getBotSubCode(bot);
 

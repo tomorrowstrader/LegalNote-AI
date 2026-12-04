@@ -93,7 +93,7 @@ function phaseFromStatuses(
   }
   if (importStatus === "completed") return "complete";
   if (importStatus === "awaiting_assignment") return "awaiting_assignment";
-  if (importStatus === "transcribing" || importStatus === "pending") return "processing";
+  if (importStatus === "transcribing" || importStatus === "pending" || importStatus === "downloading") return "processing";
   if (botStatus === "fatal") return "error";
   if (botStatus === "left_user_cancelled" || botStatus === "left_consent_declined") return "error";
   if (botStatus === "call_ended" || botStatus === "done" || botStatus === "recording_done") return "ended";
@@ -103,12 +103,27 @@ function phaseFromStatuses(
   return "joining";
 }
 
+/** A session older than this is never real: meetings end, and the bot leaves, long before. */
+const MAX_SESSION_AGE_MS = 6 * 60 * 60 * 1000;
+/** Consecutive failed status checks (5 seconds apart) before the widget stops claiming the call is live. */
+const MAX_POLL_FAILURES = 12;
+
+/** The server says this bot's meeting is over or gone: nothing left to cancel or stop. */
+function isSessionGone(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  return /^(404|409):/.test(raw) || /no longer active|bot not found/i.test(raw);
+}
+
 function readStoredSession(): LiveBotSession | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LiveBotSession;
     if (!parsed?.botId || !parsed?.importId) return null;
+    if (!parsed.startedAt || Date.now() - parsed.startedAt > MAX_SESSION_AGE_MS) {
+      sessionStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -219,13 +234,19 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
       queryClient.invalidateQueries({ queryKey: ["/api/recall/meetings"] });
       return { success: true, errorMessage: data.errorMessage || undefined };
     } catch (err: any) {
+      if (isSessionGone(err)) {
+        // Already over on the server (it ended, failed or was processed): clear the stale widget instead of an error.
+        clearSession();
+        queryClient.invalidateQueries({ queryKey: ["/api/recall/meetings"] });
+        return { success: true, errorMessage: "This meeting had already ended, so there was nothing to cancel. Check Case Files for any recording." };
+      }
       const msg = getApiErrorMessage(err, "Could not cancel LegalNote");
       setErrorMessage(msg);
       return { success: false, errorMessage: msg };
     } finally {
       setCancelling(false);
     }
-  }, [session]);
+  }, [session, clearSession]);
 
   const stopSession = useCallback(async () => {
     if (!session?.botId) return { success: false, errorMessage: "No active session" };
@@ -248,13 +269,18 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
       queryClient.invalidateQueries({ queryKey: ["/api/recall/meetings"] });
       return { success: true };
     } catch (err: any) {
+      if (isSessionGone(err)) {
+        clearSession();
+        queryClient.invalidateQueries({ queryKey: ["/api/recall/meetings"] });
+        return { success: true };
+      }
       const msg = getApiErrorMessage(err, "Could not stop LegalNote");
       setErrorMessage(msg);
       return { success: false, errorMessage: msg };
     } finally {
       setStopping(false);
     }
-  }, [session]);
+  }, [session, clearSession]);
 
   // Elapsed timer while session is active and not terminal
   useEffect(() => {
@@ -275,9 +301,13 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session?.botId) return;
 
+    let failures = 0;
     const poll = async () => {
       try {
         const data = await apiRequest<BotPollResponse>("GET", `/api/recall/bot/${session.botId}`);
+        // Counts as a failed check while Recall can't confirm the bot, so a vanished bot can't stay "live" forever.
+        failures = (data as { recallUnavailable?: boolean }).recallUnavailable ? failures + 1 : 0;
+        if (failures >= MAX_POLL_FAILURES && data.importStatus === "live") throw new Error("recall unavailable");
         setBotStatus(data.botStatus);
         setImportStatus(data.importStatus);
         if (data.subCode) setSubCode(data.subCode);
@@ -312,8 +342,17 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
             queryClient.invalidateQueries({ queryKey: [`/api/cases/${session.caseId}/documents`] });
           }
         }
-      } catch {
-        // Ignore transient poll errors
+      } catch (err) {
+        // A bot the server no longer knows: clear it. Otherwise ignore brief blips, but stop the
+        // "Joining call" timer counting forever if status checks keep failing.
+        if (/^404:/.test(err instanceof Error ? err.message : "")) { clearSession(); return; }
+        if (!/recall unavailable/.test(err instanceof Error ? err.message : "")) failures += 1;
+        if (failures >= MAX_POLL_FAILURES && pollRef.current) {
+          setImportStatus("failed");
+          setErrorMessage("Lost contact with this meeting. Check Case Files for any recording, then close this.");
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+        }
       }
     };
 
@@ -322,7 +361,7 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [session?.botId, session?.caseId]);
+  }, [session?.botId, session?.caseId, clearSession]);
 
   const value = useMemo(
     () => ({
