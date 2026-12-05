@@ -1539,8 +1539,8 @@ export function ScheduledMeetingsViewer() {
   };
 
   const { data: connections, isPending: isConnectionsPending } = useQuery<{
-    google: { connected: boolean; needsReconnect?: boolean; email?: string };
-    outlook?: { connected: boolean; needsReconnect?: boolean; email?: string };
+    google: { connected: boolean; needsReconnect?: boolean; reconnectReason?: string; email?: string };
+    outlook?: { connected: boolean; needsReconnect?: boolean; reconnectReason?: string; email?: string };
   }>({
     queryKey: ["/api/oauth/connections"],
   });
@@ -1553,6 +1553,9 @@ export function ScheduledMeetingsViewer() {
     : connections?.outlook?.needsReconnect
       ? "outlook"
       : null;
+  /** Microsoft switched Outlook off for that account: reconnecting won't work until IT restores it. */
+  const outlookSwitchedOff =
+    reconnectProvider === "outlook" && connections?.outlook?.reconnectReason === "outlook_unavailable";
 
   const tabCounts = useMemo(() => {
     const counts: Record<MeetingTimeTab, number> = {
@@ -1734,11 +1737,16 @@ export function ScheduledMeetingsViewer() {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
               <div>
                 <p className="font-medium">
-                  Your {reconnectProvider === "google" ? "Google" : "Outlook"} Calendar needs reconnecting
+                  {outlookSwitchedOff
+                    ? "Outlook has been switched off for your connected Microsoft account"
+                    : `Your ${reconnectProvider === "google" ? "Google" : "Outlook"} Calendar needs reconnecting`}
                 </p>
                 <p className="text-muted-foreground">
-                  It stopped accepting LegalNote's access, so new meetings can't be added to it and meetings
-                  you add there won't appear here. It takes under a minute.
+                  LegalNote can't see meetings in this calendar, so the meeting bot won't join them and new
+                  meetings can't be added to it.{" "}
+                  {outlookSwitchedOff
+                    ? "The Microsoft 365 subscription may have ended, or your IT team turned off LegalNote's access. Ask IT to restore it, then reconnect."
+                    : "Reconnecting takes under a minute."}
                 </p>
               </div>
             </div>

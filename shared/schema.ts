@@ -628,6 +628,8 @@ export const calendarIntegrations = pgTable("calendar_integrations", {
   lastSyncAt: timestamp("last_sync_at"),
   /** Set when Google/Microsoft refused the saved sign-in; cleared when tokens are saved again. */
   needsReconnectSince: timestamp("needs_reconnect_since"),
+  /** Why: "expired" (reconnect fixes it) or "outlook_unavailable" (IT must restore Outlook first). */
+  needsReconnectReason: text("needs_reconnect_reason"),
   /** One reconnect email per outage; cleared with needsReconnectSince. */
   reconnectEmailSentAt: timestamp("reconnect_email_sent_at"),
 }, (table) => ({
@@ -1290,6 +1292,7 @@ export const insertCalendarIntegrationSchema = createInsertSchema(calendarIntegr
   id: true,
   connectedAt: true,
   needsReconnectSince: true,
+  needsReconnectReason: true,
   reconnectEmailSentAt: true,
 }).extend({
   userId: z.string().min(1), // Replit Auth IDs are not UUIDs

@@ -23,7 +23,9 @@ describe("reportCalendarTokenFailure", () => {
       to: "solicitor@example.test",
       firstName: "Sam",
       providerName: "Google",
+      reason: "expired",
     });
+    expect(storage.markCalendarIntegrationNeedsReconnect).toHaveBeenCalledWith("u1", "google", "expired");
   });
 
   it("reads the reason from Google's response body too", async () => {
@@ -54,5 +56,18 @@ describe("reportCalendarTokenFailure", () => {
     await expect(
       reportCalendarTokenFailure(storage, "u1", "outlook", new Error("AADSTS700082: expired"), { sendReconnectEmail: vi.fn() }),
     ).resolves.toBe(true);
+  });
+});
+
+describe("reportCalendarTokenFailure for a disabled Microsoft tenant", () => {
+  it("records Outlook as switched off and says so in the email", async () => {
+    const storage = fakeStorage([true]);
+    const sendReconnectEmail = vi.fn(async () => ({ success: true }));
+    const err = new Error(
+      "Microsoft token refresh failed: AADSTS500014: The service principal for resource 'https://outlook.office365.com/' is disabled.",
+    );
+    expect(await reportCalendarTokenFailure(storage, "u1", "outlook", err, { sendReconnectEmail })).toBe(true);
+    expect(storage.markCalendarIntegrationNeedsReconnect).toHaveBeenCalledWith("u1", "outlook", "outlook_unavailable");
+    expect(sendReconnectEmail).toHaveBeenCalledWith(expect.objectContaining({ providerName: "Outlook", reason: "outlook_unavailable" }));
   });
 });

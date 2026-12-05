@@ -3389,17 +3389,25 @@ export async function sendCalendarReconnectEmail(params: {
   to: string;
   firstName: string | null;
   providerName: 'Google' | 'Outlook';
+  reason?: 'expired' | 'outlook_unavailable';
 }): Promise<{ success: boolean; error?: string }> {
   const baseUrl = process.env.APP_URL?.replace(/\/$/, '') || 'https://legalnote.ai';
   const calendarName = `${params.providerName} Calendar`;
+  const outlookOff = params.reason === 'outlook_unavailable';
+  const causeHtml = outlookOff
+    ? `<p>Microsoft has switched Outlook off for the account you connected to LegalNote. This usually means the Microsoft 365 subscription for that account has ended, or your IT team has turned off LegalNote's access.</p>`
+    : `<p>${calendarName} has stopped accepting LegalNote's access to your calendar. This happens when access is removed in your account settings, your password changes, or the connection expires.</p>`;
+  const fixHtml = outlookOff
+    ? `<p>Please ask your IT team to restore Outlook for that account, then click <strong>Reconnect</strong> on your LegalNote dashboard. If you now use a different account, disconnect Outlook in Settings and connect the new one.</p>`
+    : `<p>Reconnecting takes under a minute: open LegalNote and click <strong>Reconnect</strong> on your dashboard.</p>`;
   const emailHtml = wrapLegalNoteBrandedEmail({
     eyebrow: 'Reconnect your calendar',
     footerNote: 'You are receiving this because your calendar is connected to LegalNote.',
     bodyHtml: `
       <p>Hi ${escapeHtmlEmail(params.firstName || 'there')},</p>
-      <p>${calendarName} has stopped accepting LegalNote's access to your calendar. This happens when access is removed in your account settings, your password changes, or the connection expires.</p>
-      <p>Until you reconnect, LegalNote cannot add new meetings to your calendar or pick up meetings you add there.</p>
-      <p>Reconnecting takes under a minute: open LegalNote and click <strong>Reconnect</strong> on your dashboard.</p>
+      ${causeHtml}
+      <p>Until this is fixed, LegalNote will not pick up meetings from this calendar, so the meeting bot won't join them, and LegalNote cannot add new meetings to it.</p>
+      ${fixHtml}
       <p><a href="${baseUrl}/">Open LegalNote</a></p>
     `,
   });
