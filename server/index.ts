@@ -1,4 +1,5 @@
 import "./loadEnv";
+import { proxySafeStatus } from "./proxySafeStatus";
 import "./logSanitize";
 import express, { type Request, Response, NextFunction } from "express";
 import { runMigrations } from 'stripe-replit-sync';
@@ -243,6 +244,8 @@ app.post(
 
 // Now apply JSON middleware for all other routes
 app.use(express.json());
+// Cloudflare swaps a 502/504 for its own page; keep API error messages readable.
+app.use("/api", proxySafeStatus);
 app.use(express.urlencoded({ extended: false }));
 
 app.use((req, res, next) => {

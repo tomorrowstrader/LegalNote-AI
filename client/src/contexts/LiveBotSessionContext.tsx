@@ -223,10 +223,8 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
         errorMessage?: string;
         importStatus?: string;
       }>("POST", `/api/recall/bot/${session.botId}/cancel`, {});
-      setImportStatus("failed");
-      setBotStatus("left_user_cancelled");
-      setErrorMessage(data.errorMessage || "Cancelled - LegalNote left before the meeting started.");
-      setPanelOpen(true);
+      // The solicitor chose this: the widget's toast confirms it. No "not captured" alarm.
+      clearSession();
       if (session.caseId) {
         queryClient.invalidateQueries({ queryKey: [`/api/cases/${session.caseId}`] });
         queryClient.invalidateQueries({ queryKey: [`/api/cases/${session.caseId}/live-import`] });
@@ -308,6 +306,12 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
         // Counts as a failed check while Recall can't confirm the bot, so a vanished bot can't stay "live" forever.
         failures = (data as { recallUnavailable?: boolean }).recallUnavailable ? failures + 1 : 0;
         if (failures >= MAX_POLL_FAILURES && data.importStatus === "live") throw new Error("recall unavailable");
+        // Cancelled on purpose (from the widget, another tab, or by cancelling the meeting):
+        // nothing went wrong, so close quietly instead of reporting a meeting not captured.
+        if (data.importStatus === "failed" && data.botStatus === "left_user_cancelled") {
+          clearSession();
+          return;
+        }
         setBotStatus(data.botStatus);
         setImportStatus(data.importStatus);
         if (data.subCode) setSubCode(data.subCode);

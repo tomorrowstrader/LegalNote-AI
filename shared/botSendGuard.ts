@@ -61,3 +61,18 @@ export function activeBotRefusalMessage(imp: { botStatus: string | null | undefi
     ? "LegalNote is already waiting to be admitted. Let it in from your meeting."
     : "LegalNote is already in this meeting.";
 }
+
+/** Plain English for the solicitor when Recall won't create the bot. */
+export function recallRefusalMessage(raw: string): string {
+  const text = (raw || "").replace(/\s+/g, " ").trim();
+  if (/meeting_url|invalid url|not a valid|unsupported/i.test(text)) {
+    return "LegalNote can't join that link. Copy the meeting link from the invite and try again.";
+  }
+  if (/\b429\b|rate limit|too many/i.test(text)) {
+    return "LegalNote's meeting service is busy. Please try again in a minute.";
+  }
+  const reason = text.length > 160 ? `${text.slice(0, 157)}...` : text;
+  return reason
+    ? `LegalNote couldn't be sent to this meeting (${reason}). Please try again in a moment.`
+    : "LegalNote couldn't be sent to this meeting. Please try again in a moment.";
+}
