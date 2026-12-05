@@ -787,7 +787,8 @@ export class MeetingSchedulerService {
         meeting,
         error instanceof Error ? error.message : 'Bot deployment failed',
       );
-      return { success: false, reason: 'LegalNote could not be sent to the meeting. Please try again in a moment.' };
+      const { recallRefusalMessage } = await import('@shared/botSendGuard');
+      return { success: false, reason: recallRefusalMessage(error instanceof Error ? error.message : '') };
     }
   }
 

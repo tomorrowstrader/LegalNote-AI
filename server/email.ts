@@ -3799,3 +3799,26 @@ export async function sendDiscoveryBookingOwnerNotification(params: {
     html,
   });
 }
+
+/** Urgent ops alert: Recall.ai is out of credit, so no meeting bot can join. */
+export async function sendRecallOutOfCreditAlertEmail(): Promise<{ success: boolean; error?: string }> {
+  const emailHtml = wrapLegalNoteBrandedEmail({
+    eyebrow: 'Service alert',
+    footerNote: 'Sent at most once an hour while it lasts.',
+    bodyHtml: `
+      <h2>Meeting bots can't join</h2>
+      <p>Recall.ai refused to create a bot: insufficient credit balance.</p>
+      <p>No LegalNote bot can join any meeting until the Recall account is topped up.</p>
+    `,
+  });
+  try {
+    return await sendEmail({
+      from: 'LegalNote\u2122 <noreply@legalnote.ai>',
+      to: 'support@legalnote.ai',
+      subject: "Urgent: Recall.ai is out of credit, meeting bots can't join",
+      html: emailHtml,
+    });
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}

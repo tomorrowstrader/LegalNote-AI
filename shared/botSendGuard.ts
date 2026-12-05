@@ -65,6 +65,9 @@ export function activeBotRefusalMessage(imp: { botStatus: string | null | undefi
 /** Plain English for the solicitor when Recall won't create the bot. */
 export function recallRefusalMessage(raw: string): string {
   const text = (raw || "").replace(/\s+/g, " ").trim();
+  if (/insufficient credit|\b402\b/i.test(text)) {
+    return "LegalNote can't send its bot to meetings right now because of a problem with its meeting service account. The LegalNote team has been alerted. Please record this meeting another way for now.";
+  }
   if (/meeting_url|invalid url|not a valid|unsupported/i.test(text)) {
     return "LegalNote can't join that link. Copy the meeting link from the invite and try again.";
   }

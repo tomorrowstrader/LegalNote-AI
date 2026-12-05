@@ -212,6 +212,20 @@ export class RecallService {
     botName: string = 'LegalNote',
     options: { tile?: BotTileState } = {},
   ): Promise<RecallBotResponse> {
+    try {
+      return await this.createBotWithFallback(meetingUrl, botName, options);
+    } catch (err) {
+      const { isRecallOutOfCredit, alertRecallOutOfCredit } = await import("../recallCreditAlert");
+      if (isRecallOutOfCredit(err)) void alertRecallOutOfCredit();
+      throw err;
+    }
+  }
+
+  private async createBotWithFallback(
+    meetingUrl: string,
+    botName: string,
+    options: { tile?: BotTileState },
+  ): Promise<RecallBotResponse> {
     if (options.tile) {
       try {
         return await this.postBot(meetingUrl, botName, options.tile);
@@ -220,7 +234,7 @@ export class RecallService {
         // Any refusal of the request itself (not a network or auth failure) is retried
         // without the picture, so a picture problem can never stop a bot joining.
         const status = (err as { status?: number }).status;
-        const refused = status === 400 || status === 413 || status === 422 || /video|image|jpeg|b64/i.test(msg);
+        const refused = status !== 402 && (status === 400 || status === 413 || status === 422 || /video|image|jpeg|b64/i.test(msg));
         if (!refused) throw err;
         console.warn(`[Recall.ai] Bot picture refused, sending the bot without it: ${msg}`);
       }
