@@ -61,8 +61,8 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   const [busy, setBusy] = useState<MarkedMomentKind | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [justFlagged, setJustFlagged] = useState<MarkedMomentKind | null>(null);
-  // For a fee earner with a pen, the strip is the handwriting bar: the pen first, the flags
-  // smaller, and the typed note one tap away.
+  // For a fee earner with a pen, the strip is the handwriting bar: the pen, and a typed note
+  // one tap away. No flag buttons: nothing to manage during the meeting.
   const penUser = usePen().access;
   const [typing, setTyping] = useState(false);
 
@@ -145,7 +145,36 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         </>
       )}
 
-      {live && (
+      {/* With a pen, the handwriting is the solicitor's own marking: no flag buttons to manage. */}
+      {live && penUser && (
+        typing ? (
+          <form
+            className="lns-noteform"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (note.trim()) void flag("note", note);
+            }}
+          >
+            <input
+              className="lns-input"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Quick note (optional)"
+              maxLength={500}
+              data-testid="input-strip-note"
+            />
+            <button type="submit" className="lns-btn lns-btn-esp" disabled={!note.trim() || busy !== null} data-testid="button-strip-note-add">
+              Add
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="lns-textlink" onClick={() => setTyping(true)} data-testid="button-strip-type-note">
+            Type a note instead
+          </button>
+        )
+      )}
+
+      {live && !penUser && (
         <>
           <div className="lns-rule" aria-hidden="true">
             <span />
@@ -156,9 +185,9 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
             <p className="lns-disp">
               Flag <span className="lns-gilt">this moment</span>
             </p>
-            {!penUser && <p className="lns-sm">Press as it&apos;s said. The note records it accurately.</p>}
+            <p className="lns-sm">Press as it&apos;s said. The note records it accurately.</p>
           </div>
-          <div className="lns-flags" data-small={penUser ? "1" : undefined}>
+          <div className="lns-flags">
             {FLAGS.map(({ kind, icon: Icon }) => (
               <button
                 key={kind}
@@ -176,23 +205,16 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
               </button>
             ))}
           </div>
-          {!penUser && (
-            <a
-              className="lns-flag lns-wg"
-              href={`/write?importId=${importId}&window=1`}
-              target="_blank"
-              rel="noopener"
-              data-testid="link-strip-write"
-            >
-              <span className="lns-flag-ic"><PenLine /></span>
-              Write by hand
-            </a>
-          )}
-          {penUser && !typing ? (
-            <button type="button" className="lns-textlink" onClick={() => setTyping(true)} data-testid="button-strip-type-note">
-              Type a note instead
-            </button>
-          ) : (
+          <a
+            className="lns-flag lns-wg"
+            href={`/write?importId=${importId}&window=1`}
+            target="_blank"
+            rel="noopener"
+            data-testid="link-strip-write"
+          >
+            <span className="lns-flag-ic"><PenLine /></span>
+            Write by hand
+          </a>
           <form
             className="lns-noteform"
             onSubmit={(e) => {
@@ -217,7 +239,6 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
               Add
             </button>
           </form>
-          )}
         </>
       )}
 
@@ -266,7 +287,11 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         </div>
       )}
 
-      <p className="lns-foot">Only what was said is recorded. Flags help LegalNote find it.</p>
+      <p className="lns-foot">
+        {penUser
+          ? "Only what was said is recorded. Your handwriting is kept exactly as written."
+          : "Only what was said is recorded. Flags help LegalNote find it."}
+      </p>
     </div>
   );
 }

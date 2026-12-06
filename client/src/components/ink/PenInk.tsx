@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef } from "react";
 import { drawStrokes, PAGE_UNITS_H, PAGE_UNITS_W, type PendingStroke } from "@/lib/ink";
 import { penSession } from "@/lib/penSession";
 
-/** Page units shown in "lines" mode: about five lines of handwriting. */
-const LINES_WINDOW = 260;
+/** Page units shown in "lines" mode: about eight lines of handwriting. */
+const LINES_WINDOW = 420;
 
 /** Where to look in "lines" mode: the latest lines, cropped to the writing, at a readable size. */
 function linesView(strokes: PendingStroke[], w: number) {
@@ -36,7 +36,20 @@ function linesView(strokes: PendingStroke[], w: number) {
  * The page the pen is writing, drawn as it is written. "page" shows the whole sheet; "lines"
  * shows only the latest lines at a readable size, for the slim meeting strip.
  */
-export function PenInk({ mode = "page", hint, className }: { mode?: "page" | "lines"; hint?: string; className?: string }) {
+export function PenInk({
+  mode = "page",
+  hint,
+  className,
+  minHeight = 90,
+  maxHeight = 200,
+}: {
+  mode?: "page" | "lines";
+  hint?: string;
+  className?: string;
+  /** "lines" mode: the drawing area's height range in pixels. */
+  minHeight?: number;
+  maxHeight?: number;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
 
@@ -50,7 +63,7 @@ export function PenInk({ mode = "page", hint, className }: { mode?: "page" | "li
     const strokes = penSession.activeStrokes();
     if (hintRef.current) hintRef.current.style.display = strokes.length ? "none" : "";
     const v = mode === "lines" ? linesView(strokes, w) : null;
-    const h = v ? Math.max(90, Math.min(200, v.height)) : Math.round((w * PAGE_UNITS_H) / PAGE_UNITS_W);
+    const h = v ? Math.max(minHeight, Math.min(maxHeight, v.height)) : Math.round((w * PAGE_UNITS_H) / PAGE_UNITS_W);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -67,7 +80,7 @@ export function PenInk({ mode = "page", hint, className }: { mode?: "page" | "li
     } else {
       drawStrokes(ctx, strokes, w, "#2E221B");
     }
-  }, [mode]);
+  }, [mode, minHeight, maxHeight]);
 
   useEffect(() => {
     redraw();

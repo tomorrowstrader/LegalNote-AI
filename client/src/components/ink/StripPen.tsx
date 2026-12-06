@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { PenLine } from "lucide-react";
 import "./ink.css";
 import "@/components/meetingStrip.css";
 import type { InkTarget } from "@/lib/ink";
@@ -24,7 +25,10 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
   return (
     <div className="lnw lnw-inline" data-testid="strip-pen">
       <div className="lnw-row lnw-row-between">
-        <p className="lns-disp" style={{ margin: 0 }}>
+        <p className="lns-disp" style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="lns-flag-ic" aria-hidden>
+            <PenLine />
+          </span>
           Your <span className="lns-gilt">pen</span>
         </p>
         <span className="lnw-sm">
@@ -43,7 +47,8 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
 
       {usable && (
         <>
-          <PenInk mode="lines" className="lnw-lines" hint="Write in the notebook. The latest lines appear here." />
+          {/* Your own handwriting, drawn as you write: the latest lines, large enough to read. */}
+          <PenInk mode="lines" className="lnw-lines" minHeight={320} maxHeight={460} hint="Write in the notebook. Your handwriting appears here as you write." />
           <div className="lnw-row lnw-row-between">
             <p className="lnw-sm" style={{ flex: 1, minWidth: 0 }} data-testid="strip-pen-into">
               Into <strong>{pen.into.unfiled ? "Unfiled pages" : pen.into.label || "this meeting"}</strong>

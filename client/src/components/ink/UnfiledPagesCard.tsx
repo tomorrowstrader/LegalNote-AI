@@ -91,13 +91,13 @@ function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => v
 const plainFirstLine = (page: InkPageView) =>
   page.lines[0] ? struckParts(page.lines[0].text).map((p) => p.text).join("") : "";
 
-/** "Written 14:52–14:57 during 'Smith completion call'": the meeting the pen pages fall in, to confirm. */
+/** "Written 14:52 to 14:57 during 'Smith completion call'": the meeting the pen pages fall in, to confirm. */
 function suggestionText(page: InkPageView): string | null {
   const s = page.suggestedTarget;
   if (!s) return null;
   const from = page.firstWrittenAt ? format(new Date(page.firstWrittenAt), "HH:mm") : null;
   const to = page.lastWrittenAt ? format(new Date(page.lastWrittenAt), "HH:mm") : null;
-  const when = from ? `Written ${from}${to && to !== from ? `–${to}` : ""}` : "Written";
+  const when = from ? `Written ${from}${to && to !== from ? ` to ${to}` : ""}` : "Written";
   return s.afterEnd ? `${when}, just after '${s.title}' ended` : `${when} during '${s.title}'`;
 }
 
