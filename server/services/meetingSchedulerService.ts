@@ -31,7 +31,7 @@ import {
 } from '@shared/liveBotLifecycle';
 import { isInManualJoinWindow } from '@shared/meetingBotRejoin';
 import type { MeetingImport } from '@shared/schema';
-import { isReceivedCalendarMeeting, withCalendarOrganizer } from '@shared/meetingAttendees';
+import { emailConsentAtJoin, isReceivedCalendarMeeting, withCalendarOrganizer } from '@shared/meetingAttendees';
 import { consentScriptFor } from '@shared/matterKinds';
 import { activeBotRefusalMessage, isBotStillActive, isSameMeetingLink } from '@shared/botSendGuard';
 import { initialBotTileState } from '@shared/botTile';
@@ -624,7 +624,7 @@ export class MeetingSchedulerService {
       await storage.updateMeetingImport(meeting.meetingImportId, {
         status: 'failed',
         botStatus: botLeft ? 'left_consent_declined' : 'consent_declined',
-        errorMessage: 'Recording declined by email - bot removed from call',
+        errorMessage: 'Recording declined by email - LegalNote left the call',
         consentConfirmed: false,
       });
     }
@@ -707,7 +707,7 @@ export class MeetingSchedulerService {
     if (!meeting.meetingUrl) {
       console.error(`[MEETING_SCHEDULER] No meeting URL for meeting ${meeting.id}`);
       await storage.updateScheduledMeeting(meeting.id, { botStatus: 'failed' });
-      await this.notifyRecordingFailure(meeting, 'No meeting URL available for the bot to join');
+      await this.notifyRecordingFailure(meeting, 'No meeting link available for LegalNote to join');
       return { success: false, reason: 'This meeting has no join link. Add it in Edit Meeting, then try again.' };
     }
 
@@ -765,9 +765,20 @@ export class MeetingSchedulerService {
     try {
       await storage.updateScheduledMeeting(meeting.id, { botStatus: 'waiting' });
 
-      // Consent is taken in the meeting, so the picture starts on "Awaiting consent",
+      // Consent everyone gave by email before the meeting counts, so it isn't asked for again.
+      // Otherwise it is taken in the meeting, and the picture starts on "Awaiting consent",
       // unless this is a rejoin where consent was already given.
-      const tile = initialBotTileState({ consentMode: 'in_meeting', consentConfirmed: continues?.consentConfirmed });
+      let emailConsent: ReturnType<typeof emailConsentAtJoin> = { approved: false, linkTo: undefined };
+      try {
+        emailConsent = emailConsentAtJoin(await storage.getPreConsentEmailsByUser(meeting.userId), meeting);
+      } catch (err) {
+        console.warn(`[MEETING_SCHEDULER] Could not check consent emails for meeting ${meeting.id}:`, err);
+      }
+      const consentByEmail = emailConsent.approved && !continues?.consentConfirmed;
+      const tile = initialBotTileState({
+        consentMode: consentByEmail ? 'pre_confirmed' : 'in_meeting',
+        consentConfirmed: continues?.consentConfirmed || consentByEmail,
+      });
       const bot = await recallService.createBot(meeting.meetingUrl, 'LegalNote', { tile });
       const platform = recallService.detectMeetingPlatform(meeting.meetingUrl);
 
@@ -800,12 +811,31 @@ export class MeetingSchedulerService {
         meetingTitle: meeting.title,
         status: 'live',
         botStatus: recallService.getBotStatusCode(bot) || 'joining',
-        consentConfirmed: consentCarried,
-        consentMode: 'in_meeting',
+        consentConfirmed: consentCarried || consentByEmail,
+        consentMode: consentByEmail ? 'pre_confirmed' : 'in_meeting',
+        preConsentEmailId: consentByEmail ? emailConsent.linkTo?.id : undefined,
         consentScript: (continues?.consentScript as 'client' | 'participant' | null | undefined) || consentScript,
         scheduledMeetingId: meeting.id,
         continuesImportId: continues?.id,
       });
+
+      if (consentByEmail && emailConsent.linkTo) {
+        // Same record as consent given by link during a meeting.
+        await storage.createAuditLog({
+          eventType: 'consent_attestation',
+          userId: meeting.userId,
+          caseId: meetingImport.caseId || undefined,
+          ipAddress: 'server-process',
+          metadata: {
+            importId: meetingImport.id,
+            attestationType: 'digital_consent_link',
+            consentEmailId: emailConsent.linkTo.id,
+            source: 'pre_consent_email_at_join',
+            scheduledMeetingId: meeting.id,
+          },
+          severity: 'info',
+        });
+      }
 
       await storage.updateScheduledMeeting(meeting.id, {
         recallBotId: bot.id,
@@ -856,7 +886,7 @@ export class MeetingSchedulerService {
       await storage.updateScheduledMeeting(meeting.id, { botStatus: 'failed' });
       await this.notifyRecordingFailure(
         meeting,
-        error instanceof Error ? error.message : 'Bot deployment failed',
+        error instanceof Error ? error.message : 'LegalNote could not be sent to the meeting',
       );
       const { recallRefusalMessage } = await import('@shared/botSendGuard');
       return { success: false, reason: recallRefusalMessage(error instanceof Error ? error.message : '') };

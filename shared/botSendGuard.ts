@@ -62,11 +62,36 @@ export function activeBotRefusalMessage(imp: { botStatus: string | null | undefi
     : "LegalNote is already in this meeting.";
 }
 
-/** Plain English for the solicitor when Recall won't create the bot. */
+/** Shown to the solicitor when LegalNote's service account is out of credit. */
+export const SERVICE_CREDIT_MESSAGE =
+  "LegalNote can't join meetings right now because its service account has insufficient credit. The LegalNote team has been alerted. Please record this meeting another way for now.";
+
+export const SUPPORT_EMAIL = "support@legalnote.ai";
+
+/** Whether a message shown to the solicitor is the insufficient-credit one. */
+export function isServiceCreditMessage(message: string | null | undefined): boolean {
+  return !!message && message.includes("insufficient credit");
+}
+
+/** A ready-written email to support about LegalNote not joining, for a one-click link. */
+export function supportEmailLink(meetingTitle?: string | null): string {
+  const subject = "LegalNote couldn't join my meeting";
+  const body = [
+    "Hello,",
+    "",
+    `LegalNote couldn't join ${meetingTitle ? `my meeting "${meetingTitle}"` : "my meeting"} because of insufficient credit.`,
+    "Please let me know when it is working again.",
+    "",
+    "Thank you",
+  ].join("\n");
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** Plain English for the solicitor when the meeting service won't send LegalNote. */
 export function recallRefusalMessage(raw: string): string {
   const text = (raw || "").replace(/\s+/g, " ").trim();
   if (/insufficient credit|\b402\b/i.test(text)) {
-    return "LegalNote can't send its bot to meetings right now because of a problem with its meeting service account. The LegalNote team has been alerted. Please record this meeting another way for now.";
+    return SERVICE_CREDIT_MESSAGE;
   }
   if (/meeting_url|invalid url|not a valid|unsupported/i.test(text)) {
     return "LegalNote can't join that link. Copy the meeting link from the invite and try again.";

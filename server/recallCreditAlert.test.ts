@@ -22,7 +22,7 @@ describe("Recall out of credit", () => {
 
   it("tells the solicitor plainly, without blaming the link", () => {
     const msg = recallRefusalMessage("Insufficient credit balance to add a bot.");
-    expect(msg).toMatch(/meeting service account/);
+    expect(msg).toMatch(/insufficient credit/);
     expect(msg).not.toMatch(/link|URL/);
   });
 });

@@ -16,6 +16,7 @@ type ImportPoll = {
   consentScript?: string | null;
   consentScriptStartedAt?: string | null;
   consentConfirmedAt?: string | null;
+  preConsentEmailId?: string | null;
   status: string;
 };
 
@@ -163,7 +164,9 @@ export function InMeetingConsentPanel({
   // Once confirmed the time is fixed: the server's time of the press, else the timer's
   // value at the press. Never the running timer, which would keep counting.
   const confirmedAt = confirmedAtLabel(importData?.consentConfirmedAt);
-  const consentDoneLabel = confirmedAt
+  const consentDoneLabel = importData?.preConsentEmailId && !confirmedAt && consentRecordedElapsed == null
+    ? "Consent given by email."
+    : confirmedAt
     ? `Verbal consent confirmed at ${confirmedAt}.`
     : consentRecordedElapsed != null
       ? `Verbal consent confirmed ${formatElapsed(consentRecordedElapsed)} into the recording.`

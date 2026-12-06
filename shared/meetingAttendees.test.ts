@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  emailConsentAtJoin,
   attendeeDisplayName,
   consentEmailsForMeeting,
   consentRecipientOptions,
@@ -109,5 +110,35 @@ describe("meetingConsentStatus", () => {
 
   it("ignores emails that failed to send", () => {
     expect(meetingConsentStatus([reply("granted"), reply("awaiting", "failed")])).toBe("approved");
+  });
+});
+
+describe("emailConsentAtJoin", () => {
+  const meeting = { meetingUrl: "https://meet.google.com/abc", startTime: "2026-12-06T10:00:00Z", preConsentEmailId: null };
+  const email = (id: string, consentResponseStatus: string, over: Record<string, unknown> = {}) => ({
+    id,
+    recipientEmail: `${id}@example.com`,
+    meetingUrl: "https://meet.google.com/abc",
+    scheduledMeetingTime: "2026-12-06T10:00:00Z",
+    consentResponseStatus,
+    emailStatus: "sent",
+    ...over,
+  });
+
+  it("counts consent when everyone asked agreed", () => {
+    const r = emailConsentAtJoin([email("a", "granted"), email("b", "granted")], meeting);
+    expect(r.approved).toBe(true);
+    expect(r.linkTo?.id).toBe("a");
+  });
+  it("does not count it while someone has not answered", () => {
+    expect(emailConsentAtJoin([email("a", "granted"), email("b", "awaiting")], meeting).approved).toBe(false);
+  });
+  it("ignores emails for another meeting", () => {
+    const other = email("a", "granted", { scheduledMeetingTime: "2026-12-07T10:00:00Z" });
+    expect(emailConsentAtJoin([other], meeting)).toEqual({ approved: false, linkTo: undefined });
+  });
+  it("uses the meeting's own consent email when the link does not match", () => {
+    const r = emailConsentAtJoin([email("a", "granted", { meetingUrl: null })], { ...meeting, preConsentEmailId: "a" });
+    expect(r.approved).toBe(true);
   });
 });

@@ -11937,7 +11937,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
       const botNotDone = importRecord.botStatus && !['done', 'recording_done', 'call_ended', 'fatal'].includes(importRecord.botStatus);
       if (importRecord.status === 'live' && botNotDone) {
-        return res.status(400).json({ message: "The bot is still in the meeting. Processing will start automatically when it finishes." });
+        return res.status(400).json({ message: "LegalNote is still in the meeting. Processing will start automatically when it finishes." });
       }
 
       await storage.updateMeetingImport(importId, { status: 'pending' });
@@ -12679,7 +12679,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       await storage.updateMeetingImport(importData.id, {
         status: 'failed',
         botStatus: botLeft ? 'left_consent_declined' : (importData.botStatus || 'consent_declined'),
-        errorMessage: 'Client declined consent — bot removed from call',
+        errorMessage: 'Client declined consent - LegalNote left the call',
         consentConfirmed: false,
       });
 
@@ -13403,7 +13403,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         if (!abandon.abandoned) {
           await storage.updateMeetingImport(importRecord.id, {
             status: 'failed',
-            errorMessage: 'The bot encountered an unrecoverable error during the meeting.',
+            errorMessage: 'LegalNote ran into an error it could not recover from during the meeting.',
           });
         }
       }

@@ -125,7 +125,7 @@ export const USER_CANCELLED_LIVE_BOT_MESSAGE =
   "Cancelled - LegalNote left before the meeting started. No recording was captured.";
 
 export const CONSENT_DECLINED_LIVE_BOT_MESSAGE =
-  "Client declined consent - bot removed from call";
+  "Client declined consent - LegalNote left the call";
 
 /** Import error messages that mean processing will never complete. */
 export function isTerminalImportFailureMessage(message: string | null | undefined): boolean {

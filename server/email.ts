@@ -3406,7 +3406,7 @@ export async function sendCalendarReconnectEmail(params: {
     bodyHtml: `
       <p>Hi ${escapeHtmlEmail(params.firstName || 'there')},</p>
       ${causeHtml}
-      <p>Until this is fixed, LegalNote will not pick up meetings from this calendar, so the meeting bot won't join them, and LegalNote cannot add new meetings to it.</p>
+      <p>Until this is fixed, LegalNote will not pick up meetings from this calendar, so LegalNote won't join them, and LegalNote cannot add new meetings to it.</p>
       ${fixHtml}
       <p><a href="${baseUrl}/">Open LegalNote</a></p>
     `,
@@ -3808,22 +3808,23 @@ export async function sendDiscoveryBookingOwnerNotification(params: {
   });
 }
 
-/** Urgent ops alert: Recall.ai is out of credit, so no meeting bot can join. */
+/** Urgent ops alert: LegalNote's service account is out of credit, so LegalNote can't join any meeting. */
 export async function sendRecallOutOfCreditAlertEmail(): Promise<{ success: boolean; error?: string }> {
   const emailHtml = wrapLegalNoteBrandedEmail({
     eyebrow: 'Service alert',
     footerNote: 'Sent at most once an hour while it lasts.',
     bodyHtml: `
-      <h2>Meeting bots can't join</h2>
-      <p>Recall.ai refused to create a bot: insufficient credit balance.</p>
-      <p>No LegalNote bot can join any meeting until the Recall account is topped up.</p>
+      <h2>LegalNote can't join meetings</h2>
+      <p>LegalNote has insufficient credit balance, so it can't join any meeting until the balance is topped up.</p>
+      <p><strong>What to do:</strong> top up the credit balance in the meeting service's billing page, and check that automatic top-up is on with a working card.</p>
+      <p>Solicitors who try to join see a message saying the LegalNote team has been alerted, with a button to email support.</p>
     `,
   });
   try {
     return await sendEmail({
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: 'support@legalnote.ai',
-      subject: "Urgent: Recall.ai is out of credit, meeting bots can't join",
+      subject: "Urgent: LegalNote has insufficient credit and can't join meetings",
       html: emailHtml,
     });
   } catch (error) {

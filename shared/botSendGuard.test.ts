@@ -65,3 +65,18 @@ describe("recallRefusalMessage", () => {
     expect(msg).toMatch(/^LegalNote couldn't be sent to this meeting/);
   });
 });
+
+describe("support email for insufficient credit", () => {
+  it("recognises the credit message and never names the meeting service", async () => {
+    const { recallRefusalMessage, isServiceCreditMessage } = await import("./botSendGuard");
+    const msg = recallRefusalMessage("Recall API error: 402 Insufficient credit balance to add a bot");
+    expect(isServiceCreditMessage(msg)).toBe(true);
+    expect(msg).not.toMatch(/recall|bot/i);
+  });
+  it("writes a ready email to support with the meeting name", async () => {
+    const { supportEmailLink } = await import("./botSendGuard");
+    const link = supportEmailLink("Dec 6th Test Meeting 1");
+    expect(link.startsWith("mailto:support@legalnote.ai?subject=")).toBe(true);
+    expect(decodeURIComponent(link)).toContain('my meeting "Dec 6th Test Meeting 1"');
+  });
+});

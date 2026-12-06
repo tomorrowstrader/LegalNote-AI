@@ -641,7 +641,7 @@ export async function processBotRecording(
         status: 'failed',
         errorMessage:
           abandon.errorMessage ||
-          'Recording not available - the call may have been too short or the bot was not admitted',
+          'Recording not available - the call may have been too short or LegalNote was not admitted',
       });
       return;
     }
@@ -746,7 +746,7 @@ export async function processBotRecording(
         status: 'failed',
         errorMessage:
           abandon.errorMessage ||
-          'Recording not available - the call may have been too short or the bot was not admitted',
+          'Recording not available - the call may have been too short or LegalNote was not admitted',
       });
       return;
     }
@@ -1036,7 +1036,7 @@ export async function checkLiveImports(): Promise<void> {
           await storage.updateMeetingImport(imp.id, {
             botStatus: 'fatal',
             status: 'failed',
-            errorMessage: 'Bot encountered an unrecoverable error',
+            errorMessage: 'LegalNote ran into an error it could not recover from',
           });
           try {
             await storage.createAuditLog({
@@ -1049,7 +1049,7 @@ export async function checkLiveImports(): Promise<void> {
                 botId: imp.recallBotId,
                 reason: subCode
                   ? `Bot fatal error (${subCode})`
-                  : 'Bot encountered an unrecoverable error',
+                  : 'LegalNote ran into an error it could not recover from',
                 source: 'recall_bot',
               },
               severity: 'warning',

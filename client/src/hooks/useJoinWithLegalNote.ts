@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { createElement, useState } from "react";
+import { ToastAction } from "@/components/ui/toast";
+import { isServiceCreditMessage, supportEmailLink } from "@shared/botSendGuard";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { askForMeetingAlerts } from "@/lib/meetingAlerts";
@@ -95,10 +97,22 @@ export function useJoinWithLegalNote() {
       } else {
         if (meetingTab && !meetingUrl) meetingTab.close();
         closeMeetingStrip();
+        const message = getApiErrorMessage(error, "Please try again in a moment.");
         toast({
           title: "LegalNote couldn't join",
-          description: getApiErrorMessage(error, "Please try again in a moment."),
+          description: message,
           variant: "destructive",
+          // Out of credit: one click opens a ready-written email to support.
+          ...(isServiceCreditMessage(message)
+            ? {
+                duration: 20000,
+                action: createElement(
+                  ToastAction,
+                  { altText: "Email support", asChild: true },
+                  createElement("a", { href: supportEmailLink(meeting.title) }, "Email support"),
+                ),
+              }
+            : {}),
         });
       }
     } finally {

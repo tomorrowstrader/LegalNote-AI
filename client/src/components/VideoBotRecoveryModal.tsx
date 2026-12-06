@@ -183,7 +183,7 @@ function statusLabel(imp: IncompleteVideoImport): string {
   if (imp.status === "pending") return "Ready to process";
   if (imp.status === "live") {
     const done = ["done", "recording_done", "call_ended"].includes(imp.botStatus || "");
-    return done ? "Call ended - ready to process" : "Bot still in meeting";
+    return done ? "Call ended - ready to process" : "LegalNote still in meeting";
   }
   return imp.status;
 }

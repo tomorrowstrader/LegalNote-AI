@@ -919,11 +919,11 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
       return apiRequest('POST', `/api/scheduled-meetings/${meeting.id}/deploy-bot`);
     },
     onSuccess: () => {
-      toast({ title: "Bot deployed", description: "The recording bot is joining the meeting." });
+      toast({ title: "LegalNote is joining", description: "LegalNote is joining the meeting." });
       queryClient.invalidateQueries({ queryKey: ['/api/scheduled-meetings'] });
     },
     onError: (error: any) => {
-      toast({ title: "Failed to deploy bot", description: error.message, variant: "destructive" });
+      toast({ title: "LegalNote couldn't join", description: error.message, variant: "destructive" });
     },
   });
   
@@ -1213,7 +1213,7 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
                       ) : (
                         <Bot className="w-3 h-3 mr-1" />
                       )}
-                      Deploy Bot
+                      Send LegalNote
                     </Button>
                   )}
                   
@@ -1290,7 +1290,7 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
                           data-testid={`menu-deploy-bot-${meeting.id}`}
                         >
                           <Bot className="w-4 h-4 mr-2" />
-                          Deploy Bot
+                          Send LegalNote
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem
@@ -1747,7 +1747,7 @@ export function ScheduledMeetingsViewer() {
                     : `Your ${reconnectProvider === "google" ? "Google" : "Outlook"} Calendar needs reconnecting`}
                 </p>
                 <p className="text-muted-foreground">
-                  LegalNote can't see meetings in this calendar, so the meeting bot won't join them and new
+                  LegalNote can't see meetings in this calendar, so LegalNote won't join them and new
                   meetings can't be added to it.{" "}
                   {outlookSwitchedOff
                     ? "The Microsoft 365 subscription may have ended, or your IT team turned off LegalNote's access. Ask IT to restore it, then reconnect."

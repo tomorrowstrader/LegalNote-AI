@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { isServiceCreditMessage, supportEmailLink } from "@shared/botSendGuard";
 import {
   Select,
   SelectContent,
@@ -168,7 +169,7 @@ const STATUS_LABELS: Record<string, string> = {
   in_call_recording: "Recording in progress",
   call_ended: "Call ended - collecting recording",
   done: "Recording complete",
-  fatal: "Bot encountered an error",
+  fatal: "LegalNote ran into an error",
   left_consent_declined: "Left call - consent declined",
   left_user_cancelled: "Cancelled",
 };
@@ -320,7 +321,7 @@ export function LiveBotModal({
             setStep("error");
             setErrorMessage(
               data.errorMessage ||
-                "The bot was unable to join or record the meeting. Please check the meeting URL and try again.",
+                "LegalNote was unable to join or record the meeting. Please check the meeting link and try again.",
             );
           }
 
@@ -379,7 +380,7 @@ export function LiveBotModal({
       toast({
         title: "You can close this page if needed",
         description:
-          "The Recall bot keeps recording in the meeting, but you'll lose the live status view until you return.",
+          "LegalNote keeps recording in the meeting, but you'll lose the live status view until you return.",
         duration: 7000,
       });
       setLeaveNoticeShown(true);
@@ -626,7 +627,7 @@ export function LiveBotModal({
       display = display.replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim();
       const isHtmlPage = display.toLowerCase().includes("doctype") || display.toLowerCase().includes("we couldn");
       if (!display || isHtmlPage || display.length > 300) {
-        display = "Failed to deploy the bot. Please check the meeting URL and try again. If the problem persists, contact support.";
+        display = "LegalNote couldn't join. Please check the meeting link and try again. If the problem persists, contact support.";
       }
       setStep("error");
       setErrorMessage(display);
@@ -661,8 +662,8 @@ export function LiveBotModal({
         toast({
           title: left ? "LegalNote is leaving the call" : "Consent declined",
           description: left
-            ? "Client declined consent. The bot is being removed from the meeting now - you don't need to eject it manually."
-            : "Consent decline was recorded. If the bot is still visible, remove it from the meeting or contact support.",
+            ? "Client declined consent. LegalNote is leaving the meeting now, so you don't need to remove it."
+            : "Consent decline was recorded. If LegalNote is still in the meeting, remove it or contact support.",
           duration: 6000,
         });
       }
@@ -754,7 +755,7 @@ export function LiveBotModal({
         status === "in_call_not_recording" ||
         !status;
       toast({
-        title: waiting ? "LegalNote still waiting" : "Bot still running",
+        title: waiting ? "LegalNote still waiting" : "LegalNote still recording",
         description: waiting
           ? "LegalNote is still trying to join. Use Cancel LegalNote on the status pill if the meeting won’t start."
           : "LegalNote is still recording. Watch the status pill in the bottom-right - it will update when the call ends and notes are produced.",
@@ -885,10 +886,10 @@ export function LiveBotModal({
               </DialogTitle>
               <DialogDescription className="mt-0.5 text-[11px] text-muted-foreground">
                 {deferCaseAssignment
-                  ? "Send the LegalNote bot to join your video call. You can assign the recording to a matter after the call ends."
+                  ? "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."
                   : caseTitle || selectedCaseTitle
-                    ? `Send the LegalNote bot to join your video call and record it for "${caseTitle || selectedCaseTitle}"`
-                    : "Send the LegalNote bot to join your video call. You can assign the recording to a matter after the call ends."}
+                    ? `Send LegalNote to join your video call and record it for "${caseTitle || selectedCaseTitle}"`
+                    : "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."}
               </DialogDescription>
             </div>
           </div>
@@ -900,10 +901,10 @@ export function LiveBotModal({
             </DialogTitle>
             <DialogDescription>
               {deferCaseAssignment
-                ? "Send the LegalNote bot to join your video call. You can assign the recording to a matter after the call ends."
+                ? "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."
                 : caseTitle || selectedCaseTitle
-                  ? `Send the LegalNote bot to join your video call and record it for "${caseTitle || selectedCaseTitle}"`
-                  : "Send the LegalNote bot to join your video call. You can assign the recording to a matter after the call ends."}
+                  ? `Send LegalNote to join your video call and record it for "${caseTitle || selectedCaseTitle}"`
+                  : "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."}
             </DialogDescription>
           </DialogHeader>
         )}
@@ -1587,7 +1588,7 @@ export function LiveBotModal({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-destructive font-medium">Client declined consent - LegalNote is leaving</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      The refusal has been logged. The bot is being removed from the call automatically. No attendance note will be produced from this session.
+                      The refusal has been logged. LegalNote is leaving the call automatically. No attendance note will be produced from this session.
                     </p>
                   </div>
                 </div>
@@ -1617,7 +1618,7 @@ export function LiveBotModal({
             )}
 
             <Button variant="outline" className="w-full" onClick={handleClose} data-testid="button-close-live">
-              {consentDeclined ? "Close" : "Close panel (bot stays active)"}
+              {consentDeclined ? "Close" : "Close panel (LegalNote stays in the call)"}
             </Button>
           </div>
         )}
@@ -1996,6 +1997,11 @@ export function LiveBotModal({
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>{errorMessage}</AlertDescription>
             </Alert>
+            {isServiceCreditMessage(errorMessage) && (
+              <Button asChild className="w-full" data-testid="button-email-support">
+                <a href={supportEmailLink(caseTitle || selectedCaseTitle || null)}>Email support</a>
+              </Button>
+            )}
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={resetState} data-testid="button-try-again">
                 Try again

@@ -2202,7 +2202,7 @@ export default function CaseDetail() {
                     {liveImport.status === 'live' && (
                       liveImport.botStatus === 'done' || liveImport.botStatus === 'recording_done'
                         ? 'Recording ready to process'
-                        : 'Bot recording in progress'
+                        : 'LegalNote recording in progress'
                     )}
                   </p>
                   <p className="text-sm text-muted-foreground mt-0.5">
@@ -2211,7 +2211,7 @@ export default function CaseDetail() {
                     {(liveImport.status === 'pending' || (liveImport.status === 'live' && (liveImport.botStatus === 'done' || liveImport.botStatus === 'recording_done')))
                       && 'The recording is available — click to transcribe and produce documents.'}
                     {liveImport.status === 'live' && liveImport.botStatus !== 'done' && liveImport.botStatus !== 'recording_done'
-                      && 'The bot is still in the meeting. Processing will start automatically once it finishes.'}
+                      && 'LegalNote is still in the meeting. Processing will start automatically once it finishes.'}
                   </p>
                 </div>
                 {(liveImport.status === 'pending' || liveImport.status === 'failed' || (liveImport.status === 'live' && (liveImport.botStatus === 'done' || liveImport.botStatus === 'recording_done'))) && (

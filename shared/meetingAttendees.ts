@@ -128,3 +128,24 @@ export function meetingConsentStatus(
     ? "approved"
     : "sent";
 }
+
+/**
+ * Consent emails for a meeting, at the moment LegalNote joins it. `approved` is true only when
+ * everyone asked has agreed by email, so it is not asked for again in the meeting. `linkTo` is the
+ * email the recording is linked to, so an answer that arrives during the meeting still counts.
+ */
+export function emailConsentAtJoin<T extends ConsentEmailRef & { id: string }>(
+  emails: T[],
+  meeting: { meetingUrl: string | null; startTime: Date | string; preConsentEmailId?: string | null },
+): { approved: boolean; linkTo: T | undefined } {
+  let matched = consentEmailsForMeeting(emails, meeting);
+  if (matched.length === 0 && meeting.preConsentEmailId) {
+    matched = emails.filter((e) => e.id === meeting.preConsentEmailId);
+  }
+  const approved = matched.length > 0 && meetingConsentStatus(matched) === "approved";
+  const linkTo =
+    matched.find((e) => e.id === meeting.preConsentEmailId) ??
+    matched.find((e) => e.consentResponseStatus === "granted") ??
+    matched[0];
+  return { approved, linkTo };
+}
