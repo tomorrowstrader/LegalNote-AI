@@ -98,6 +98,7 @@ import { isMeetingNotesPopoutRoute } from "@/lib/meetingNotesPopout";
 import { markSignedIn, wasSignedInThisTab } from "@/lib/authSession";
 import { signInRedirectFor } from "@shared/signedInRoutes";
 import { isCalendarOAuthPopupWindow } from "@/lib/calendarOAuthBridge";
+import { usePageRevealOnInteraction } from "@/lib/revealOnInteraction";
 
 const publicComplianceBadgeVisible = isFeatureVisible("publicComplianceBadge");
 const POST_LOGIN_COOKIE = "ln_post_login";
@@ -432,6 +433,8 @@ function AuthenticatedApp() {
 }
 
 function App() {
+  // Content revealed by a click (an expanded section, a confirm box) scrolls into view app-wide.
+  usePageRevealOnInteraction();
   return (
     <ErrorBoundary variant="app">
       <QueryClientProvider client={queryClient}>

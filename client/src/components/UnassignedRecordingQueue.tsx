@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarCheck, Loader2, PlusCircle, Trash2, Video } from "lucide-react";
+import { CalendarCheck, CheckCircle2, Loader2, PlusCircle, Trash2, Video } from "lucide-react";
 import type { Case, Client, PracticeArea } from "@shared/schema";
 import { PRACTICE_AREAS, PRACTICE_AREA_LABELS } from "@shared/schema";
 import { isClientMatterKind, MATTER_KIND_LABELS, type MatterKind } from "@shared/matterKinds";
@@ -78,6 +78,10 @@ export function UnassignedRecordingQueue({
   const [existingPracticeArea, setExistingPracticeArea] = useState<PracticeArea | "">("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteReason, setDeleteReason] = useState("");
+  // Shown at the top after a recording is filed or deleted, so the move to the next one is obvious.
+  const [notice, setNotice] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const firstShownRef = useRef<string | null>(null);
 
   const { data: cases = [] } = useQuery<Case[]>({
     queryKey: ["/api/cases"],
@@ -90,6 +94,29 @@ export function UnassignedRecordingQueue({
 
   const index = Math.max(0, visible.findIndex((recording) => recording.id === cursorId));
   const current = visible[index] ?? visible[0];
+  // Progress counts every recording in this run, so it never resets after a delete.
+  const total = recordings.length;
+  const handled = recordings.filter((recording) => doneIds.has(recording.id)).length;
+  const position = Math.min(total, handled + index + 1);
+  const remainingAfterThis = Math.max(0, visible.length - 1);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  // When the next recording opens, bring the top of the modal back into view.
+  useEffect(() => {
+    if (!current) return;
+    if (firstShownRef.current === null) {
+      firstShownRef.current = current.id;
+      return;
+    }
+    const scroller = rootRef.current?.closest('[role="dialog"]') as HTMLElement | null;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    scroller?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  }, [current?.id]);
 
   useEffect(() => {
     if (visible.length === 0 && recordings.length > 0 && !finishedRef.current) {
@@ -185,9 +212,14 @@ export function UnassignedRecordingQueue({
       }
       invalidate();
       setDoneIds((prev) => new Set(prev).add(variables.importId));
+      const left = remainingAfterThis;
+      if (left > 0) setNotice(`Filed. LegalNote is producing the attendance note. ${left} more to check.`);
       toast({
         title: "Recording assigned",
-        description: "LegalNote is producing the attendance note.",
+        description:
+          left > 0
+            ? `LegalNote is producing the attendance note. ${left} more ${left === 1 ? "recording" : "recordings"} to check.`
+            : "LegalNote is producing the attendance note.",
         duration: 4000,
       });
     },
@@ -209,9 +241,16 @@ export function UnassignedRecordingQueue({
       setDoneIds((prev) => new Set(prev).add(payload.importId));
       setConfirmDelete(false);
       setDeleteReason("");
+      const left = remainingAfterThis;
+      if (left > 0) setNotice(`Deleted. ${left} more to check.`);
       toast({
         title: "Recording deleted",
-        description: "The stored audio has been permanently deleted.",
+        description:
+          left > 0
+            ? `The stored audio has been permanently deleted. ${left} more ${left === 1 ? "recording" : "recordings"} to check.`
+            : total > 1
+              ? "The stored audio has been permanently deleted. All recordings are checked."
+              : "The stored audio has been permanently deleted.",
         duration: 4000,
       });
     },
@@ -293,17 +332,56 @@ export function UnassignedRecordingQueue({
   };
 
   return (
-    <div className="space-y-4" data-testid="unassigned-recording-queue">
+    <div ref={rootRef} className="space-y-4" data-testid="unassigned-recording-queue">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2 pr-6">
           <Video className="h-5 w-5" />
           Check this recording
         </DialogTitle>
         <DialogDescription>
-          {visible.length > 1 ? `${index + 1} of ${visible.length}. ` : ""}
           Listen through it, then file it on a matter or delete it. Empty joins and reconnects are usually silence.
         </DialogDescription>
       </DialogHeader>
+
+      {total > 1 && (
+        <div className="space-y-2" data-testid="recording-queue-progress">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#8A6A3B] dark:text-[#E6C987]" aria-live="polite">
+              Recording {position} of {total}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {visible.length === 1 ? "Last one" : `${visible.length} left to check`}
+            </p>
+          </div>
+          <div className="flex gap-1.5" aria-hidden="true">
+            {recordings.map((recording) => {
+              const isDone = doneIds.has(recording.id);
+              const isCurrent = recording.id === current.id;
+              return (
+                <span
+                  key={recording.id}
+                  className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
+                    isCurrent ? "bg-[#B08A45]" : isDone ? "bg-[#B08A45]/45" : "bg-[#B08A45]/15"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-[#B08A45]/30 bg-[#B08A45]/10 px-3 py-2 text-sm text-foreground animate-in fade-in slide-in-from-top-1 duration-300"
+          data-testid="recording-queue-notice"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#8A6A3B]" />
+          <span>{notice} Here is the next one.</span>
+        </div>
+      )}
+
+      <div key={current.id} className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
 
       <div className="space-y-1">
         <p className="text-sm font-medium">{title}</p>
@@ -563,9 +641,10 @@ export function UnassignedRecordingQueue({
               id="queue-delete-reason"
               value={deleteReason}
               onChange={(event) => setDeleteReason(event.target.value)}
-              placeholder="e.g. Empty join - the other person never connected"
+              placeholder="For example: empty join, the other person never connected"
               rows={2}
               maxLength={500}
+              autoFocus
               data-testid="input-delete-recording-reason"
             />
             <p className="text-xs text-muted-foreground">
@@ -639,6 +718,8 @@ export function UnassignedRecordingQueue({
         </div>
       )}
 
+      </div>
+
       <Button
         type="button"
         variant="ghost"
@@ -646,7 +727,7 @@ export function UnassignedRecordingQueue({
         onClick={onNotNow}
         data-testid="button-assignment-not-now"
       >
-        Not now - leave {visible.length === 1 ? "it" : "them"} on the dashboard
+        Not now, leave {visible.length === 1 ? "it" : "them"} on the dashboard
       </Button>
     </div>
   );

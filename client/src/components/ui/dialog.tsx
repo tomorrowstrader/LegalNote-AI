@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useRevealRef } from "@/lib/revealOnInteraction"
 
 const Dialog = DialogPrimitive.Root
 
@@ -32,11 +33,14 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, onPointerDownOutside, onInteractOutside, ...props }, ref) => (
+>(({ className, children, onPointerDownOutside, onInteractOutside, ...props }, ref) => {
+  // Anything a click reveals inside the dialog (a confirm box, a reason field) scrolls into view.
+  const setRefs = useRevealRef<HTMLDivElement>(ref)
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
-      ref={ref}
+      ref={setRefs}
       className={cn(
         "ln-mobile-dialog fixed z-[70] grid gap-4 border bg-background p-6 shadow-lg duration-200 sm:p-7",
         // Below lg: top of the visual viewport, so the keyboard does not cover the field
@@ -75,7 +79,8 @@ const DialogContent = React.forwardRef<
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+  )
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({

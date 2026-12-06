@@ -476,6 +476,12 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {/* What's next first: upcoming meetings sit directly under the greeting, with the
+            overview figures, needs attention and matters below. */}
+        <div className="mb-9">
+          <ScheduledMeetingsViewer />
+        </div>
+
         <div className="flex items-center justify-between mb-3">
           <span className="ln-cap">Overview</span>
           <div className="flex items-center gap-1 rounded-full p-1 border border-[var(--ln-hair-soft)] bg-[rgba(244,236,225,.85)] dark:bg-white/5">
@@ -658,11 +664,6 @@ export default function Dashboard() {
             </div>
           </div>
         )}
-
-        {/* Upcoming Meetings - above Case Files: the next meeting is what a solicitor needs first. */}
-        <div className="mb-6">
-          <ScheduledMeetingsViewer />
-        </div>
 
         <div id="case-files" className="bg-card border border-border rounded-lg overflow-hidden mb-6 scroll-mt-4">
           <p className="sr-only" aria-live="polite" data-testid="attention-spotlight-status">
