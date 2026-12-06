@@ -1,7 +1,7 @@
-# Boutique prices (agreed 28 Nov 2026)
+# Boutique price (6 Dec 2026)
 
-- List: £149 per fee earner a month (£1,490 a year).
-- Founding: £99 per fee earner a month (£990 a year) for the first 50 firms. Fixed for now: there is no step-up to £149 after 6 months (Jazz, 4 Dec 2026; this replaces the 30 Nov "held for 24 months"). Firms are counted from Stripe: every customer with a subscription on a founding price, whatever its status, except ones that never started. The count is cached for five minutes.
+- £149 per fee earner a month (£1,490 a year), the same for every firm (Jazz, 6 Dec 2026).
+- The £99 founding offer for the first 50 firms (28 Nov to 6 Dec 2026) is withdrawn. No firm took it. The code no longer has a founding tier, and any `STRIPE_PRICE_FOUNDING_*` or `STRIPE_FOUNDING_*` variables are ignored (remove them from Railway). The £99 prices are archived in Stripe.
 - No trials at checkout. Evaluations are granted by Jazz, not chosen by the browser.
 - First-month promise (wording still a placeholder, awaiting Jazz): cancel within 30 days of the first payment for a full refund of that payment. Firms do this themselves in Settings (see below).
 
@@ -9,12 +9,8 @@
 
 | Variable | Value |
 | --- | --- |
-| `STRIPE_PRICE_FOUNDING_MONTHLY` | Stripe price id for £99 / month, per seat |
-| `STRIPE_PRICE_FOUNDING_YEARLY` | Stripe price id for £990 / year, per seat |
 | `STRIPE_PRICE_LIST_MONTHLY` | Stripe price id for £149 / month, per seat |
 | `STRIPE_PRICE_LIST_YEARLY` | Stripe price id for £1,490 / year, per seat |
-| `STRIPE_FOUNDING_OPEN_UNTIL` | Optional last day to join at the founding price, `YYYY-MM-DD` (empty = no date limit) |
-| `STRIPE_FOUNDING_CAP` | Optional; how many firms get the founding price (default 50) |
 
 Until these are set, checkout uses the original Boutique price (`STRIPE_BOUTIQUE_MONTHLY_PRICE_ID`) exactly as before. If a configured price can't be found or is inactive, checkout falls back to that price rather than failing. Logic: `shared/boutiqueTier.ts` (tested), `getBoutiquePrice()` in `server/services/firmBillingService.ts`. The tier is recorded in the checkout and subscription metadata.
 
@@ -22,12 +18,11 @@ Until these are set, checkout uses the original Boutique price (`STRIPE_BOUTIQUE
 
 - `/get-started` takes a firm from sign-in to paying with no LegalNote person involved. `/pricing` goes there while it's on, and to `/talk` while it's off.
 - It's off until both of these are true: `SELF_SERVE_SIGNUP_ENABLED=true`, and `docs/legal/masters/SUBSCRIPTION_AGREEMENT.md` holds the real, adviser-checked text, not the placeholder (replacing the file means updating its hash in `legalDocumentLoader.ts`).
-- Online checkout refuses the legacy £199 price. If the four `STRIPE_PRICE_*` ids aren't set, it shows "isn't available right now" instead of selling at £199.
+- Online checkout refuses the legacy £199 price. If the two `STRIPE_PRICE_LIST_*` ids aren't set, it shows "isn't available right now" instead of selling at £199.
 - VAT line ("plus VAT") and the refund small print are placeholders in `shared/selfServeSignup.ts` until Jazz confirms the wording.
 - When Stripe sends the buyer back to `/welcome`, the app confirms the payment with Stripe directly (`POST /api/signup/confirm-checkout`), so the firm opens straight away; the webhook still arrives and does the same thing.
 - Local testing only: with `npm run dev`, `SELF_SERVE_ALLOW_PLACEHOLDER=true` lets the signup run on the placeholder agreement. It is ignored anywhere `NODE_ENV` isn't `development`, including live.
-- No coupon is needed for the founding offer: the founding *price* is chosen automatically while fewer than 50 firms hold it. Don't add an auto-applied coupon, or the founding price is discounted twice.
-- First-month refund: Settings > Firm > "Cancel and refund", for 30 London calendar days after the first payment (Stripe's own paid date is checked). It refunds the first invoice in full, cancels at once, and writes `subscription_cancelled_with_refund` to the audit trail. One per firm. A later signup with the same SRA number gets the list price. The refund is mentioned only in the checkout small print and the agreement.
+- First-month refund: Settings > Firm > "Cancel and refund", for 30 London calendar days after the first payment (Stripe's own paid date is checked). It refunds the first invoice in full, cancels at once, and writes `subscription_cancelled_with_refund` to the audit trail. One per firm, and a firm is its SRA number: if another firm with the same SRA number already took the refund, a later signup can still buy but gets no second refund. The refund is mentioned only in the checkout small print and the agreement.
 - The app's managed Stripe webhook already sends every event type, including `invoice.paid` (which records the first payment date).
 
 ## Public pricing page
@@ -36,7 +31,7 @@ The old `/pricing` page (Solo £79, Boutique £199, Firm £45 a user, bundled ho
 
 ## Seed script
 
-`server/seed-stripe-products.ts` creates the Boutique product and the four prices by lookup key (`boutique_founding_monthly`, `boutique_founding_yearly`, `boutique_list_monthly`, `boutique_list_yearly`), skipping any that exist, and prints the variables to set. In live mode they already exist.
+`server/seed-stripe-products.ts` creates the Boutique product and the two £149 list prices by lookup key (`boutique_list_monthly`, `boutique_list_yearly`), skipping any that exist, and prints the variables to set. In live mode they already exist.
 
 ## Bookings into HQ
 

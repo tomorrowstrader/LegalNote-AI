@@ -4,9 +4,7 @@
 import { getStripeSync, getUncachableStripeClient } from './stripeClient';
 import {
   applyFirmSubscriptionFromStripe,
-  clearFoundingCountCache,
   invoiceSubscriptionId,
-  isPaidSubscriptionStatus,
   recordFirstPayment,
   resolveFirmIdFromStripeObject,
 } from './services/firmBillingService';
@@ -44,8 +42,6 @@ export async function handleFirmBillingEvent(eventType: string, dataObject: any)
         seatQuantity: quantity,
         plan: session.metadata?.plan || sub.metadata?.plan || 'boutique',
       });
-      // A new firm may have taken a founding place: count again on the next checkout.
-      if (isPaidSubscriptionStatus(sub.status)) clearFoundingCountCache();
       return;
     }
 

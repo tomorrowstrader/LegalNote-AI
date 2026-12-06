@@ -123,7 +123,7 @@ describe("self-serve checkout gate", () => {
   });
 
   it("does not apply to firms that didn't sign up online", async () => {
-    await expect(assertSelfServeCheckoutAllowed(firmRow({ selfServeSignupAt: null }) as any)).resolves.toEqual({ excludeFounding: false });
+    await expect(assertSelfServeCheckoutAllowed(firmRow({ selfServeSignupAt: null }) as any)).resolves.toBeUndefined();
   });
 });
 
@@ -179,6 +179,16 @@ describe("first-month cancel and refund", () => {
     await expect(
       cancelAndRefundFirstPayment({ firmId: "f1", userId: "u1", now: new Date("2027-01-25T12:00:00Z"), stripe: stripeMock }),
     ).rejects.toBeInstanceOf(RefundError);
+    expect(stripeMock.refunds.create).not.toHaveBeenCalled();
+  });
+
+  it("is refused when another firm with the same SRA number already took the refund", async () => {
+    storageMock.getFirm.mockResolvedValue(firmRow());
+    storageMock.findRefundedFirmBySraNumber.mockResolvedValueOnce({ id: "f0" } as any);
+    await expect(
+      cancelAndRefundFirstPayment({ firmId: "f1", userId: "u1", now: new Date("2027-01-25T12:00:00Z"), stripe: stripeMock }),
+    ).rejects.toMatchObject({ code: "REFUND_ALREADY_REFUNDED" });
+    expect(storageMock.findRefundedFirmBySraNumber).toHaveBeenCalledWith("123456", "f1");
     expect(stripeMock.refunds.create).not.toHaveBeenCalled();
   });
 

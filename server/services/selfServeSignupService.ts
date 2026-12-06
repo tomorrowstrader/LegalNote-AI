@@ -165,21 +165,14 @@ export async function acceptSelfServeTerms(params: {
   });
 }
 
-/**
- * Checkout gate for self-serve firms: the terms must be accepted first. Returns whether the firm
- * must be held to list price because its SRA number already took a first-month refund.
- */
-export async function assertSelfServeCheckoutAllowed(firm: Firm): Promise<{ excludeFounding: boolean }> {
-  if (!firm.selfServeSignupAt) return { excludeFounding: false };
+/** Checkout gate for self-serve firms: the terms must be accepted first. */
+export async function assertSelfServeCheckoutAllowed(firm: Firm): Promise<void> {
+  if (!firm.selfServeSignupAt) return;
   requireEnabled();
   const acceptance = await getSubscriptionAcceptanceForFirm(firm.id);
   if (!acceptance) {
     throw new SignupError(409, "TERMS_REQUIRED", "Please accept the Subscription Agreement and the DPA first.");
   }
-  const refunded = firm.sraNumber
-    ? await storage.findRefundedFirmBySraNumber(firm.sraNumber, firm.id)
-    : undefined;
-  return { excludeFounding: Boolean(refunded) || Boolean(firm.refundedAt) };
 }
 
 /** Minimal Stripe surface for confirming a returned Checkout session (testable without Stripe). */
@@ -199,7 +192,7 @@ export async function confirmCheckoutSession(params: {
   sessionId: string;
   stripe?: ConfirmStripe;
 }): Promise<{ active: boolean }> {
-  const { applyFirmSubscriptionFromStripe, clearFoundingCountCache, isPaidSubscriptionStatus, recordFirstPayment } =
+  const { applyFirmSubscriptionFromStripe, isPaidSubscriptionStatus, recordFirstPayment } =
     await import("./firmBillingService");
   const user = await storage.getUser(params.userId);
   if (!user?.firmId) throw new SignupError(400, "NO_FIRM", "No firm found for this account.");
@@ -228,7 +221,6 @@ export async function confirmCheckoutSession(params: {
     plan: session.metadata?.plan || "boutique",
   });
   const active = isPaidSubscriptionStatus(sub.status);
-  if (active) clearFoundingCountCache();
 
   const invoiceId = typeof sub.latest_invoice === "string" ? sub.latest_invoice : sub.latest_invoice?.id;
   if (invoiceId) {

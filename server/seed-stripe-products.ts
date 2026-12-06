@@ -2,11 +2,10 @@
 // Safe to re-run: prices are matched by lookup key and only created if missing.
 // Run with: npx tsx server/seed-stripe-products.ts
 // Use a test-mode key first. In live mode these prices already exist (created 29 Nov 2026).
+// Only the £149 list prices: the £99 founding offer was withdrawn on 6 Dec 2026.
 import { getUncachableStripeClient } from "./stripeClient";
 
 const PRICES = [
-  { lookupKey: "boutique_founding_monthly", nickname: "Boutique founding monthly per seat", amount: 9900, interval: "month", tier: "founding", env: "STRIPE_PRICE_FOUNDING_MONTHLY" },
-  { lookupKey: "boutique_founding_yearly", nickname: "Boutique founding yearly per seat", amount: 99000, interval: "year", tier: "founding", env: "STRIPE_PRICE_FOUNDING_YEARLY" },
   { lookupKey: "boutique_list_monthly", nickname: "Boutique list monthly per seat", amount: 14900, interval: "month", tier: "list", env: "STRIPE_PRICE_LIST_MONTHLY" },
   { lookupKey: "boutique_list_yearly", nickname: "Boutique list yearly per seat", amount: 149000, interval: "year", tier: "list", env: "STRIPE_PRICE_LIST_YEARLY" },
 ] as const;

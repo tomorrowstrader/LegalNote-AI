@@ -181,11 +181,11 @@ import {
   resolvePromotionCodeId,
   BOUTIQUE_UNIT_AMOUNT_PENCE,
   cancelAndRefundFirstPayment,
+  firmRefundEligibility,
   cancelAtPeriodEnd,
   RefundError,
 } from "./services/firmBillingService";
 import { selfServeFirmSchema, selfServeFirmHasAccess, PLACEHOLDER_REFUND_SMALL_PRINT } from "@shared/selfServeSignup";
-import { refundEligibility } from "@shared/refundWindow";
 import { allowedBoutiquePriceIds } from "@shared/boutiqueTier";
 import { DailyLimiter, DEMO_LIMITS, cleanDemoName, isPlausibleEmail, normaliseUkMobile, demoLinkFor } from "@shared/demoSendGuard";
 import {
@@ -17046,7 +17046,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         subscriptionSeatQuantity: firm.subscriptionSeatQuantity ?? null,
         allowPromotionCodes: true,
         selfServe: Boolean(firm.selfServeSignupAt),
-        refund: refundEligibility(firm),
+        refund: await firmRefundEligibility(firm),
       });
     } catch (error) {
       next(error);
@@ -17069,11 +17069,10 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       if (!isSelfServe && !(await resolveUserAccessAllowed(user.id, user.email))) {
         return res.status(403).json({ message: "Access denied", code: "NOT_ALLOWLISTED" });
       }
-      let excludeFounding = false;
       if (isSelfServe) {
         const { assertSelfServeCheckoutAllowed, SignupError } = await import("./services/selfServeSignupService");
         try {
-          ({ excludeFounding } = await assertSelfServeCheckoutAllowed(firm));
+          await assertSelfServeCheckoutAllowed(firm);
         } catch (err) {
           if (err instanceof SignupError) {
             return res.status(err.statusCode).json({ message: err.message, code: err.code });
@@ -17104,10 +17103,10 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         promotionCodeId = resolved.promotionCodeId;
       }
 
-      const price = await getBoutiquePrice("month", { excludeFounding });
+      const price = await getBoutiquePrice("month");
       if (isSelfServe && price.tier === "legacy") {
-        // Never sell online at the retired £199 price if the founding/list price ids aren't set.
-        console.error("[BILLING] Self-serve checkout refused: founding/list price ids not configured");
+        // Never sell online at the retired £199 price if the £149 list price ids aren't set.
+        console.error("[BILLING] Self-serve checkout refused: list price ids not configured");
         return res.status(503).json({
           message: "Online checkout isn't available right now. Please try again later or talk to us.",
           code: "PRICE_NOT_CONFIGURED",

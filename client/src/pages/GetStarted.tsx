@@ -18,7 +18,7 @@ import AccessPending from "./AccessPending";
 
 type Offer =
   | { enabled: false }
-  | { enabled: true; tier: "founding" | "list"; unitAmount: number; currency: string; interval: string };
+  | { enabled: true; tier: "list"; unitAmount: number; currency: string; interval: string };
 
 type SignupState = {
   enabled: boolean;
@@ -79,9 +79,6 @@ function OfferPanel({ offer }: { offer: Offer | undefined }) {
         {formatPounds(offer.unitAmount)}{" "}
         <span className={`text-base font-normal ${muted}`}>per fee earner a month, {PLACEHOLDER_VAT_WORDING}</span>
       </p>
-      {offer.tier === "founding" && (
-        <p className={`mt-1 text-sm ${muted}`}>Founding price for the first 50 firms.</p>
-      )}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { firmHasPaidAccess } from "@shared/evaluationAccess";
 import { chooseBoutiqueTier, type BillingInterval, type BoutiqueTier } from "@shared/boutiqueTier";
 import { getUncachableStripeClient } from "../stripeClient";
 import { storage } from "../storage";
-import { refundEligibility } from "@shared/refundWindow";
+import { refundEligibility, type RefundEligibility } from "@shared/refundWindow";
 
 /** Live Boutique monthly price created in Stripe (£199 / seat). Override via env if rotated. */
 export const BOUTIQUE_MONTHLY_PRICE_ID =
@@ -24,7 +24,7 @@ export type BoutiquePriceInfo = {
   currency: string;
   interval: string;
   plan: "boutique";
-  /** founding (£99, held 24 months), list (£149), or legacy (the original Boutique price, until the new prices are configured). */
+  /** list (£149), or legacy (the original Boutique price, until the list prices are configured). */
   tier: BoutiqueTier;
 };
 
@@ -69,52 +69,12 @@ export async function getBoutiqueMonthlyPrice(): Promise<BoutiquePriceInfo> {
   }
 }
 
-const londonToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
-
 /**
- * The price a new Boutique subscription gets under the agreed model: founding while the offer is open,
- * otherwise list. Until the new price ids are set in env, this returns the legacy Boutique price unchanged.
+ * The price a new Boutique subscription gets: the £149 list price (one price for every firm, Jazz,
+ * 6 Dec 2026). Until the list price ids are set in env, this returns the legacy Boutique price.
  */
-let foundingCountCache: { at: number; count: number } | null = null;
-
-/**
- * How many firms hold a founding-price subscription (any status except never-started), counted from
- * Stripe by price, cached for five minutes. If Stripe can't be reached, the last count is used; with
- * no count at all the offer is treated as open, so a checkout never fails over it.
- */
-export async function countFoundingFirms(): Promise<number> {
-  if (foundingCountCache && Date.now() - foundingCountCache.at < 5 * 60_000) return foundingCountCache.count;
-  const ids = [process.env.STRIPE_PRICE_FOUNDING_MONTHLY, process.env.STRIPE_PRICE_FOUNDING_YEARLY].map((v) => v?.trim()).filter((v): v is string => !!v);
-  if (!ids.length) return 0;
-  try {
-    const stripe = await getUncachableStripeClient();
-    const customers = new Set<string>();
-    for (const price of ids) {
-      for await (const sub of stripe.subscriptions.list({ price, status: "all", limit: 100 })) {
-        if (sub.status === "incomplete" || sub.status === "incomplete_expired") continue;
-        customers.add(typeof sub.customer === "string" ? sub.customer : sub.customer.id);
-      }
-    }
-    foundingCountCache = { at: Date.now(), count: customers.size };
-    return customers.size;
-  } catch (err) {
-    console.warn("[BILLING] Couldn't count founding firms:", err);
-    return foundingCountCache?.count ?? 0;
-  }
-}
-
-/** Forget the cached founding count, so the next checkout counts again (called when a firm activates). */
-export function clearFoundingCountCache(): void {
-  foundingCountCache = null;
-}
-
-export async function getBoutiquePrice(
-  interval: BillingInterval = "month",
-  opts: { excludeFounding?: boolean } = {},
-): Promise<BoutiquePriceInfo> {
-  // excludeFounding: a firm whose SRA number already took the first-month refund buys at list price.
-  const taken = opts.excludeFounding ? Number.POSITIVE_INFINITY : await countFoundingFirms();
-  const choice = chooseBoutiqueTier(process.env, londonToday(), interval, taken);
+export async function getBoutiquePrice(interval: BillingInterval = "month"): Promise<BoutiquePriceInfo> {
+  const choice = chooseBoutiqueTier(process.env, interval);
   if (!choice.priceId) return getBoutiqueMonthlyPrice();
   const stripe = await getUncachableStripeClient();
   try {
@@ -267,6 +227,21 @@ export class RefundError extends Error {
   }
 }
 
+/**
+ * The first-month refund is one per firm, and a firm is its SRA number: if another firm with the
+ * same SRA number already took it, this one can't (Jazz, 4 Dec 2026; with one price for everyone
+ * since 6 Dec this replaces "a refunded SRA number pays list price").
+ */
+export async function firmRefundEligibility(
+  firm: { id: string; sraNumber?: string | null; firstPaidAt?: Date | string | null; refundedAt?: Date | string | null },
+  now: Date = new Date(),
+): Promise<RefundEligibility> {
+  const local = refundEligibility(firm, now);
+  if (!local.eligible || !firm.sraNumber) return local;
+  const earlier = await storage.findRefundedFirmBySraNumber(firm.sraNumber, firm.id);
+  return earlier ? { eligible: false, reason: "already_refunded" } : local;
+}
+
 /** Minimal Stripe surface used by the refund, so it can be tested without Stripe. */
 export type RefundStripe = {
   invoices: { retrieve(id: string, params?: any): Promise<any> };
@@ -291,7 +266,7 @@ export async function cancelAndRefundFirstPayment(params: {
   const firm = await storage.getFirm(params.firmId);
   if (!firm) throw new RefundError(404, "FIRM_NOT_FOUND", "Firm not found.");
 
-  const local = refundEligibility(firm, now);
+  const local = await firmRefundEligibility(firm, now);
   if (!local.eligible) {
     throw new RefundError(400, `REFUND_${local.reason.toUpperCase()}`, refundMessage(local.reason));
   }
