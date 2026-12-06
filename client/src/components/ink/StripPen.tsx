@@ -23,13 +23,13 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
   const attention = pen.phase === "locked" || penNeedsPassword(pen) || !!pen.askSame;
 
   return (
-    <div className="lnw lnw-inline" data-testid="strip-pen">
+    <div className={`lnw lnw-inline${usable ? " lnw-fill" : ""}`} data-testid="strip-pen">
       <div className="lnw-row lnw-row-between">
         <p className="lns-disp" style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
           <span className="lns-flag-ic" aria-hidden>
             <PenLine />
           </span>
-          Your <span className="lns-gilt">pen</span>
+          LegalNote <span className="lns-gilt">SmartPen</span>
         </p>
         <span className="lnw-sm">
           <span className="lnw-dot" data-state={attention ? "attention" : usable ? "ready" : "off"} aria-hidden />{" "}
@@ -55,7 +55,7 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
       {usable && (
         <>
           {/* Your own handwriting, drawn as you write: the latest lines, large enough to read. */}
-          <PenInk mode="lines" className="lnw-lines" minHeight={320} maxHeight={460} hint="Write in the notebook. Your handwriting appears here as you write." />
+          <PenInk mode="lines" className="lnw-lines" fill minHeight={140} hint="Write in the notebook. Your handwriting appears here as you write." />
           <div className="lnw-row lnw-row-between">
             <p className="lnw-sm" style={{ flex: 1, minWidth: 0 }} data-testid="strip-pen-into">
               Into <strong>{pen.into.unfiled ? "Unfiled pages" : pen.into.label || "this meeting"}</strong>
@@ -66,7 +66,7 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
           </div>
         </>
       )}
-      <PenMessages max={2} />
+      <PenMessages max={1} problemsOnly />
     </div>
   );
 }
@@ -74,7 +74,8 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
 /** The strip for an in-person meeting: the meeting's name and the pen, nothing a bot needs. */
 function PenMeetingStrip({ meetingId, title, caseTitle }: { meetingId: string; title: string; caseTitle: string | null }) {
   return (
-    <div className="lns" data-testid="pen-meeting-strip">
+    <div className="lns lns-has-pen" data-testid="pen-meeting-strip">
+      <div className="lns-top">
       <div className="lns-head">
         <span className="lns-word" role="img" aria-label="LegalNote" />
         <span className="lns-pill" data-tone="wait">
@@ -86,12 +87,15 @@ function PenMeetingStrip({ meetingId, title, caseTitle }: { meetingId: string; t
         {title}
       </p>
       {caseTitle && <p className="lns-sm">{caseTitle}</p>}
-      <div className="lns-rule" aria-hidden="true">
-        <span />
-        <i />
-        <span />
       </div>
-      <StripPen target={{ scheduledMeetingId: meetingId }} label={title} />
+      <div className="lns-penslot">
+        <div className="lns-rule" aria-hidden="true">
+          <span />
+          <i />
+          <span />
+        </div>
+        <StripPen target={{ scheduledMeetingId: meetingId }} label={title} />
+      </div>
       <button type="button" className="lns-btn lns-btn-cream lns-btn-block" onClick={() => void penSession.saveLive().then(closeMeetingStrip)} data-testid="button-pen-strip-finish">
         Finish and close
       </button>

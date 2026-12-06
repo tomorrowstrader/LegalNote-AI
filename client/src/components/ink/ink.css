@@ -89,7 +89,7 @@
 .lnw-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px; text-align: center;
   font: 500 18px/1.4 'Caveat', var(--display); color: var(--muted); pointer-events: none; }
 
-.lnw-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font: 400 12.5px/1.5 var(--mono); color: var(--muted); }
+.lnw-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font: 500 12.5px/1.45 var(--body); color: var(--muted); }
 .lnw-log li[data-tone="ok"] { color: var(--ok); }
 .lnw-log li[data-tone="warn"] { color: var(--amber); }
 .lnw-log li[data-tone="bad"] { color: var(--stop); }

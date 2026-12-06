@@ -61,7 +61,7 @@ export function PenPanel({
       {usable && (
         <>
           <PenInto />
-          <PenInk mode="page" hint="Write in the Ncode notebook. It appears here as you write." />
+          <PenInk mode="page" hint="Write in the notebook. It appears here as you write." />
           <div className="lnw-row lnw-row-between">
             <PenChangePassword />
             <button

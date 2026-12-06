@@ -42,6 +42,7 @@ export function PenInk({
   className,
   minHeight = 90,
   maxHeight = 200,
+  fill = false,
 }: {
   mode?: "page" | "lines";
   hint?: string;
@@ -49,9 +50,12 @@ export function PenInk({
   /** "lines" mode: the drawing area's height range in pixels. */
   minHeight?: number;
   maxHeight?: number;
+  /** "lines" mode: take whatever height the parent gives, showing earlier lines above the latest. */
+  fill?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -63,7 +67,14 @@ export function PenInk({
     const strokes = penSession.activeStrokes();
     if (hintRef.current) hintRef.current.style.display = strokes.length ? "none" : "";
     const v = mode === "lines" ? linesView(strokes, w) : null;
-    const h = v ? Math.max(minHeight, Math.min(maxHeight, v.height)) : Math.round((w * PAGE_UNITS_H) / PAGE_UNITS_W);
+    const boxH = fill ? Math.floor(boxRef.current?.clientHeight ?? 0) : 0;
+    const h = v
+      ? fill && boxH > 0
+        ? Math.max(minHeight, boxH)
+        : Math.max(minHeight, Math.min(maxHeight, v.height))
+      : Math.round((w * PAGE_UNITS_H) / PAGE_UNITS_W);
+    // With room to spare, show earlier lines above the latest rather than blank paper below.
+    if (v && h > v.height) v.top = Math.max(0, v.top - (h - v.height) / v.scale);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -80,24 +91,35 @@ export function PenInk({
     } else {
       drawStrokes(ctx, strokes, w, "#2E221B");
     }
-  }, [mode, minHeight, maxHeight]);
+  }, [mode, minHeight, maxHeight, fill]);
 
   useEffect(() => {
     redraw();
     const unsub = penSession.subscribeInk(redraw);
     const view = canvasRef.current?.ownerDocument.defaultView ?? window;
     view.addEventListener("resize", redraw);
+    // In fill mode the box's height follows the strip window, so redraw when it changes.
+    const RO = (view as typeof window).ResizeObserver;
+    const ro = fill && boxRef.current && RO ? new RO(() => redraw()) : null;
+    if (ro && boxRef.current) ro.observe(boxRef.current);
     return () => {
       unsub();
       view.removeEventListener("resize", redraw);
+      ro?.disconnect();
     };
   }, [redraw]);
 
   return (
-    <div className={className ?? "lnw-paper"} style={{ position: "relative" }}>
-      <canvas ref={canvasRef} style={{ display: "block", width: "100%" }} aria-label="What the pen is writing" data-testid={`canvas-pen-${mode}`} />
+    <div
+      ref={boxRef}
+      className={className ?? "lnw-paper"}
+      style={fill ? { position: "relative", flex: "1 1 0", minHeight, overflow: "hidden" } : { position: "relative" }}
+    >
+      <canvas
+        ref={canvasRef}
+        style={fill ? { display: "block", width: "100%", position: "absolute", inset: 0 } : { display: "block", width: "100%" }} aria-label="What the pen is writing" data-testid={`canvas-pen-${mode}`} />
       {hint && (
-        <p ref={hintRef} className="lnw-hint" style={mode === "lines" ? { fontSize: 15 } : undefined}>
+        <p ref={hintRef} className="lnw-hint" style={mode === "lines" ? { fontSize: 17, padding: "12px 16px" } : undefined}>
           {hint}
         </p>
       )}

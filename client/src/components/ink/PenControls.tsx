@@ -213,12 +213,13 @@ export function PenChangePassword() {
 }
 
 /** The latest messages about the pen. */
-export function PenMessages({ max = 6 }: { max?: number }) {
+export function PenMessages({ max = 6, problemsOnly = false }: { max?: number; problemsOnly?: boolean }) {
   const pen = usePen();
-  if (pen.lines.length === 0) return null;
+  const lines = problemsOnly ? pen.lines.filter((l) => l.tone === "warn" || l.tone === "bad") : pen.lines;
+  if (lines.length === 0) return null;
   return (
     <ul className="lnw-log" aria-live="polite">
-      {pen.lines.slice(0, max).map((l, i) => (
+      {lines.slice(0, max).map((l, i) => (
         <li key={i} data-tone={l.tone}>
           {l.text}
         </li>

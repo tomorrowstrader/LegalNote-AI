@@ -123,7 +123,9 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   };
 
   return (
-    <div className="lns" data-testid="meeting-strip">
+    <div className={`lns${penUser ? " lns-has-pen" : ""}`} data-testid="meeting-strip">
+      {/* Always in view: LegalNote, the recording status, the meeting and consent. */}
+      <div className="lns-top">
       <div className="lns-head">
         <span className="lns-word" role="img" aria-label="LegalNote" />
         <span className="lns-pill" data-tone={status.tone} data-testid="meeting-strip-status">
@@ -150,16 +152,17 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
       {live && imp?.consentMode !== "pre_confirmed" && (
         <InMeetingConsentPanel importId={importId} compact pipMode branded />
       )}
+      </div>
 
       {penUser && (
-        <>
+        <div className="lns-penslot">
           <div className="lns-rule" aria-hidden="true">
             <span />
             <i />
             <span />
           </div>
           <StripPen target={{ meetingImportId: importId }} label={caseTitle || "this meeting"} />
-        </>
+        </div>
       )}
 
       {/* With a pen, the handwriting is the solicitor's own marking: no flag buttons to manage. */}
