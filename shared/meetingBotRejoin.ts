@@ -43,6 +43,18 @@ export function isInMeetingLiveWindow(meeting: MeetingTimes, now: number = Date.
   return now >= start - LIVE_WINDOW_LEAD_MS && now <= scheduledEndMs(meeting) + LIVE_WINDOW_TAIL_MS;
 }
 
+/**
+ * A solicitor who presses Join themselves opens the meeting too, so LegalNote can go in
+ * with them earlier than the automatic send: up to this long before the start.
+ */
+export const MANUAL_JOIN_LEAD_MS = 60 * 60 * 1000;
+
+/** Join with LegalNote works in one click from an hour before the start to 15 minutes after the end. */
+export function isInManualJoinWindow(meeting: MeetingTimes, now: number = Date.now()): boolean {
+  const start = toMs(meeting.startTime);
+  return now >= start - MANUAL_JOIN_LEAD_MS && now <= scheduledEndMs(meeting) + LIVE_WINDOW_TAIL_MS;
+}
+
 /** The latest moment a held recording waits for a rejoin before the note is made. */
 export function rejoinHoldDeadline(meeting: MeetingTimes): Date {
   return new Date(scheduledEndMs(meeting) + LIVE_WINDOW_TAIL_MS);

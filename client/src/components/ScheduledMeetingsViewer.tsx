@@ -67,7 +67,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
 import { MeetingBotLiveStatus } from "@/components/MeetingBotLiveStatus";
-import { isInMeetingLiveWindow } from "@shared/meetingBotRejoin";
+import { isInManualJoinWindow, isInMeetingLiveWindow } from "@shared/meetingBotRejoin";
 import { getSafeHttpsMeetingUrl } from "@/lib/meetingUrl";
 import { WriteByHandButton } from "@/components/ink/WriteByHandButton";
 import { toTitleCase } from "@/lib/utils";
@@ -1090,13 +1090,15 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
                 {(safeJoinUrl || joinNow) ? (
                   <div className="flex items-stretch">
-                    {/* One click while the meeting is on: opens the meeting and sends LegalNote in.
+                    {/* One click from an hour before the start: opens the meeting and sends LegalNote in,
+                        with consent taken in the meeting strip. The form only opens when the link is missing
+                        or the meeting is further off.
                         The server refuses a second bot, so pressing it again just reopens the meeting. */}
                     <Button
                       size="sm"
                       className={`rounded-r-none ${joinNow ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
                       onClick={() =>
-                        liveWindow && safeJoinUrl
+                        safeJoinUrl && isInManualJoinWindow(meeting, now)
                           ? joinWithLegalNote.join(meeting, safeJoinUrl)
                           : openLiveBot(false)
                       }
@@ -1361,7 +1363,7 @@ function MeetingCompactRow({ meeting }: { meeting: ScheduledMeeting; onUpdate?: 
   const joinNow = isInJoinNowWindow(meeting, now);
   const safeJoinUrl = getSafeHttpsMeetingUrl(meeting.meetingUrl);
   const joinWithLegalNote = useJoinWithLegalNote();
-  const compactLiveWindow = isInMeetingLiveWindow(meeting, Date.now());
+  const compactLiveWindow = isInManualJoinWindow(meeting, Date.now());
 
   return (
     <>

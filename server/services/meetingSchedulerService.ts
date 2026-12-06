@@ -29,7 +29,7 @@ import {
   isWithinBotDeployWindow,
   messageForAbandonedSubCode,
 } from '@shared/liveBotLifecycle';
-import { isInMeetingLiveWindow } from '@shared/meetingBotRejoin';
+import { isInManualJoinWindow } from '@shared/meetingBotRejoin';
 import type { MeetingImport } from '@shared/schema';
 import { isReceivedCalendarMeeting, withCalendarOrganizer } from '@shared/meetingAttendees';
 import { consentScriptFor } from '@shared/matterKinds';
@@ -712,7 +712,7 @@ export class MeetingSchedulerService {
     }
 
     const inWindow = opts.manual
-      ? isInMeetingLiveWindow(meeting)
+      ? isInManualJoinWindow(meeting)
       : isWithinBotDeployWindow(new Date(meeting.startTime));
     if (!inWindow) {
       console.log(
@@ -720,7 +720,9 @@ export class MeetingSchedulerService {
       );
       return {
         success: false,
-        reason: 'LegalNote can join from 5 minutes before the start until 15 minutes after the scheduled end.',
+        reason: opts.manual
+          ? 'LegalNote can join from an hour before the start until 15 minutes after the scheduled end.'
+          : 'LegalNote can join from 5 minutes before the start until 15 minutes after the scheduled end.',
       };
     }
 

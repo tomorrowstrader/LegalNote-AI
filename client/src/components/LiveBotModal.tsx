@@ -1255,13 +1255,6 @@ export function LiveBotModal({
 
         {step === "consent" && (
           <div className="space-y-5">
-            <Alert>
-              <Shield className="h-4 w-4" />
-              <AlertDescription>
-                Recording consent is required. Confirm how you will obtain it so it is captured on the audit trail.
-              </AlertDescription>
-            </Alert>
-
             <div className="p-3 border rounded-md bg-muted/20 text-sm">
               <p className="font-medium">{PLATFORM_LABELS[platform!]} meeting</p>
               <p className="text-xs text-muted-foreground mt-0.5 break-all">{meetingUrl}</p>
@@ -1287,55 +1280,9 @@ export function LiveBotModal({
               </label>
             )}
 
-            <div className="space-y-3">
-              <p className="text-sm font-medium">How will you obtain consent?</p>
-
-              <button
-                type="button"
-                onClick={() => setConsentMode("in_meeting")}
-                className={`w-full text-left p-4 rounded-md border-2 transition-colors duration-150 ${
-                  consentMode === "in_meeting"
-                    ? "border-accent bg-accent/5"
-                    : "border-border bg-muted/20 hover-elevate"
-                }`}
-                data-testid="option-consent-in-meeting"
-              >
-                <div className="flex items-start gap-3">
-                  <div className={`w-4 h-4 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0 ${
-                    consentMode === "in_meeting" ? "border-accent" : "border-muted-foreground"
-                  }`}>
-                    {consentMode === "in_meeting" && <div className="w-2 h-2 rounded-full bg-accent" />}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">I will read the consent script at the start of the recording</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Recommended. The script appears once recording begins so the client&apos;s verbal agreement is captured on the recording and audit trail.</p>
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setConsentMode("pre_confirmed")}
-                className={`w-full text-left p-4 rounded-md border-2 transition-colors duration-150 ${
-                  consentMode === "pre_confirmed"
-                    ? "border-accent bg-accent/5"
-                    : "border-border bg-muted/20 hover-elevate"
-                }`}
-                data-testid="option-consent-pre-confirmed"
-              >
-                <div className="flex items-start gap-3">
-                  <div className={`w-4 h-4 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0 ${
-                    consentMode === "pre_confirmed" ? "border-accent" : "border-muted-foreground"
-                  }`}>
-                    {consentMode === "pre_confirmed" && <div className="w-2 h-2 rounded-full bg-accent" />}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">Consent already confirmed before this meeting</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Only use this if consent was obtained through LegalNote before the call (e.g. a consent email). Self-attestation alone is not a full audit trail.</p>
-                  </div>
-                </div>
-              </button>
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Once LegalNote is in, the consent script appears beside the meeting for you to read.
+            </p>
 
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => setStep("url")} data-testid="button-back-to-url">

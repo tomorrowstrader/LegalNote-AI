@@ -4,6 +4,7 @@ import {
   consentCutPoints,
   holdForRejoinUntil,
   isInMeetingLiveWindow,
+  isInManualJoinWindow,
   meetingIsOverForSubCode,
   rejoinHoldDeadline,
   secondsIntoRecording,
@@ -12,6 +13,19 @@ import {
 const start = new Date("2026-11-20T10:00:00Z");
 const end = new Date("2026-11-20T11:00:00Z");
 const at = (iso: string) => new Date(`2026-11-20T${iso}Z`).getTime();
+
+describe("isInManualJoinWindow", () => {
+  const meeting = { startTime: start, endTime: end };
+  it("lets the solicitor join from an hour before the start", () => {
+    expect(isInManualJoinWindow(meeting, at("08:59:59"))).toBe(false);
+    expect(isInManualJoinWindow(meeting, at("09:00:00"))).toBe(true);
+    expect(isInManualJoinWindow(meeting, at("09:53:00"))).toBe(true);
+  });
+  it("closes 15 minutes after the scheduled end", () => {
+    expect(isInManualJoinWindow(meeting, at("11:15:00"))).toBe(true);
+    expect(isInManualJoinWindow(meeting, at("11:15:01"))).toBe(false);
+  });
+});
 
 describe("isInMeetingLiveWindow", () => {
   const meeting = { startTime: start, endTime: end };
