@@ -7,7 +7,7 @@ import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen, useP
 import { closeMeetingStrip, usePenStripMeeting, useMeetingStripOwner, useMeetingStripWindow } from "@/lib/meetingStrip";
 import { PipPortal } from "@/components/ConsentPip";
 import { PenInk } from "./PenInk";
-import { PenAttention, PenMessages } from "./PenControls";
+import { PenAttention, PenConnectButton, PenMessages, PenUnsupported } from "./PenControls";
 
 /**
  * The pen in the meeting strip: the latest lines as they are written, where they go, and anything
@@ -38,9 +38,19 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
       </div>
 
       {!penIsConnected(pen) && (
-        <p className="lnw-sm">
-          Connect your pen from the pen button at the top of LegalNote. It stays connected all day, and writing appears here.
-        </p>
+        <>
+          {pen.supported ? (
+            <>
+              <PenConnectButton />
+              <p className="lnw-sm">
+                Connect once and it stays connected while LegalNote is open. If the pen list doesn&apos;t appear, use
+                the pen button at the top of LegalNote.
+              </p>
+            </>
+          ) : (
+            <PenUnsupported />
+          )}
+        </>
       )}
 
       <PenAttention />

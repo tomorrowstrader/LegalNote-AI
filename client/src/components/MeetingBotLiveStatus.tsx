@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { askForMeetingAlerts } from "@/lib/meetingAlerts";
+import { getSafeHttpsMeetingUrl } from "@/lib/meetingUrl";
+import { openMeetingStripOnTop } from "@/lib/meetingStrip";
 import { useLiveBotSessionOptional } from "@/contexts/LiveBotSessionContext";
 import type { ScheduledMeeting } from "@shared/schema";
 
@@ -168,7 +170,14 @@ export function MeetingBotLiveStatus({ meeting }: { meeting: ScheduledMeeting })
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              onClick={() => sendBackIn.mutate()}
+              onClick={() => {
+                // Reopen the meeting for the solicitor in this click (pop-up blockers allow it
+                // only here), then send LegalNote back in.
+                const url = getSafeHttpsMeetingUrl(meeting.meetingUrl);
+                if (url) window.open(url, "_blank", "noopener,noreferrer");
+                void openMeetingStripOnTop();
+                sendBackIn.mutate();
+              }}
               disabled={sendBackIn.isPending}
               data-testid={`button-send-back-in-${meeting.id}`}
             >

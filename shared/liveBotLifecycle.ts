@@ -23,10 +23,11 @@ export const WAITING_ROOM_TIMEOUT_SEC = 900;
 export const NOONE_JOINED_TIMEOUT_SEC = 900;
 
 /**
- * Seconds LegalNote stays after everyone else has left (Recall). Long enough that
- * a participant dropping and reconnecting does not end the recording.
+ * Seconds LegalNote stays after everyone else has left. Short, so the note starts soon
+ * after the call ends without anyone pressing Stop. If someone drops out and LegalNote
+ * leaves, Send LegalNote back in adds the rest to the same note.
  */
-export const EVERYONE_LEFT_TIMEOUT_SEC = 300;
+export const EVERYONE_LEFT_TIMEOUT_SEC = 60;
 
 /** Scheduled auto-record: eligible to (re)deploy bot within this window. */
 export function isWithinBotDeployWindow(startTime: Date, now: Date = new Date()): boolean {

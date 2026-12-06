@@ -81,3 +81,32 @@ export function PenBadge() {
     </Popover>
   );
 }
+
+/**
+ * A plain Connect pen link beside Join Meeting and Log a Call on the dashboard, for accounts
+ * with the pen. Once connected it says so; the pen stays connected while LegalNote is open.
+ */
+export function DashboardPenLink() {
+  const pen = usePen();
+  if (!pen.access || !pen.supported) return null;
+  if (penIsConnected(pen)) {
+    return (
+      <span className="text-xs text-muted-foreground flex items-center gap-1" data-testid="text-pen-connected-dashboard">
+        <PenLine className="w-3 h-3" />
+        {penIsUsable(pen) ? "Pen connected" : "Pen connecting"}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void penSession.connect()}
+      disabled={pen.phase === "loading" || pen.phase === "picking"}
+      className="text-xs text-muted-foreground flex items-center gap-1"
+      data-testid="button-connect-pen-dashboard"
+    >
+      <PenLine className="w-3 h-3" />
+      {pen.phase === "picking" ? "Choose your pen…" : "Connect pen"}
+    </button>
+  );
+}

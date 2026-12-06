@@ -1,4 +1,5 @@
 import { ParkedRecordingsCard } from "@/components/ParkedRecordingsCard";
+import { DashboardPenLink } from "@/components/ink/PenBadge";
 import { UnfiledPagesCard } from "@/components/ink/UnfiledPagesCard";
 import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { useState, useMemo, useEffect } from "react";
@@ -470,6 +471,7 @@ export default function Dashboard() {
                 <Phone className="w-3 h-3" />
                 Log a Call
               </button>
+              <DashboardPenLink />
             </div>
           </div>
         </div>

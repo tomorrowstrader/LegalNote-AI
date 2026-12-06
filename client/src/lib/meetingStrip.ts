@@ -52,6 +52,19 @@ export function openPenStrip(meeting: PenStripMeeting): Promise<boolean> {
   });
 }
 
+/**
+ * A meeting the Join click could not open because the browser allowed only one window for the
+ * click (the strip took it). The strip shows an Open the meeting button until it is used.
+ */
+let pendingMeetingUrl: string | null = null;
+export function setPendingMeetingUrl(url: string | null): void {
+  pendingMeetingUrl = url;
+  notify();
+}
+export function usePendingMeetingUrl(): string | null {
+  return useSyncExternalStore(subscribe, () => pendingMeetingUrl, () => null);
+}
+
 export function useMeetingStripWindow(): Window | null {
   return useSyncExternalStore(subscribe, () => stripWindow, () => null);
 }

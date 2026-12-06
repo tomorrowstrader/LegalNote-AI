@@ -6,6 +6,7 @@ import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
 import { StripPen } from "@/components/ink/StripPen";
 import { usePen } from "@/lib/penSession";
+import { setPendingMeetingUrl, useMeetingStripWindow, usePendingMeetingUrl } from "@/lib/meetingStrip";
 import { StripNoteComposer, StripNoteList } from "@/components/StripNotes";
 import {
   MARKED_MOMENT_LABELS,
@@ -112,6 +113,15 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
     }
   };
 
+  const pendingMeetingUrl = usePendingMeetingUrl();
+  const stripWindow = useMeetingStripWindow();
+  const openPendingMeeting = () => {
+    if (!pendingMeetingUrl) return;
+    // Opened from the strip's own window, which has the click.
+    (stripWindow ?? window).open(pendingMeetingUrl, "_blank", "noopener,noreferrer");
+    setPendingMeetingUrl(null);
+  };
+
   return (
     <div className="lns" data-testid="meeting-strip">
       <div className="lns-head">
@@ -125,6 +135,12 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         <p className="lns-matter" title={caseTitle}>
           {caseTitle}
         </p>
+      )}
+
+      {pendingMeetingUrl && (
+        <button type="button" className="lns-btn lns-btn-esp lns-btn-block" onClick={openPendingMeeting} data-testid="button-strip-open-meeting">
+          Open the meeting
+        </button>
       )}
 
       {imp?.botStatus === "in_waiting_room" && live && (

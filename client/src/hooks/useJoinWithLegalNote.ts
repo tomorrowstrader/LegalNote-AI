@@ -5,7 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { askForMeetingAlerts } from "@/lib/meetingAlerts";
 import { useLiveBotSessionOptional } from "@/contexts/LiveBotSessionContext";
-import { closeMeetingStrip, openMeetingStripOnTop } from "@/lib/meetingStrip";
+import { closeMeetingStrip, openMeetingStripOnTop, setPendingMeetingUrl } from "@/lib/meetingStrip";
 
 type JoinableMeeting = {
   id: string;
@@ -59,8 +59,19 @@ export function useJoinWithLegalNote() {
    */
   const join = async (meeting: JoinableMeeting, meetingUrl: string | null, options: { openMeeting?: boolean } = {}) => {
     const openMeeting = options.openMeeting !== false;
-    // Must happen before any await, or the browser treats it as an unwanted pop-up.
+    // The strip first: it carries the consent script and the pen, and an on-top window can only
+    // open in the click. Then the meeting, before any await, or the browser treats it as an
+    // unwanted pop-up. Browsers that allow one window per click block the meeting; the strip
+    // then shows an Open the meeting button.
+    const stripOpening = openMeetingStripOnTop();
     const meetingTab = openMeeting ? window.open(meetingUrl || "about:blank", "_blank") : null;
+    if (openMeeting && !meetingTab && (meetingUrl || meeting.meetingUrl)) {
+      const url = meetingUrl || meeting.meetingUrl || null;
+      void stripOpening.then((ok) => {
+        if (ok) setPendingMeetingUrl(url);
+        else if (url) window.open(url, "_blank", "noopener,noreferrer");
+      });
+    }
     if (openMeeting && meetingTab && meetingUrl) {
       try {
         meetingTab.opener = null;
@@ -68,9 +79,6 @@ export function useJoinWithLegalNote() {
         // Cross-origin once loaded; nothing to clear.
       }
     }
-    // Try to put the strip beside the meeting in the same click. Browsers that allow only
-    // one window per click refuse quietly, and the widget offers it with its own button.
-    void openMeetingStripOnTop();
     void askForMeetingAlerts();
     setPending(true);
     try {
