@@ -1,4 +1,6 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import { Fragment, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import { CaseRowDetails } from "@/components/CaseRowDetails";
+import { CASE_STATUS_DOT, type CaseStatusKey } from "@/lib/caseStatus";
 import { format, isPast, differenceInDays } from "date-fns";
 import { ChevronRight, Shield } from "lucide-react";
 import { motion } from "framer-motion";
@@ -48,30 +50,41 @@ interface CaseListViewProps {
   spotlightTone?: "overdue" | "review";
 }
 
-function scrollRowIntoAttention(row: HTMLElement) {
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // Nearest only moves a scroller when the row is actually out of view,
-  // including the case-list panel when the matter sits below its fold.
-  row.scrollIntoView({
-    behavior: reduce ? "auto" : "smooth",
-    block: "nearest",
-    inline: "nearest",
-  });
+function scrollableAncestor(el: HTMLElement): HTMLElement | null {
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const oy = window.getComputedStyle(node).overflowY;
+    if ((oy === "auto" || oy === "scroll") && node.scrollHeight > node.clientHeight + 1) return node;
+    node = node.parentElement;
+  }
+  return null;
 }
 
-type CaseStatus = "completed" | "processing" | "pending" | "review_required" | "failed";
+/**
+ * Bring a group of highlighted rows fully into view, not just the edge of the first one:
+ * the case list panel moves to the top of the screen, then its list scrolls so the
+ * first highlighted row sits at the top with the rest beneath it.
+ */
+function scrollRowsIntoAttention(first: HTMLElement) {
+  const behavior: ScrollBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  const panel = first.closest<HTMLElement>("[data-case-list-panel]") ?? document.getElementById("case-files");
+  panel?.scrollIntoView({ behavior, block: "start" });
+  const list = scrollableAncestor(first);
+  if (list && panel?.contains(list)) {
+    const header = list.querySelector<HTMLElement>("thead, [data-case-list-header]");
+    const offset = header ? header.getBoundingClientRect().height + 8 : 8;
+    const top = first.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - offset;
+    list.scrollTo({ top: Math.max(0, top), behavior });
+  }
+}
+
+type CaseStatus = CaseStatusKey;
 
 /**
  * Status dots encode workflow status only.
  * Urgency (overdue / urgent / soon) stays in the Priority column + deadline colour.
  */
-const STATUS_DOT: Record<CaseStatus, { color: string; label: string; pulse?: boolean }> = {
-  pending: { color: "bg-slate-400 dark:bg-slate-500", label: "Pending" },
-  processing: { color: "bg-blue-500", label: "Processing", pulse: true },
-  review_required: { color: "bg-amber-500", label: "Needs review" },
-  completed: { color: "bg-emerald-500", label: "Completed" },
-  failed: { color: "bg-red-500", label: "Failed" },
-};
+const STATUS_DOT = CASE_STATUS_DOT;
 
 const STATUS_LEGEND: Array<{ color: string; label: string; pulse?: boolean }> = [
   STATUS_DOT.pending,
@@ -187,7 +200,7 @@ export default function CaseListView({
 
     const target = first;
     const frame = window.requestAnimationFrame(() => {
-      scrollRowIntoAttention(target);
+      scrollRowsIntoAttention(target);
     });
     return () => window.cancelAnimationFrame(frame);
     // Restart only when the user presses an attention chip again.
@@ -211,9 +224,14 @@ export default function CaseListView({
     }
   }, [onSelectionChange, cases]);
 
+  // A click expands the row in place (key facts, next actions); "Quick actions" opens the drawer.
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const handleRowClick = useCallback((caseItem: Case, index: number) => {
-    setSelectedCase(caseItem);
     setFocusedIndex(index);
+    setExpandedId((prev) => (prev === caseItem.id ? null : caseItem.id));
+  }, []);
+  const openDrawer = useCallback((caseItem: Case) => {
+    setSelectedCase(caseItem);
     setIsDrawerOpen(true);
   }, []);
 
@@ -304,7 +322,7 @@ export default function CaseListView({
         onKeyDown={handleKeyDown}
       >
         {/* Header row */}
-        <div className={cn(
+        <div data-case-list-header="" className={cn(
           "hidden sm:grid gap-3 px-4 py-2.5 bg-muted/50 text-xs font-medium text-muted-foreground uppercase tracking-wider items-center",
           gridCols,
         )}>
@@ -336,9 +354,10 @@ export default function CaseListView({
           const isChecked = selection.has(caseItem.id);
           const isSpotlight = spotlightSet.has(caseItem.id);
 
+          const isExpanded = expandedId === caseItem.id;
           return (
+            <Fragment key={caseItem.id}>
             <motion.div
-              key={caseItem.id}
               ref={el => rowRefs.current[index] = el}
               onClick={() => handleRowClick(caseItem, index)}
               onKeyDown={(e) => {
@@ -368,6 +387,7 @@ export default function CaseListView({
               )}
               role="option"
               aria-selected={selectionEnabled ? isChecked : isSelected}
+              aria-expanded={isExpanded}
               data-testid={`row-case-${caseItem.id}`}
               data-spotlight={isSpotlight ? spotlightTone : undefined}
             >
@@ -484,10 +504,12 @@ export default function CaseListView({
                 </div>
                 <ChevronRight className={cn(
                   "w-4 h-4 text-muted-foreground/50 transition-transform duration-150",
-                  isSelected && "text-primary transform translate-x-0.5"
+                  isExpanded && "rotate-90 text-foreground"
                 )} />
               </div>
             </motion.div>
+            {isExpanded && <CaseRowDetails caseItem={caseItem} onMore={() => openDrawer(caseItem)} />}
+            </Fragment>
           );
         })}
       </div>

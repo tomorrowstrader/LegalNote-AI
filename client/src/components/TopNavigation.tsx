@@ -111,7 +111,7 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
             </DropdownMenu>
           </div>
 
-          <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+          <div className="flex items-center gap-1.5 ml-auto min-w-0 flex-1 justify-end">
             {/* Always mounted so bottom-nav Search can open the dialog on phones */}
             <GlobalSearch />
 

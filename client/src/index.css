@@ -680,8 +680,9 @@ html.dark {
   border-right: 1px solid rgba(217,184,112,.14) !important;
 }
 
-/* Glass effect for dropdowns and popovers */
-[data-radix-popper-content-wrapper] > div,
+/* Glass effect for dropdowns and popovers. Tooltips keep their own espresso fill:
+   cream text on this cream glass was unreadable (e.g. the Record button tooltip). */
+[data-radix-popper-content-wrapper] > div:not(.ln-tooltip),
 [role="dialog"],
 [role="alertdialog"],
 [role="menu"] {
@@ -697,7 +698,7 @@ html.dark {
     0 40px 70px -40px rgba(90,60,30,.32);
 }
 
-.dark [data-radix-popper-content-wrapper] > div,
+.dark [data-radix-popper-content-wrapper] > div:not(.ln-tooltip),
 .dark [role="dialog"],
 .dark [role="alertdialog"],
 .dark [role="menu"] {
@@ -813,7 +814,7 @@ nav.sticky {
 @supports not (backdrop-filter: blur(10px)) {
   [data-slot="card"],
   [data-slot="sidebar"],
-  [data-radix-popper-content-wrapper] > div {
+  [data-radix-popper-content-wrapper] > div:not(.ln-tooltip) {
     background: hsl(var(--card)) !important;
   }
 }

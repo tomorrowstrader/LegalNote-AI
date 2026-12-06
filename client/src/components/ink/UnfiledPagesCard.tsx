@@ -40,15 +40,28 @@ function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => v
 
   return (
     <Dialog open onOpenChange={(next) => !next && !file.isPending && onClose()}>
-      <DialogContent className="sm:max-w-lg" data-testid="dialog-file-ink">
+      <DialogContent className={page.hasImage ? "sm:max-w-4xl" : "sm:max-w-lg"} data-testid="dialog-file-ink">
         <DialogHeader>
-          <DialogTitle>File this page</DialogTitle>
+          <DialogTitle>{plainFirstLine(page) || "Handwritten page"}</DialogTitle>
           <DialogDescription>
             {page.firstWrittenAt ? `Written ${format(new Date(page.firstWrittenAt), "d MMM yyyy 'at' HH:mm")}. ` : ""}
-            It becomes a new session on the matter, kept exactly as written.
+            Read it, then file it. It becomes a new session on the matter, kept exactly as written.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
+        <div className={page.hasImage ? "grid gap-6 py-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]" : "py-2"}>
+        {page.hasImage && (
+          <a
+            href={`/api/ink/pages/${page.id}/image`}
+            target="_blank"
+            rel="noreferrer"
+            className="block max-h-[62vh] overflow-auto rounded-xl border border-[var(--ln-hair-soft)] bg-white"
+            title="Open the page full size in a new tab"
+            data-testid="img-ink-page-large"
+          >
+            <img src={`/api/ink/pages/${page.id}/image`} alt="Handwritten page" className="w-full h-auto" />
+          </a>
+        )}
+        <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="ink-matter">Matter</Label>
             <Select value={caseId} onValueChange={setCaseId}>
@@ -76,6 +89,7 @@ function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => v
             <Label htmlFor="ink-title">Title (optional)</Label>
             <Input id="ink-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Handwritten notes" maxLength={200} />
           </div>
+        </div>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={file.isPending}>Cancel</Button>
@@ -143,7 +157,9 @@ export function UnfiledPagesCard() {
         {pages.map((page) => (
           <div key={page.id} className="flex flex-wrap items-center gap-3 px-4 py-3" data-testid={`row-unfiled-${page.id}`}>
             {page.hasImage ? (
-              <img src={`/api/ink/pages/${page.id}/image`} alt="" className="w-12 h-16 object-cover rounded border border-border bg-white" loading="lazy" />
+              <button type="button" onClick={() => setFiling(page)} aria-label="View this page" className="rounded transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <img src={`/api/ink/pages/${page.id}/image`} alt="" className="w-12 h-16 object-cover rounded border border-border bg-white" loading="lazy" />
+              </button>
             ) : (
               <div className="w-12 h-16 rounded border border-dashed border-border" />
             )}
@@ -168,6 +184,11 @@ export function UnfiledPagesCard() {
                 data-testid={`button-file-ink-suggested-${page.id}`}
               >
                 {fileToSuggestion.isPending && fileToSuggestion.variables?.id === page.id ? <Loader2 className="w-4 h-4 animate-spin" /> : "File to this meeting"}
+              </Button>
+            )}
+            {page.hasImage && (
+              <Button size="sm" variant="ghost" onClick={() => setFiling(page)} data-testid={`button-view-ink-${page.id}`}>
+                View
               </Button>
             )}
             <Button size="sm" variant="outline" onClick={() => setFiling(page)} disabled={page.status === "open"} data-testid={`button-file-ink-${page.id}`}>

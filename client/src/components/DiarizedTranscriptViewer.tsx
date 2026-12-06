@@ -1,7 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Users, Clock, ChevronDown, ChevronUp, EyeOff, Eye, Shield, X, AlertTriangle } from "lucide-react";
+import { Users, Clock, ChevronDown, ChevronUp, EyeOff, Eye, Shield, ShieldAlert, X, AlertTriangle } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { findSecurityDetails } from "@shared/securityDetails";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -162,6 +164,26 @@ export default function DiarizedTranscriptViewer({
   const [highlightedTimestamp, setHighlightedTimestamp] = useState<number | null>(null);
   const lastScrolledTimestamp = useRef<number | undefined>(undefined);
   const utteranceRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+
+  // Security details read out in the meeting (PINs, account numbers, codes), flagged for review.
+  const securityDetails = useMemo(() => {
+    const redacted = redactions
+      .map((r) => ({
+        utteranceIndex: utterances.findIndex((u) => u.start === r.start && u.end === r.end),
+        textStart: r.textStart,
+        textEnd: r.textEnd,
+      }))
+      .filter((r) => r.utteranceIndex >= 0);
+    return findSecurityDetails(utterances, redacted);
+  }, [utterances, redactions]);
+  const [securityOpen, setSecurityOpen] = useState(false);
+  const showUtterance = (start: number) => {
+    const el = utteranceRefs.current.get(start);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedTimestamp(start);
+    window.setTimeout(() => setHighlightedTimestamp(null), 6000);
+  };
   const selectionHandledRef = useRef(false);
   void tick;
 
@@ -512,6 +534,73 @@ export default function DiarizedTranscriptViewer({
               <Shield className="w-3 h-3" />
               {redactionMode ? 'Exit Redact' : 'Redact'}
             </Button>
+          )}
+          {securityDetails.length > 0 && (
+            <Popover open={securityOpen} onOpenChange={setSecurityOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1 border-amber-500/50 bg-amber-500/10 text-amber-800 hover:bg-amber-500/15 dark:text-amber-200"
+                  data-testid="button-security-details"
+                >
+                  <ShieldAlert className="w-3 h-3" />
+                  {securityDetails.length} security detail{securityDetails.length !== 1 ? "s" : ""}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-0" data-testid="panel-security-details">
+                <div className="px-4 pt-3.5 pb-2">
+                  <p className="ln-cap">Security details</p>
+                  <p className="mt-1 text-xs text-[var(--ln-text)]">
+                    Things like PINs, account numbers and codes read out in the meeting. Check each one and redact it if it should not stay on the record.
+                  </p>
+                </div>
+                <ul className="max-h-72 overflow-y-auto divide-y divide-[var(--ln-hair-soft)] px-2 pb-2">
+                  {securityDetails.map((f, i) => {
+                    const u = utterances[f.utteranceIndex];
+                    return (
+                      <li key={`${f.utteranceIndex}-${f.textStart}-${i}`} className="flex items-center gap-2 px-2 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-foreground">{f.label}</p>
+                          <p className="truncate text-xs text-[var(--ln-text)]">
+                            {u.speaker}{hasAudioTiming ? ` at ${formatTimestamp(u.start)}` : ""}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => { setSecurityOpen(false); showUtterance(u.start); }}
+                          data-testid={`button-show-security-${i}`}
+                        >
+                          Show
+                        </Button>
+                        {canRedact && onRedact && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              setSecurityOpen(false);
+                              showUtterance(u.start);
+                              onRedact({
+                                start: u.start,
+                                end: u.end,
+                                reason: `${f.label} read out in the meeting.`,
+                                textStart: f.textStart,
+                                textEnd: f.textEnd,
+                                selectedText: u.text.slice(f.textStart, f.textEnd),
+                              });
+                            }}
+                            data-testid={`button-redact-security-${i}`}
+                          >
+                            Redact
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </PopoverContent>
+            </Popover>
           )}
           {hasAudioTiming && (
             <Button

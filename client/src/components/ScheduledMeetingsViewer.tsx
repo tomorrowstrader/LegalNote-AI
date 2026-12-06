@@ -83,7 +83,7 @@ import {
 const CASE_STATUS_COLORS: Record<string, string> = {
   pending: "bg-amber-500/10 text-amber-600 border-amber-500/20",
   processing: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-  review_required: "bg-purple-500/10 text-purple-500 border-purple-500/20",
+  review_required: "bg-amber-500/10 text-amber-700 border-amber-500/25",
   completed: "bg-green-500/10 text-green-500 border-green-500/20",
   failed: "bg-red-500/10 text-red-500 border-red-500/20",
 };
@@ -95,7 +95,7 @@ const caseStatusIconColor = (status: string) => {
     case "processing":
       return "text-blue-500";
     case "review_required":
-      return "text-purple-500";
+      return "text-amber-600";
     case "completed":
       return "text-emerald-500";
     case "failed":

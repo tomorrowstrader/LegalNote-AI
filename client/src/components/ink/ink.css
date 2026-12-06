@@ -123,3 +123,8 @@
 .lnw-secure { display: inline-flex; align-items: center; gap: 4px; font: 600 12px/1 var(--body); color: var(--ok); }
 .lnw-secure svg { width: 14px; height: 14px; }
 .lnw-secure[data-state="off"] { color: var(--amber); }
+
+/* On the espresso Pen button in the header, brighter dots so the state still reads. */
+.ln-btn .lnw-dot { background: #8C7F72; }
+.ln-btn .lnw-dot[data-state="ready"] { background: #8FCB8A; box-shadow: 0 0 0 3px rgba(143,203,138,.22); }
+.ln-btn .lnw-dot[data-state="attention"] { background: #E9B65C; box-shadow: 0 0 0 3px rgba(233,182,92,.25); }

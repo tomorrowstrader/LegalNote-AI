@@ -1,6 +1,7 @@
 /**
- * At-a-glance facts for the case quick view (dashboard drawer).
- * Counts and statuses only: no document, transcript or note content.
+ * At-a-glance facts for the case quick view (dashboard row and drawer).
+ * Counts and statuses, plus the fee earner's own next open actions so they can see
+ * what is due without opening the matter. No document, transcript or note content.
  */
 
 import { RECORDING_TYPE_LABELS, type RecordingType } from "./schema";
@@ -17,6 +18,8 @@ export interface CaseSummary {
   attendanceNote: { status: DocStatus; total: number; approved: number };
   summary: { status: DocStatus };
   openActionItems: number;
+  /** Up to three open actions, those with a due date first (soonest first). */
+  nextActions: Array<{ description: string; dueDate: string | null; assignee: string | null }>;
   audio: {
     /** Earliest scheduled deletion of audio that still exists. */
     expiresAt: string | null;
@@ -47,6 +50,9 @@ interface DocumentLike {
 interface ActionItemLike {
   status: string;
   completed: boolean;
+  description?: string | null;
+  dueDate?: Date | string | null;
+  assignee?: string | null;
 }
 
 const ATTENDANCE_TYPES = new Set(["attendance_note", "meeting_notes"]);
@@ -128,6 +134,7 @@ export function buildCaseSummary(input: {
   const notes = active.filter((d) => ATTENDANCE_TYPES.has(d.type));
   const summaries = active.filter((d) => SUMMARY_TYPES.has(d.type));
 
+  const openActions = actionItems.filter((a) => a.status !== "rejected" && !a.completed);
   const live = recordings.filter((r) => !r.deletedAt);
   const expiries = live.map((r) => new Date(r.expiresAt).getTime()).sort((a, b) => a - b);
 
@@ -142,7 +149,19 @@ export function buildCaseSummary(input: {
       approved: notes.filter((d) => d.status === "approved").length,
     },
     summary: { status: docStatus(summaries) },
-    openActionItems: actionItems.filter((a) => a.status !== "rejected" && !a.completed).length,
+    openActionItems: openActions.length,
+    nextActions: [...openActions]
+      .sort((a, b) => {
+        const ad = a.dueDate ? new Date(a.dueDate).getTime() : Number.POSITIVE_INFINITY;
+        const bd = b.dueDate ? new Date(b.dueDate).getTime() : Number.POSITIVE_INFINITY;
+        return ad - bd;
+      })
+      .slice(0, 3)
+      .map((a) => ({
+        description: a.description ?? "",
+        dueDate: a.dueDate ? toIso(a.dueDate) : null,
+        assignee: a.assignee ?? null,
+      })),
     audio: {
       expiresAt: expiries.length ? new Date(expiries[0]).toISOString() : null,
       allDeleted: recordings.length > 0 && live.length === 0,

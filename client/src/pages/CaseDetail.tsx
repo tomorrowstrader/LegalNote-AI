@@ -3,7 +3,7 @@ import { toTitleCase } from "@/lib/utils";
 import {
   ArrowLeft, Calendar, User, Shield, Loader2, RefreshCw, Sparkles,
   FileText, MessageSquarePlus, Plus, MoreVertical, AlertCircle, Menu,
-  Share2, Eye, Archive, Video, ListChecks, History,
+  Share2, Eye, Archive, Video, ListChecks, History, CalendarClock,
   ScrollText, Focus, X, Phone, Lock, ArrowRightLeft, Clock, Send,
   ShieldCheck, ChevronRight, ChevronDown, ChevronUp, CheckCircle2, Mic, FileCheck,
   ChevronsLeft, ChevronsRight, Minimize2,
@@ -104,7 +104,7 @@ type CaseSection =
 const SECTION_LABELS: Record<CaseSection, string> = {
   documents: "Documents",
   obligations: "Obligations",
-  sessions: "Sessions",
+  sessions: "Meetings on this matter",
   notes: "Notes",
   briefing: "Pre-meeting Briefing",
   time: "Time Recording",
@@ -123,7 +123,7 @@ const SECTION_LABELS: Record<CaseSection, string> = {
 /** Short nav labels; page headers still use SECTION_LABELS. */
 const NAV_LABELS: Record<CaseSection, string> = {
   documents: "Documents",
-  sessions: "Sessions",
+  sessions: "Meetings",
   time: "Time",
   notes: "Notes",
   "linked-calls": "Phone notes",
@@ -1414,6 +1414,8 @@ export default function CaseDetail() {
     label: string;
     icon: typeof FileText;
     badge?: ReactNode;
+    /** Needs action (outstanding undertaking, hold). Only these get a red dot when the menu is collapsed. */
+    alert?: boolean;
     show?: boolean;
   };
 
@@ -1426,7 +1428,7 @@ export default function CaseDetail() {
         : undefined,
     },
     {
-      id: 'sessions', label: NAV_LABELS.sessions, icon: History,
+      id: 'sessions', label: NAV_LABELS.sessions, icon: CalendarClock,
       badge: sessionTotal > 0
         ? (
           <Badge
@@ -1473,6 +1475,7 @@ export default function CaseDetail() {
     },
     {
       id: 'undertakings', label: NAV_LABELS.undertakings, icon: Shield,
+      alert: outstandingUndertakingsCount > 0,
       badge: outstandingUndertakingsCount > 0
         ? <Badge variant="destructive" className="text-[10px] h-4 px-1 no-default-hover-elevate no-default-active-elevate">{outstandingUndertakingsCount}</Badge>
         : undefined,
@@ -1494,6 +1497,7 @@ export default function CaseDetail() {
       id: 'litigation-hold',
       label: NAV_LABELS["litigation-hold"],
       icon: Lock,
+      alert: !!caseData.litigationHold,
       badge: caseData.litigationHold
         ? <Badge variant="destructive" className="text-[10px] h-4 px-1 no-default-hover-elevate no-default-active-elevate">Hold</Badge>
         : undefined,
@@ -1538,7 +1542,7 @@ export default function CaseDetail() {
         <Icon className={cn("w-4 h-4 shrink-0", isCompliance && !isActive ? "text-muted-foreground" : isActive ? "text-accent" : "text-muted-foreground group-hover:text-foreground")} />
         {!sidebarCollapsed && <span className="flex-1 truncate text-xs">{item.label}</span>}
         {!sidebarCollapsed && item.badge}
-        {sidebarCollapsed && item.badge && (
+        {sidebarCollapsed && item.alert && (
           <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-destructive" aria-hidden />
         )}
       </button>
@@ -2558,6 +2562,9 @@ export default function CaseDetail() {
 
           {activeSection === 'sessions' && (
             <div className={cn("max-w-3xl space-y-4", isDemoJustRevealed && "animate-in fade-in duration-300")}>
+              <p className="text-sm text-[var(--ln-text)]" data-testid="text-sessions-explainer">
+                Every meeting, call and handwritten page recorded on this matter, newest first. Open one to see its note, transcript and consent.
+              </p>
               {meetingSessions.length === 0 ? (
                 <div className="text-center py-16 space-y-3">
                   <History className="w-8 h-8 mx-auto text-muted-foreground/40" />

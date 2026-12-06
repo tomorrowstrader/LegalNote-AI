@@ -47,15 +47,15 @@ export function PenBadge() {
     <Popover>
       <PopoverTrigger asChild>
         <Button
-          variant="ghost"
+          variant="default"
           size="sm"
-          className="relative h-8 gap-1.5 rounded-full border border-foreground/25 px-3 text-foreground hover:bg-foreground/5"
+          className="relative min-h-9 gap-1.5 px-4 text-[13px]"
           aria-label={title}
           title={title}
           data-testid="button-pen-badge"
         >
           <PenLine className="w-4 h-4" strokeWidth={2.25} />
-          <span className="text-xs font-semibold">Pen</span>
+          <span>Pen</span>
           <span className="lnw-dot" data-state={state} aria-hidden />
         </Button>
       </PopoverTrigger>

@@ -99,3 +99,24 @@ describe("formatDuration", () => {
     expect(formatDuration(input)).toBe(out);
   });
 });
+
+describe("buildCaseSummary next actions", () => {
+  it("lists up to three open actions, soonest due first, undated last", async () => {
+    const { buildCaseSummary } = await import("./caseSummary");
+    const summary = buildCaseSummary({
+      sessions: [],
+      recordings: [],
+      documents: [],
+      actionItems: [
+        { status: "approved", completed: false, description: "Undated", dueDate: null, assignee: "Solicitor" },
+        { status: "approved", completed: false, description: "Later", dueDate: "2026-12-20T00:00:00Z", assignee: null },
+        { status: "approved", completed: true, description: "Done", dueDate: "2026-12-01T00:00:00Z", assignee: null },
+        { status: "rejected", completed: false, description: "Rejected", dueDate: "2026-12-02T00:00:00Z", assignee: null },
+        { status: "approved", completed: false, description: "Soonest", dueDate: "2026-12-08T00:00:00Z", assignee: "Client" },
+        { status: "draft", completed: false, description: "Also undated", dueDate: null, assignee: null },
+      ],
+    });
+    expect(summary.openActionItems).toBe(4);
+    expect(summary.nextActions.map((a) => a.description)).toEqual(["Soonest", "Later", "Undated"]);
+  });
+});

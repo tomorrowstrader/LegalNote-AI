@@ -458,6 +458,15 @@ export type CaseLitigationHoldStatus = {
   litigationHoldReason: string | null;
 };
 
+export interface ExpiringAudioItem {
+  recordingId: string;
+  caseId: string;
+  caseTitle: string;
+  clientName: string | null;
+  meetingSessionId: string | null;
+  expiresAt: Date;
+}
+
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
@@ -531,6 +540,8 @@ export interface IStorage {
   getExpiredAudioRecordings(): Promise<AudioRecording[]>;
   getGraceExpiredAudioRecordings(): Promise<AudioRecording[]>;
   getExpiringAudioCount(userId: string, withinHours: number): Promise<number>;
+  /** The user's recordings whose audio is deleted within `withinHours`, soonest first. */
+  getExpiringAudio(userId: string, withinHours: number): Promise<ExpiringAudioItem[]>;
   getProductivityStats(userId: string, since?: Date): Promise<{
     totalCases: number;
     awaitingReview: number;
@@ -1353,6 +1364,19 @@ export class MemStorage implements IStorage {
         !recording.deletedAt &&
         recording.filePath != null,
     );
+  }
+
+  async getExpiringAudio(userId: string, withinHours: number): Promise<ExpiringAudioItem[]> {
+    const now = new Date();
+    const threshold = new Date(now.getTime() + withinHours * 60 * 60 * 1000);
+    const userCases = new Map(Array.from(this.cases.values()).filter(c => c.createdBy === userId).map(c => [c.id, c]));
+    return Array.from(this.audioRecordings.values())
+      .filter((r) => userCases.has(r.caseId) && r.expiresAt > now && r.expiresAt <= threshold && !r.deletedAt)
+      .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
+      .map((r) => {
+        const c = userCases.get(r.caseId)!;
+        return { recordingId: r.id, caseId: r.caseId, caseTitle: c.title, clientName: c.clientName ?? null, meetingSessionId: r.meetingSessionId ?? null, expiresAt: r.expiresAt };
+      });
   }
 
   async getExpiringAudioCount(userId: string, withinHours: number): Promise<number> {
@@ -3841,6 +3865,30 @@ export class DbStorage implements IStorage {
         isNull(audioRecordings.deletedAt),
         isNotNull(audioRecordings.filePath),
       ));
+  }
+
+  async getExpiringAudio(userId: string, withinHours: number): Promise<ExpiringAudioItem[]> {
+    const now = new Date();
+    const threshold = new Date(now.getTime() + withinHours * 60 * 60 * 1000);
+    return db
+      .select({
+        recordingId: audioRecordings.id,
+        caseId: audioRecordings.caseId,
+        caseTitle: cases.title,
+        clientName: cases.clientName,
+        meetingSessionId: audioRecordings.meetingSessionId,
+        expiresAt: audioRecordings.expiresAt,
+      })
+      .from(audioRecordings)
+      .innerJoin(cases, eq(audioRecordings.caseId, cases.id))
+      .where(and(
+        eq(cases.createdBy, userId),
+        gte(audioRecordings.expiresAt, now),
+        lte(audioRecordings.expiresAt, threshold),
+        isNull(audioRecordings.deletedAt)
+      ))
+      .orderBy(audioRecordings.expiresAt)
+      .limit(20);
   }
 
   async getExpiringAudioCount(userId: string, withinHours: number): Promise<number> {

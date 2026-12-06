@@ -67,7 +67,7 @@ function getDocumentIcon(type: string) {
     case 'attendance_note':
       return <ClipboardList className="w-4 h-4 text-green-500" />;
     case 'summary':
-      return <FileText className="w-4 h-4 text-purple-500" />;
+      return <FileText className="w-4 h-4 text-[#B08A45]" />;
     default:
       return <FileText className="w-4 h-4 text-muted-foreground" />;
   }
@@ -114,10 +114,30 @@ export default function GlobalSearch() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const { data: searchHistory } = useQuery<SearchHistory[]>({
+  const { data: rawSearchHistory } = useQuery<SearchHistory[]>({
     queryKey: ["/api/search/history"],
     enabled: resultsOpen && !debouncedQuery,
   });
+  // The same search typed several times shows once, most recent first.
+  const searchHistory = (() => {
+    const seen = new Set<string>();
+    return (rawSearchHistory ?? []).filter((item) => {
+      const key = item.query.trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 5);
+  })();
+
+  // Recent matters in the empty state: one click to jump back into a file, no separate switcher needed.
+  const { data: allCases } = useQuery<Case[]>({
+    queryKey: ["/api/cases"],
+    enabled: resultsOpen && !debouncedQuery,
+  });
+  const recentMatters = (allCases ?? [])
+    .filter((c) => !c.archived)
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime())
+    .slice(0, 5);
 
   const { data: searchResults, isLoading: searchLoading } = useQuery<SearchResult[]>({
     queryKey: ["/api/search/enhanced", debouncedQuery, documentType],
@@ -274,42 +294,58 @@ export default function GlobalSearch() {
   );
 
   const ResultsContent = () => {
-    // Show search history when no query
+    // Empty box: recent matters to jump back into, then recent searches.
     if (!debouncedQuery) {
-      if (searchHistory && searchHistory.length > 0) {
+      if (recentMatters.length > 0 || searchHistory.length > 0) {
         return (
           <div className="py-2">
-            <div className="flex items-center justify-between px-3 pb-2 border-b">
-              <span className="text-sm font-medium flex items-center gap-2">
-                <History className="w-4 h-4" />
-                Recent Searches
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => clearHistoryMutation.mutate()}
-                className="text-xs text-muted-foreground hover:text-foreground"
-                data-testid="button-clear-history"
-              >
-                Clear
-              </Button>
-            </div>
-            <div className="max-h-60 overflow-y-auto">
-              {searchHistory.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleHistoryClick(item.query)}
-                  className="w-full px-3 py-2 text-left text-sm hover-elevate flex items-center justify-between group"
-                  data-testid={`history-item-${item.id}`}
-                >
-                  <span className="truncate">{item.query}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {item.resultCount} results
-                  </span>
-                </button>
-              ))}
-            </div>
+            {recentMatters.length > 0 && (
+              <div className="pb-1">
+                <div className="px-3 pt-1 pb-1.5"><span className="ln-cap">Recent matters</span></div>
+                {recentMatters.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => { setLocation(`/case/${c.id}`); setResultsOpen(false); }}
+                    className="w-full px-3 py-2 text-left hover:bg-[#f6efe3] dark:hover:bg-accent/30 flex flex-col"
+                    data-testid={`search-recent-matter-${c.id}`}
+                  >
+                    <span className="truncate text-sm font-medium text-foreground">{c.title}</span>
+                    <span className="truncate text-xs text-[var(--ln-text)]">{c.clientName || "No client name"}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {searchHistory.length > 0 && (
+              <div className="border-t border-[var(--ln-hair-soft)] pt-1">
+                <div className="flex items-center justify-between px-3 pt-1 pb-1">
+                  <span className="ln-cap">Recent searches</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => clearHistoryMutation.mutate()}
+                    className="h-7 text-xs text-muted-foreground hover:text-foreground"
+                    data-testid="button-clear-history"
+                  >
+                    Clear
+                  </Button>
+                </div>
+                {searchHistory.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleHistoryClick(item.query)}
+                    className="w-full px-3 py-2 text-left text-sm hover:bg-[#f6efe3] dark:hover:bg-accent/30 flex items-center justify-between gap-3"
+                    data-testid={`history-item-${item.id}`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0"><History className="w-3.5 h-3.5 shrink-0 text-[var(--ln-text)]" /><span className="truncate">{item.query}</span></span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {item.resultCount} {item.resultCount === 1 ? "result" : "results"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         );
       }
@@ -458,17 +494,17 @@ export default function GlobalSearch() {
   return (
     <>
       {/* Desktop search bar - visible on xl screens */}
-      <div className="hidden xl:flex items-center gap-2">
+      <div className="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-end">
         <Popover open={resultsOpen} onOpenChange={setResultsOpen}>
           <PopoverTrigger asChild>
             <div 
-              className="relative w-[clamp(200px,20vw,320px)] cursor-text"
+              className="relative min-w-[150px] w-full max-w-[320px] cursor-text"
               onClick={() => setResultsOpen(true)}
             >
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-800 dark:text-foreground/70 z-10 pointer-events-none" />
               <Input
                 type="search"
-                placeholder="Search clients, matters, numbers or anything said"
+                placeholder="Search matters, clients, anything said"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => setResultsOpen(true)}
@@ -490,11 +526,13 @@ export default function GlobalSearch() {
           <PopoverTrigger asChild>
             <Button
               variant="ghost"
-              size="sm"
-              className="text-foreground"
+              size="icon"
+              className="text-foreground shrink-0"
+              aria-label="Search filters"
+              title="Search filters"
               data-testid="button-search-filters"
             >
-              Filters
+              <SlidersHorizontal className="w-4 h-4" />
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-80" align="end">

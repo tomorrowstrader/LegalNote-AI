@@ -2865,11 +2865,12 @@ export default function DocumentViewer({
     textEnd?: number;
     selectedText?: string;
   }) => {
-    const { reason: _reason, ...data } = redaction;
+    const { reason, ...data } = redaction;
     setPendingRedactionData(data);
     setRedactionReasonType('redaction_gdpr');
     setPermanenceConfirmed(false);
-    setRedactionReasonNotes('');
+    // A flagged security detail arrives with a suggested note the solicitor can keep or change.
+    setRedactionReasonNotes(reason || '');
   };
 
   const confirmRedaction = () => {
@@ -3868,25 +3869,21 @@ export default function DocumentViewer({
   const zoomLevels = [75, 100, 125, 150];
 
   // Measure sticky header height for nested sticky elements using ResizeObserver
-  const stickyHeaderRef = useRef<HTMLDivElement>(null);
   const [headerHeight, setHeaderHeight] = useState(80);
-  
-  useEffect(() => {
-    const element = stickyHeaderRef.current;
+  // Measure the sticky Documents header whenever it mounts or resizes. It can mount after the
+  // first render (loading states), so a one-off effect left the height at its 80px guess and the
+  // editing toolbar stuck hidden behind the header while scrolling.
+  const headerObserver = useRef<ResizeObserver | null>(null);
+  const stickyHeaderRef = useCallback((element: HTMLDivElement | null) => {
+    headerObserver.current?.disconnect();
+    headerObserver.current = null;
     if (!element) return;
-    
-    const observer = new ResizeObserver(() => {
-      // Use getBoundingClientRect for accurate height including padding
-      const rect = element.getBoundingClientRect();
-      setHeaderHeight(rect.height);
-    });
-    
-    observer.observe(element);
-    // Initial measurement
-    setHeaderHeight(element.getBoundingClientRect().height);
-    
-    return () => observer.disconnect();
+    const measure = () => setHeaderHeight(element.getBoundingClientRect().height);
+    measure();
+    headerObserver.current = new ResizeObserver(measure);
+    headerObserver.current.observe(element);
   }, []);
+  useEffect(() => () => headerObserver.current?.disconnect(), []);
 
   return (
     <div 

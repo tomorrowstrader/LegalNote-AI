@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { MatterQuickFilters, useMatterQuickFilters } from "@/components/MatterQuickFilters";
+import { filterMatters } from "@shared/matterFilters";
 import { Input } from "@/components/ui/input";
 import { Search, FolderOpen, FileText, MessageSquare, ClipboardList, Clock, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -102,9 +104,11 @@ export default function SavedCases() {
   }, [searchQuery, enhancedResults]);
 
   const isLoading = casesLoading || searchLoading;
-  const activeCases = searchQuery.trim()
+  const [quickFilters, setQuickFilters] = useMatterQuickFilters();
+  const unfilteredCases = searchQuery.trim()
     ? (enhancedResults?.map(r => r.case) || [])
     : (cases || []);
+  const activeCases = filterMatters(unfilteredCases, quickFilters);
 
   const getMatchIcon = (type: string) => {
     switch (type) {
@@ -185,9 +189,9 @@ export default function SavedCases() {
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8">
         <div className="mb-8">
-          <h1 className="text-3xl font-semibold text-foreground mb-1">Saved Cases</h1>
+          <h1 className="ln-display text-[34px] leading-tight text-foreground mb-1">Matters</h1>
           <p className="text-sm text-muted-foreground">
-            Browse and search all your case documentation
+            Find any file fast. Click a matter to see when you last met, what is due and the note's status.
           </p>
         </div>
 
@@ -195,7 +199,7 @@ export default function SavedCases() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <h2 className="text-lg font-medium text-foreground">
-                {searchQuery ? "Search Results" : "Active Cases"}
+                {searchQuery ? "Search results" : "Your matters"}
               </h2>
               <Badge variant="secondary">
                 {activeCases.length}
@@ -207,7 +211,7 @@ export default function SavedCases() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   type="search"
-                  placeholder="Search cases by title, client, or content..."
+                  placeholder="Search by client, matter or anything said"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-10 w-full sm:w-80"
@@ -215,26 +219,33 @@ export default function SavedCases() {
                 />
               </div>
               <Select value={documentType} onValueChange={setDocumentType}>
-                <SelectTrigger className="w-full sm:w-40" data-testid="select-doc-type">
-                  <SelectValue placeholder="All Types" />
+                <SelectTrigger className="w-full sm:w-52" data-testid="select-doc-type">
+                  <SelectValue placeholder="Search in everything" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="transcript">Transcripts</SelectItem>
-                  <SelectItem value="attendance_note">Attendance Notes</SelectItem>
-                  <SelectItem value="summary">Summaries</SelectItem>
+                  <SelectItem value="all">Search in everything</SelectItem>
+                  <SelectItem value="transcript">Transcripts only</SelectItem>
+                  <SelectItem value="attendance_note">Attendance notes only</SelectItem>
+                  <SelectItem value="summary">Summaries only</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
 
+          <MatterQuickFilters
+            matters={unfilteredCases}
+            filters={quickFilters}
+            onChange={setQuickFilters}
+            dueThisWeekCount={filterMatters(unfilteredCases, { ...quickFilters, dueThisWeek: true }).length}
+          />
+
           {isLoading ? (
-            <div className="text-center py-8 text-muted-foreground">Loading cases...</div>
+            <div className="text-center py-8 text-muted-foreground">Loading matters...</div>
           ) : activeCases.length > 0 ? (
             <>
               {searchQuery.trim() && enhancedResults ? (
                 <div className="space-y-2">
-                  {enhancedResults.map((result) => (
+                  {enhancedResults.filter((r) => activeCases.some((c) => c.id === r.case.id)).map((result) => (
                     <div key={result.case.id} className="space-y-1">
                       <button
                         onClick={() => setLocation(`/case/${result.case.id}`)}
@@ -333,10 +344,10 @@ export default function SavedCases() {
           ) : (
             <EmptyState
               icon={FolderOpen}
-              title="No cases found"
+              title={unfilteredCases.length > 0 ? "No matters match these filters" : "No matters found"}
               description={
                 searchQuery
-                  ? "No cases match your search criteria. Try different keywords or filters."
+                  ? "No matters match your search. Try different words or clear the filters."
                   : "Start by creating your first attendance note"
               }
               actionLabel={searchQuery ? undefined : "Capture"}

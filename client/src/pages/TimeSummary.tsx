@@ -41,16 +41,23 @@ export default function TimeSummary() {
 
   const totalMinutes = entries.reduce((sum, e) => sum + e.durationMinutes, 0);
   const totalUnits = entries.reduce((sum, entry) => sum + Math.ceil(entry.durationMinutes / 6), 0);
-  const totalHours = Math.floor(totalMinutes / 60);
-  const remainingMinutes = totalMinutes % 60;
 
-  const getSessionName = (entry: TimeEntryWithMeta) => {
-    if (entry.sessionTitle) return entry.sessionTitle;
+  // What kind of meeting the time came from (helps write the narrative), not the session number.
+  const meetingKind = (entry: TimeEntryWithMeta) => {
     if (entry.sessionRecordingType) {
-      return entry.sessionRecordingType.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+      const t = entry.sessionRecordingType.replace(/_/g, " ");
+      return t.charAt(0).toUpperCase() + t.slice(1);
     }
-    return "Unlinked legacy entry";
+    return null;
   };
+  const formatDuration = (minutes: number) => {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  };
+  // Fee earner only matters when the list mixes people (supervisors, firm admins).
+  const showFeeEarner = new Set(entries.map((e) => e.userName || "")).size > 1;
+  const matterCount = new Set(entries.map((e) => e.caseId)).size;
 
   const handleExportCSV = () => {
     const params = new URLSearchParams();
@@ -78,8 +85,8 @@ export default function TimeSummary() {
               <Clock className="w-8 h-8" />
               Time Summary
             </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              View session-linked time across all matters
+            <p className="text-sm text-muted-foreground mt-1 max-w-xl">
+              Time taken up by your recorded meetings and calls, ready to copy into your time recording system. It covers recordings only, not your whole day.
             </p>
           </div>
           <Button
@@ -121,28 +128,28 @@ export default function TimeSummary() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           <Card>
             <CardContent className="pt-6 text-center">
-              <p className="text-2xl font-semibold text-foreground" data-testid="text-total-entries">{entries.length}</p>
-              <p className="text-xs text-muted-foreground">Total Entries</p>
+              <p className="text-2xl font-semibold text-foreground" data-testid="text-total-entries">{matterCount}</p>
+              <p className="text-xs text-muted-foreground">{matterCount === 1 ? "Matter" : "Matters"}, {entries.length} {entries.length === 1 ? "recording" : "recordings"}</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6 text-center">
-              <p className="text-2xl font-semibold text-foreground" data-testid="text-total-hours">{totalHours}h {remainingMinutes}m</p>
-              <p className="text-xs text-muted-foreground">Total Time</p>
+              <p className="text-2xl font-semibold text-foreground" data-testid="text-total-hours">{formatDuration(totalMinutes)}</p>
+              <p className="text-xs text-muted-foreground">Recorded time</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6 text-center">
               <p className="text-2xl font-semibold text-foreground" data-testid="text-total-units">{totalUnits}</p>
-              <p className="text-xs text-muted-foreground">Six-Minute Units</p>
+              <p className="text-xs text-muted-foreground">Six-minute units</p>
             </CardContent>
           </Card>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Time Entries</CardTitle>
-            <CardDescription>Session reference and recorded duration</CardDescription>
+            <CardTitle>By recording</CardTitle>
+            <CardDescription>Each recorded meeting or call, rounded up to six-minute units.</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -160,40 +167,45 @@ export default function TimeSummary() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b text-left">
-                      <th className="pb-2 font-medium text-muted-foreground">Date</th>
-                      <th className="pb-2 font-medium text-muted-foreground">Fee Earner</th>
-                      <th className="pb-2 font-medium text-muted-foreground">Matter</th>
-                      <th className="pb-2 font-medium text-muted-foreground">Client</th>
-                      <th className="pb-2 font-medium text-muted-foreground">Session</th>
-                      <th className="pb-2 font-medium text-muted-foreground text-right">Hours</th>
-                      <th className="pb-2 font-medium text-muted-foreground text-right">Minutes</th>
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground w-20">Date</th>
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Matter</th>
+                      {showFeeEarner && <th className="pb-2 pr-4 font-medium text-muted-foreground">Fee earner</th>}
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Duration</th>
                       <th className="pb-2 font-medium text-muted-foreground text-right">Units</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {entries.map((entry) => {
+                      const kind = meetingKind(entry);
                       return (
-                        <tr key={entry.id} data-testid={`row-time-entry-${entry.id}`}>
-                          <td className="py-2">
+                        <tr key={entry.id} className="align-top" data-testid={`row-time-entry-${entry.id}`}>
+                          <td className="py-3 pr-4 whitespace-nowrap">
                             {new Date(entry.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                           </td>
-                          <td className="py-2">{entry.userName || "-"}</td>
-                          <td className="py-2 max-w-[150px] truncate">{entry.caseTitle || "-"}</td>
-                          <td className="py-2">{entry.clientName || "-"}</td>
-                          <td className="py-2 max-w-[200px] truncate">{getSessionName(entry)}</td>
-                          <td className="py-2 text-right">{Math.floor(entry.durationMinutes / 60)}</td>
-                          <td className="py-2 text-right">{entry.durationMinutes % 60}</td>
-                          <td className="py-2 text-right">{Math.ceil(entry.durationMinutes / 6)}</td>
+                          <td className="py-3 pr-4">
+                            <button
+                              type="button"
+                              onClick={() => entry.caseId && setLocation(`/case/${entry.caseId}`)}
+                              className="text-left font-medium text-foreground hover:underline"
+                            >
+                              {entry.caseTitle || "Matter"}
+                            </button>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {[entry.clientName, kind].filter(Boolean).join(" · ")}
+                            </p>
+                          </td>
+                          {showFeeEarner && <td className="py-3 pr-4 whitespace-nowrap">{entry.userName || "-"}</td>}
+                          <td className="py-3 pr-4 text-right whitespace-nowrap tabular-nums">{formatDuration(entry.durationMinutes)}</td>
+                          <td className="py-3 text-right tabular-nums">{Math.ceil(entry.durationMinutes / 6)}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                   <tfoot>
                     <tr className="border-t font-medium">
-                      <td colSpan={5} className="py-2">Totals</td>
-                      <td className="py-2 text-right">{totalHours}</td>
-                      <td className="py-2 text-right">{remainingMinutes}</td>
-                      <td className="py-2 text-right">{totalUnits}</td>
+                      <td colSpan={showFeeEarner ? 3 : 2} className="py-3">Total</td>
+                      <td className="py-3 pr-4 text-right tabular-nums">{formatDuration(totalMinutes)}</td>
+                      <td className="py-3 text-right tabular-nums">{totalUnits}</td>
                     </tr>
                   </tfoot>
                 </table>

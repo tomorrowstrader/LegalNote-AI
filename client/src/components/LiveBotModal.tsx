@@ -44,6 +44,7 @@ import {
   Briefcase,
 } from "lucide-react";
 import { format } from "date-fns";
+import { MatterGrid } from "@/components/MatterGrid";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Case, Client, MatterKind, PracticeArea } from "@shared/schema";
@@ -70,7 +71,7 @@ import { toTitleCase } from "@/lib/utils";
 const STATUS_COLORS: Record<string, string> = {
   pending: "bg-amber-500/10 text-amber-600 border-amber-500/20",
   processing: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-  review_required: "bg-purple-500/10 text-purple-500 border-purple-500/20",
+  review_required: "bg-amber-500/10 text-amber-700 border-amber-500/25",
   completed: "bg-green-500/10 text-green-500 border-green-500/20",
   failed: "bg-red-500/10 text-red-500 border-red-500/20",
 };
@@ -82,7 +83,7 @@ const statusIconColor = (status: string) => {
     case "processing":
       return "text-blue-500";
     case "review_required":
-      return "text-purple-500";
+      return "text-amber-600";
     case "completed":
       return "text-emerald-500";
     case "failed":
@@ -874,25 +875,23 @@ export function LiveBotModal({
   }, [importId]);
 
   const isSelectCaseStep = step === "select_case";
-  const hasScrollableCases = rankedCases.length > 4;
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) handleClose(); }}>
       <DialogContent
         className={
           isSelectCaseStep
-            ? "max-w-md gap-0 overflow-hidden rounded-xl border border-[#e6ddd0] bg-white p-0 shadow-2xl dark:border-border dark:bg-popover sm:rounded-xl"
+            ? "sm:max-w-3xl max-h-[88vh] gap-0 overflow-hidden p-0 flex flex-col"
             : "max-w-lg"
         }
       >
         {isSelectCaseStep ? (
-          <div className="flex items-start justify-between gap-3 border-b border-[#e8dfd2] bg-white px-4 py-3 pr-12 dark:border-border dark:bg-popover">
+          <div className="px-6 pt-6 pb-3 pr-14">
             <div className="min-w-0">
-              <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
-                <Video className="h-4 w-4 shrink-0" />
-                {showSuggestedConfirm ? "Confirm matter" : "Select matter"}
+              <DialogTitle className="ln-display text-[26px] leading-tight">
+                {showSuggestedConfirm ? "Confirm the matter" : "Which matter is this meeting for?"}
               </DialogTitle>
-              <DialogDescription className="mt-0.5 text-[11px] text-muted-foreground">
+              <DialogDescription className="mt-1.5 text-sm text-[var(--ln-text)]">
                 {deferCaseAssignment
                   ? "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."
                   : caseTitle || selectedCaseTitle
@@ -920,57 +919,23 @@ export function LiveBotModal({
         {isSelectCaseStep && (
           <div className="flex flex-col">
             {!isCreatingCase && !showSuggestedConfirm && (
-              <div className="border-b border-[#e8dfd2] px-4 py-2.5 dark:border-border">
-                <p className="text-xs text-muted-foreground">
-                  {suggestedClientName
-                    ? `Which matter is this meeting for? Matters matching “${suggestedClientName}” are listed first.`
-                    : "Which matter is this meeting for?"}
+              suggestedClientName ? (
+                <p className="px-6 pb-2 text-xs text-[var(--ln-text)]">
+                  Matters matching “{suggestedClientName}” are listed first.
                 </p>
-                {hasScrollableCases && (
-                  <p className="mt-0.5 text-[11px] text-muted-foreground/70">
-                    Scroll for more matters.
-                  </p>
-                )}
-              </div>
+              ) : null
             )}
 
             {showSuggestedConfirm && suggestedCase ? (
-              <div className="flex flex-col gap-3 p-3" data-testid="suggested-case-confirm">
-                <p className="px-1 text-xs text-muted-foreground">
+              <div className="flex flex-col gap-3 px-6 pb-6" data-testid="suggested-case-confirm">
+                <p className="text-xs text-[var(--ln-text)]">
                   Based on the meeting invite, this looks like the right matter.
                 </p>
-                <div className="flex min-h-20 items-start gap-3 rounded-lg border border-[#dec27b] bg-white px-3 py-3 shadow-sm dark:border-amber-500/30 dark:bg-card">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f4ede2] text-amber-500 dark:bg-muted">
-                    <FileText className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="min-w-0 flex-1 truncate text-xs font-semibold leading-tight text-foreground">
-                        {suggestedCase.title}
-                      </p>
-                      <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
-                        Likely match
-                      </Badge>
-                    </div>
-                    <p className="mt-1 truncate text-xs leading-relaxed text-muted-foreground">
-                      {suggestedCase.clientName || "Unknown Client"}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] text-muted-foreground/70">
-                        {format(
-                          new Date(suggestedCase.updatedAt || suggestedCase.createdAt),
-                          "dd MMM yyyy"
-                        )}
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className={`ml-auto px-1.5 py-0 text-[10px] ${STATUS_COLORS[suggestedCase.status] || ""}`}
-                      >
-                        {toTitleCase(suggestedCase.status)}
-                      </Badge>
-                    </div>
-                  </div>
-                </div>
+                <MatterGrid
+                  items={[{ caseItem: suggestedCase, likely: true }]}
+                  onPick={(c) => continueAfterCaseSelect(c.id, c.title, c.matterKind)}
+                  testIdPrefix="suggested-case"
+                />
                 <div className="flex flex-col gap-2 pt-1">
                   <Button
                     className="w-full"
@@ -993,14 +958,14 @@ export function LiveBotModal({
                     onClick={continueWithoutCase}
                     data-testid="button-allocate-matter-later-suggested"
                   >
-                    Join now - allocate to matter later
+                    Join now, choose the matter later
                   </Button>
                 </div>
               </div>
             ) : !isCreatingCase ? (
               <>
                 <div
-                  className="max-h-[min(20rem,50vh)] overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#d4c8b8] dark:[&::-webkit-scrollbar-thumb]:bg-border"
+                  className="min-h-0 flex-1 max-h-[min(30rem,58vh)] overflow-y-auto overscroll-contain"
                   data-testid="select-matter-scroll"
                 >
                   {rankedCases.length === 0 ? (
@@ -1012,79 +977,31 @@ export function LiveBotModal({
                       </p>
                     </div>
                   ) : (
-                    <div className="space-y-2 p-3">
-                      {rankedCases.map(({ caseItem: c, score }) => {
-                        const isLikely = score >= SUGGEST_SCORE_THRESHOLD;
-                        const iconColor = statusIconColor(c.status);
-
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => continueAfterCaseSelect(c.id, c.title, c.matterKind)}
-                            className={`flex w-full min-h-20 items-start gap-3 rounded-lg border px-3 py-3 text-left shadow-sm transition-colors dark:hover:bg-accent/20 ${
-                              isLikely
-                                ? "border-[#dec27b] bg-white hover:bg-[#fff8e7] dark:border-amber-500/30 dark:bg-card dark:hover:bg-amber-500/10"
-                                : "border-[#e8dfd2] bg-white hover:bg-[#fbf7ef] dark:border-border dark:bg-card"
-                            }`}
-                            data-testid={`button-select-case-${c.id}`}
-                          >
-                            <div
-                              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f4ede2] dark:bg-muted ${iconColor}`}
-                            >
-                              <FileText className="h-4 w-4" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="min-w-0 flex-1 truncate text-xs font-semibold leading-tight text-foreground">
-                                  {c.title}
-                                </p>
-                                {isLikely && (
-                                  <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
-                                    Likely match
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="mt-1 truncate text-xs leading-relaxed text-muted-foreground">
-                                {c.clientName || "Unknown Client"}
-                              </p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                <span className="text-[10px] text-muted-foreground/70">
-                                  {format(
-                                    new Date(c.updatedAt || c.createdAt),
-                                    "dd MMM yyyy"
-                                  )}
-                                </span>
-                                <Badge
-                                  variant="outline"
-                                  className={`ml-auto px-1.5 py-0 text-[10px] ${STATUS_COLORS[c.status] || ""}`}
-                                >
-                                  {toTitleCase(c.status)}
-                                </Badge>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
+                    <div className="px-6 py-2">
+                      <MatterGrid
+                        items={rankedCases.map(({ caseItem, score }) => ({ caseItem, likely: score >= SUGGEST_SCORE_THRESHOLD }))}
+                        onPick={(c) => continueAfterCaseSelect(c.id, c.title, c.matterKind)}
+                        testIdPrefix="button-select-case"
+                      />
                     </div>
                   )}
                 </div>
-                <div className="flex flex-col gap-2 border-t border-[#e8dfd2] p-3 dark:border-border">
+                <div className="flex flex-col-reverse gap-2 border-t border-[var(--ln-hair-soft)] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                   <Button
-                    variant="outline"
-                    className="w-full gap-2 border-[#e8dfd2] bg-white hover:bg-[#fbf7ef] dark:border-border dark:bg-card dark:hover:bg-accent/20"
+                    variant="ghost"
+                    className="text-[var(--ln-text)]"
+                    onClick={continueWithoutCase}
+                    data-testid="button-allocate-matter-later"
+                  >
+                    Join now, choose the matter later
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="gap-2"
                     onClick={() => setIsCreatingCase(true)}
                   >
                     <PlusCircle className="h-4 w-4" />
                     Create new matter
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="w-full text-muted-foreground"
-                    onClick={continueWithoutCase}
-                    data-testid="button-allocate-matter-later"
-                  >
-                    Join now - allocate to matter later
                   </Button>
                 </div>
               </>

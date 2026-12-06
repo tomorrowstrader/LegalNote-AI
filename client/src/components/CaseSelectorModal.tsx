@@ -5,7 +5,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
+import { MatterGrid } from "@/components/MatterGrid";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Search, FolderOpen, PlusCircle, Loader2 } from "lucide-react";
@@ -155,7 +155,7 @@ export default function CaseSelectorModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[70vh] overflow-hidden flex flex-col" data-testid="dialog-case-selector">
+      <DialogContent className={`${isCreating ? "sm:max-w-md" : "sm:max-w-3xl"} max-h-[85vh] overflow-hidden flex flex-col`} data-testid="dialog-case-selector">
         <DialogHeader>
           <DialogTitle>{isCreating ? "Create new matter" : title}</DialogTitle>
           <DialogDescription>
@@ -287,7 +287,7 @@ export default function CaseSelectorModal({
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search cases..."
+                placeholder="Search matters, clients or references"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9"
@@ -295,7 +295,7 @@ export default function CaseSelectorModal({
               />
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2 -mx-6 px-6 py-2">
+            <div className="flex-1 overflow-y-auto -mx-6 px-6 py-2">
               {isLoading ? (
                 <div className="space-y-2">
                   {[1, 2, 3].map(i => (
@@ -303,30 +303,19 @@ export default function CaseSelectorModal({
                   ))}
                 </div>
               ) : filtered.length > 0 ? (
-                filtered.map(c => (
-                  <Card
-                    key={c.id}
-                    className="cursor-pointer hover-elevate"
-                    onClick={() => {
-                      onSelect(c);
-                      onOpenChange(false);
-                    }}
-                    data-testid={`case-selector-item-${c.id}`}
-                  >
-                    <CardContent className="p-3">
-                      <div className="text-sm font-medium">{c.title}</div>
-                      <div className="text-xs text-muted-foreground mt-0.5">
-                        {c.clientName}
-                        {c.matterReference && <span className="ml-2">Ref: {c.matterReference}</span>}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))
+                <MatterGrid
+                  items={filtered.map((c) => ({ caseItem: c }))}
+                  onPick={(c) => {
+                    onSelect(c);
+                    onOpenChange(false);
+                  }}
+                  testIdPrefix="case-selector-item"
+                />
               ) : (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
                   <FolderOpen className="w-10 h-10 text-muted-foreground/50 mb-3" />
                   <p className="text-sm text-muted-foreground">
-                    {search ? `No cases match "${search}"` : "No active cases found"}
+                    {search ? `No matters match "${search}"` : "No open matters yet"}
                   </p>
                   {allowCreate && !search && (
                     <p className="text-xs text-muted-foreground mt-1">

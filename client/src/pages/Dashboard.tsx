@@ -7,6 +7,8 @@ import { FileText, Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortA
 import { ScheduledMeetingsViewer } from "@/components/ScheduledMeetingsViewer";
 import StatsCard from "@/components/StatsCard";
 import CaseListView from "@/components/CaseListView";
+import { MatterQuickFilters, useMatterQuickFilters } from "@/components/MatterQuickFilters";
+import { filterMatters, EMPTY_MATTER_FILTERS } from "@shared/matterFilters";
 import EmptyState from "@/components/EmptyState";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -21,7 +23,8 @@ import { formatRecordingClock, platformLabel, recordingListenHints, sameCallCoun
 import { UnassignedRecordingQueue } from "@/components/UnassignedRecordingQueue";
 import { snoozeAssignmentQueue } from "@/components/VideoBotRecoveryModal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { format, differenceInDays, differenceInHours, isPast } from "date-fns";
+import { format, differenceInDays, differenceInHours, isPast, formatDistanceToNowStrict } from "date-fns";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/hooks/useAuth";
 import { isFeatureVisible } from "@/lib/features";
 import { useBulkCaseActions } from "@/hooks/useCaseActions";
@@ -57,6 +60,14 @@ import { useToast } from "@/hooks/use-toast";
 
 interface AttentionStats {
   audioExpiringCount: number;
+  audioExpiring?: Array<{
+    recordingId: string;
+    caseId: string;
+    caseTitle: string;
+    clientName: string | null;
+    meetingSessionId: string | null;
+    expiresAt: string;
+  }>;
 }
 
 interface ProductivityStats {
@@ -299,6 +310,8 @@ export default function Dashboard() {
     const label = tone === "overdue" ? "Overdue" : "Awaiting review";
 
     setSearchQuery("");
+    // Quick filters could hide the very rows being pointed at.
+    setQuickFilters(EMPTY_MATTER_FILTERS);
     setActiveTab(tab);
     setSortBy(tone === "overdue" ? "deadline" : "created");
     setSpotlight((prev) => ({
@@ -309,8 +322,9 @@ export default function Dashboard() {
     }));
   };
 
+  const [quickFilters, setQuickFilters] = useMatterQuickFilters();
   const filteredAndSortedCases = useMemo(() => {
-    let filtered = categorizedCases[activeTab] || [];
+    let filtered = filterMatters(categorizedCases[activeTab] || [], quickFilters);
     
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
@@ -342,7 +356,7 @@ export default function Dashboard() {
     });
     
     return sorted;
-  }, [categorizedCases, activeTab, searchQuery, sortBy]);
+  }, [categorizedCases, activeTab, searchQuery, sortBy, quickFilters]);
 
   const tabCounts = useMemo(() => ({
     active: categorizedCases.active.length,
@@ -574,13 +588,52 @@ export default function Dashboard() {
               </button>
             )}
             {needsAttention.audioExpiring > 0 && (
-              <span
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-700 dark:text-orange-300"
-                data-testid="attention-audio"
-              >
-                <Mic className="w-3.5 h-3.5" />
-                <span className="font-medium">{needsAttention.audioExpiring} audio expiring</span>
-              </span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-700 dark:text-orange-300 hover-elevate"
+                    aria-label={`${needsAttention.audioExpiring} ${needsAttention.audioExpiring === 1 ? "recording's audio is" : "recordings' audio is"} deleted within 24 hours. Show which`}
+                    data-testid="attention-audio"
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span className="font-medium">
+                      {needsAttention.audioExpiring} audio expiring
+                      {attentionStats?.audioExpiring?.[0] ? `, first in ${formatDistanceToNowStrict(new Date(attentionStats.audioExpiring[0].expiresAt))}` : ""}
+                    </span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[min(26rem,calc(100vw-2rem))] p-0" data-testid="panel-audio-expiring">
+                  <div className="px-4 pt-3.5 pb-2">
+                    <p className="ln-cap">Audio being deleted</p>
+                    <p className="mt-1 text-xs text-[var(--ln-text)]">
+                      Last chance to listen back or check a detail. The attendance note and transcript stay on the matter.
+                    </p>
+                  </div>
+                  <ul className="max-h-72 overflow-y-auto divide-y divide-[var(--ln-hair-soft)] px-2 pb-2">
+                    {(attentionStats?.audioExpiring ?? []).map((item) => (
+                      <li key={item.recordingId} className="flex items-center gap-3 px-2 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-foreground">{item.caseTitle}</p>
+                          <p className="truncate text-xs text-[var(--ln-text)]">
+                            {item.clientName ? `${item.clientName} · ` : ""}Audio deleted in {formatDistanceToNowStrict(new Date(item.expiresAt))}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="shrink-0 gap-1.5"
+                          onClick={() => setLocation(`/case/${item.caseId}${item.meetingSessionId ? `?sessionId=${item.meetingSessionId}&tab=transcript` : "?tab=transcript"}`)}
+                          data-testid={`button-listen-expiring-${item.recordingId}`}
+                        >
+                          <Mic className="w-3.5 h-3.5" />
+                          Listen
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </PopoverContent>
+              </Popover>
             )}
             {amlComplianceVisible && needsAttention.amlReviewDue.length > 0 && (
               <button
@@ -675,7 +728,7 @@ export default function Dashboard() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 mb-4">
                 <h2 className="text-lg font-semibold text-foreground flex items-center gap-2 flex-wrap">
                   <FolderOpen className="w-5 h-5 text-muted-foreground" />
-                  Case Files
+                  Matters
                   {unassignedImports && unassignedImports.length > 0 && (
                     <Button
                       type="button"
@@ -712,6 +765,14 @@ export default function Dashboard() {
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+              <div className="mb-3">
+              <MatterQuickFilters
+                matters={categorizedCases[activeTab] || []}
+                filters={quickFilters}
+                onChange={setQuickFilters}
+                dueThisWeekCount={filterMatters(categorizedCases[activeTab] || [], { ...quickFilters, dueThisWeek: true }).length}
+              />
               </div>
               <TabsList className="bg-muted/50 p-1 h-auto flex-wrap justify-start">
                 <TabsTrigger 

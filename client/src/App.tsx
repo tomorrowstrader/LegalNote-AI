@@ -370,7 +370,9 @@ function AuthenticatedAppContent() {
       className={`bg-background ${showAppChrome ? "flex min-h-[100dvh] flex-col" : "ln-signed-out min-h-[100dvh]"}`}
     >
       {showAppChrome && (
-        <header className="shrink-0 z-40 max-lg:pt-[env(safe-area-inset-top,0px)]">
+        {/* z-50: above page sticky headers (z-40 and below) so menus opening from the top bar
+            are never cut through; dialogs (also z-50, portalled later) still cover it. */}
+        <header className="relative shrink-0 z-50 max-lg:pt-[env(safe-area-inset-top,0px)]">
           <TopNavigation onRestartTour={handleRestartTour} />
           <EvaluationPeriodBanner />
         </header>

@@ -12,6 +12,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { OPEN_NOTIFICATIONS_EVENT } from "@/lib/mobileChromeEvents";
 import { cn } from "@/lib/utils";
+import { isNotificationStillUseful } from "@shared/notificationFreshness";
 
 interface Notification {
   id: string;
@@ -100,13 +101,14 @@ export function NotificationsPanel() {
   const [, setLocation] = useLocation();
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const { data: notifications = [] } = useQuery<Notification[]>({
+  const { data: allNotifications = [] } = useQuery<Notification[]>({
     queryKey: ["/api/notifications"],
     refetchInterval: 30000,
   });
+  // Only what the solicitor can still act on: past meeting reminders and old read updates drop off.
+  const notifications = allNotifications.filter((n) => isNotificationStillUseful(n));
 
   const unreadCount = notifications.filter((n) => !n.readAt).length;
-  const hasScrollableList = notifications.length > 6;
 
   const markAllReadMutation = useMutation({
     mutationFn: async () => apiRequest("POST", "/api/notifications/mark-all-read"),
@@ -195,11 +197,6 @@ export function NotificationsPanel() {
                 </Badge>
               )}
             </div>
-            {hasScrollableList && (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Showing latest notifications. Scroll for older updates.
-              </p>
-            )}
           </div>
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
             {unreadCount > 0 && (

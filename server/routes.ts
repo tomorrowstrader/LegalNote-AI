@@ -2616,8 +2616,9 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
   app.get("/api/dashboard/attention-stats", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
-      const audioExpiringCount = await storage.getExpiringAudioCount(userId, 24);
-      res.json({ audioExpiringCount });
+      const audioExpiring = await storage.getExpiringAudio(userId, 24);
+      // The list lets the dashboard say which recording and when, with a way to listen back first.
+      res.json({ audioExpiringCount: audioExpiring.length, audioExpiring });
     } catch (error: any) {
       next(error);
     }

@@ -122,7 +122,7 @@ const EVENT_ICONS: Record<TimelineEventType, any> = {
 const EVENT_COLORS: Record<TimelineEventType, string> = {
   case_created: "bg-blue-500/10 text-blue-500 border-blue-500/30",
   consent: "bg-green-500/10 text-green-500 border-green-500/30",
-  recording: "bg-purple-500/10 text-purple-500 border-purple-500/30",
+  recording: "bg-[#B08A45]/10 text-[#7A5C25] border-[#B08A45]/30",
   processing: "bg-amber-500/10 text-amber-500 border-amber-500/30",
   document: "bg-cyan-500/10 text-cyan-500 border-cyan-500/30",
   action_item: "bg-orange-500/10 text-orange-500 border-orange-500/30",
