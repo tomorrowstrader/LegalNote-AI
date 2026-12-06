@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import { PRIMARY_ROLE_LABELS, type PrimaryRole } from "@shared/schema";
-import { VAT_WORDING, SELF_SERVE_MAX_SEATS, SIGNUP_ROLES } from "@shared/selfServeSignup";
+import { SELF_SERVE_MAX_SEATS, SIGNUP_ROLES } from "@shared/selfServeSignup";
 import AccessPending from "./AccessPending";
 
 type Offer =
@@ -77,7 +77,7 @@ function OfferPanel({ offer }: { offer: Offer | undefined }) {
     <div className={`${panel} mb-8`} data-testid="signup-offer">
       <p className={`text-2xl font-medium ${ink}`}>
         {formatPounds(offer.unitAmount)}{" "}
-        <span className={`text-base font-normal ${muted}`}>per fee earner a month, {VAT_WORDING}</span>
+        <span className={`text-base font-normal ${muted}`}>per fee earner a month</span>
       </p>
     </div>
   );

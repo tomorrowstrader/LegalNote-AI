@@ -1,6 +1,6 @@
 # LegalNote Terms of Service
 
-**Last Updated:** July 2026  
+**Last Updated:** December 2026  
 **Company:** LegalNote Technologies Ltd (registered in England and Wales, No. 16788981)  
 **Registered Address:** 71–75 Shelton Street, Covent Garden, London WC2H 9JQ  
 **Status:** Requires legal counsel review before publication  
@@ -135,7 +135,7 @@ The Service is offered on a subscription or agreed commercial basis. Current pri
 
 ### 9.2 Payment
 
-Fees are billed as stated for your plan, processed via Stripe, and exclusive of VAT unless stated otherwise.
+Fees are billed as stated for your plan and processed via Stripe. Prices include VAT where applicable.
 
 ### 9.3 Cancellation
 

@@ -62,7 +62,7 @@ export default function TermsPage() {
           >
             Terms of Service
           </h1>
-          <p className={`${legalMutedClass} mb-8`}>Last updated: July 2026</p>
+          <p className={`${legalMutedClass} mb-8`}>Last updated: December 2026</p>
 
           <div className={legalBodyClass}>
             <section>
@@ -343,8 +343,8 @@ export default function TermsPage() {
               </p>
               <h3 className={legalH3Class}>9.2 Payment</h3>
               <p className="leading-relaxed">
-                Fees are billed as stated for your plan, processed via Stripe,
-                and exclusive of VAT unless stated otherwise.
+                Fees are billed as stated for your plan and processed via
+                Stripe. Prices include VAT where applicable.
               </p>
               <h3 className={legalH3Class}>9.3 Cancellation</h3>
               <p className="leading-relaxed">

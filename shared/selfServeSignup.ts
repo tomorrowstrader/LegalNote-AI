@@ -10,11 +10,10 @@ import { PRIMARY_ROLES } from "./schema";
 export const SELF_SERVE_MAX_SEATS = 50;
 
 /**
- * Prices include VAT (Jazz, 6 Dec 2026). The refund sentence is still PLACEHOLDER WORDING
- * (HQ 96afda5a). Change them here only; the signup page and the Stripe Checkout small print
- * both read these constants.
+ * Prices include VAT, and the price is shown without a VAT line (Jazz, 6 Dec 2026; the Terms say
+ * prices include VAT where applicable). The refund sentence is still PLACEHOLDER WORDING
+ * (HQ 96afda5a); the Stripe Checkout small print reads it from here.
  */
-export const VAT_WORDING = "including VAT";
 export const PLACEHOLDER_REFUND_SMALL_PRINT =
   "By subscribing you accept the LegalNote Subscription Agreement and Data Processing Agreement. If LegalNote isn't right for your firm, cancel within 30 days of your first payment for a full refund.";
 
