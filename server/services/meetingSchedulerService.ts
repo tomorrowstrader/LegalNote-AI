@@ -200,6 +200,28 @@ function parseOutlookAttendees(event: OutlookCalendarEvent): CalendarMeeting['at
     }));
 }
 
+/**
+ * Meetings that already happened are read too, in their own request so they never use up the
+ * room for upcoming ones. Handwriting synced from a smartpen later is matched to the meeting it
+ * was written in, and an in-person meeting is often put in the calendar on the day or afterwards.
+ * Only the stored list changes: reminders, consent emails and bots all look at future meetings.
+ */
+export const CALENDAR_LOOKBACK_HOURS = 48;
+
+/** One list of events from two windows, without the event that spans "now" twice. */
+export function mergeCalendarWindows<T extends { id?: string | null }>(past: T[], ahead: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const e of [...past, ...ahead]) {
+    if (e.id) {
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+    }
+    out.push(e);
+  }
+  return out;
+}
+
 function hasCalendarConnection(integration: CalendarIntegration | undefined): boolean {
   return !!(integration?.accessToken && integration.accessToken !== 'replit-managed');
 }
@@ -286,18 +308,28 @@ export class MeetingSchedulerService {
     const thirtyDaysAhead = new Date();
     thirtyDaysAhead.setDate(thirtyDaysAhead.getDate() + 30);
 
-    const response = await calendar.events.list({
-      calendarId: 'primary',
-      timeMin: now.toISOString(),
-      timeMax: thirtyDaysAhead.toISOString(),
-      singleEvents: true,
-      orderBy: 'startTime',
-      maxResults: 50,
-      // Required for conferenceData / reliable Meet entry points on list responses
-      conferenceDataVersion: 1,
-    });
+    const lookback = new Date(now.getTime() - CALENDAR_LOOKBACK_HOURS * 3_600_000);
+    const list = (from: Date, to: Date, maxResults: number): Promise<{ data: calendar_v3.Schema$Events }> =>
+      calendar.events.list({
+        calendarId: 'primary',
+        timeMin: from.toISOString(),
+        timeMax: to.toISOString(),
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults,
+        // Required for conferenceData / reliable Meet entry points on list responses
+        conferenceDataVersion: 1,
+      } as calendar_v3.Params$Resource$Events$List);
+    const [response, past] = await Promise.all([
+      list(now, thirtyDaysAhead, 50),
+      // A failed look-back never stops the upcoming meetings syncing.
+      list(lookback, now, 100).catch((err) => {
+        console.warn(`[MEETING_SCHEDULER] Google look-back could not be read for user ${userId}: ${String(err?.message || err).slice(0, 200)}`);
+        return null;
+      }),
+    ]);
 
-    const events = response.data.items || [];
+    const events = mergeCalendarWindows(past?.data.items || [], response.data.items || []);
     const scheduledMeetings: ScheduledMeeting[] = [];
 
     for (const event of events) {
@@ -358,19 +390,29 @@ export class MeetingSchedulerService {
     const thirtyDaysAhead = new Date();
     thirtyDaysAhead.setDate(thirtyDaysAhead.getDate() + 30);
 
-    const response = await graphClient
-      .api('/me/calendarView')
-      .query({
-        startDateTime: now.toISOString(),
-        endDateTime: thirtyDaysAhead.toISOString(),
-        $top: 100,
-        $orderby: 'start/dateTime',
-        $select:
-          'id,subject,body,start,end,location,isAllDay,attendees,organizer,isOrganizer,onlineMeeting,onlineMeetingUrl',
-      })
-      .get();
+    const lookback = new Date(now.getTime() - CALENDAR_LOOKBACK_HOURS * 3_600_000);
+    const view = (from: Date, to: Date) =>
+      graphClient
+        .api('/me/calendarView')
+        .query({
+          startDateTime: from.toISOString(),
+          endDateTime: to.toISOString(),
+          $top: 100,
+          $orderby: 'start/dateTime',
+          $select:
+            'id,subject,body,start,end,location,isAllDay,attendees,organizer,isOrganizer,onlineMeeting,onlineMeetingUrl',
+        })
+        .get();
+    const [response, past] = await Promise.all([
+      view(now, thirtyDaysAhead),
+      // A failed look-back never stops the upcoming meetings syncing.
+      view(lookback, now).catch((err: unknown) => {
+        console.warn(`[MEETING_SCHEDULER] Outlook look-back could not be read for user ${userId}: ${String((err as Error)?.message || err).slice(0, 200)}`);
+        return null;
+      }),
+    ]);
 
-    const events: OutlookCalendarEvent[] = response.value || [];
+    const events: OutlookCalendarEvent[] = mergeCalendarWindows<OutlookCalendarEvent>(past?.value || [], response.value || []);
     const scheduledMeetings: ScheduledMeeting[] = [];
 
     for (const event of events) {
