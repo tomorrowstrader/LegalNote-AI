@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { FileText, Gavel, ListTodo, Loader2, Undo2, Lightbulb, PenLine } from "lucide-react";
+import { FileText, Gavel, ListTodo, Loader2, Lightbulb, PenLine } from "lucide-react";
 import "./meetingStrip.css";
 import { useLiveImport } from "@/hooks/useLiveImport";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
 import { StripPen } from "@/components/ink/StripPen";
 import { usePen } from "@/lib/penSession";
+import { StripNoteComposer, StripNoteList } from "@/components/StripNotes";
 import {
   MARKED_MOMENT_LABELS,
   parseMarkedMoments,
@@ -51,20 +52,18 @@ function clockTime(iso: string): string {
 
 /**
  * The slim LegalNote strip that sits beside the meeting: status, the consent
- * step, four buttons to flag the moments that matter, and an optional note.
+ * step, four buttons to flag the moments that matter, and a slim box for typed notes.
  * Flags are stamped by the server and used when the attendance note is written.
  */
 export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTitle?: string | null }) {
   const [imp, setImp] = useState<ImportPoll | null>(null);
   const [moments, setMoments] = useState<MarkedMoment[]>([]);
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState<MarkedMomentKind | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [justFlagged, setJustFlagged] = useState<MarkedMomentKind | null>(null);
-  // For a fee earner with a pen, the strip is the handwriting bar: the pen, and a typed note
-  // one tap away. No flag buttons: nothing to manage during the meeting.
+  // For a fee earner with a pen, the strip is the handwriting bar: the pen, and a slim box for
+  // a typed note. No flag buttons: nothing to manage during the meeting.
   const penUser = usePen().access;
-  const [typing, setTyping] = useState(false);
 
   const { data: polled } = useLiveImport<ImportPoll>(importId);
   useEffect(() => {
@@ -82,7 +81,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   const status = statusFor(imp);
   const live = imp?.status === "live";
 
-  const flag = async (kind: MarkedMomentKind, text?: string) => {
+  const flag = async (kind: MarkedMomentKind, text?: string): Promise<boolean> => {
     setBusy(kind);
     try {
       const data = await apiRequest<{ moment: MarkedMoment; moments: MarkedMoment[] }>(
@@ -91,12 +90,14 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         { kind, ...(text ? { text } : {}) },
       );
       setMoments(parseMarkedMoments(data.moments));
-      setMessage({ text: `${MARKED_MOMENT_LABELS[kind]} flagged at ${clockTime(data.moment.at)}` });
-      if (kind === "note") setNote("");
+      // A typed note shows in the list with its time; only flags need a confirmation line.
+      if (kind !== "note") setMessage({ text: `${MARKED_MOMENT_LABELS[kind]} flagged at ${clockTime(data.moment.at)}` });
       setJustFlagged(kind);
       window.setTimeout(() => setJustFlagged((k) => (k === kind ? null : k)), 1200);
+      return true;
     } catch (error) {
-      setMessage({ text: getApiErrorMessage(error, "Couldn't flag that. Please try again."), error: true });
+      setMessage({ text: getApiErrorMessage(error, "Couldn't save that. Please try again."), error: true });
+      return false;
     } finally {
       setBusy(null);
     }
@@ -146,34 +147,6 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
       )}
 
       {/* With a pen, the handwriting is the solicitor's own marking: no flag buttons to manage. */}
-      {live && penUser && (
-        typing ? (
-          <form
-            className="lns-noteform"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (note.trim()) void flag("note", note);
-            }}
-          >
-            <input
-              className="lns-input"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Quick note (optional)"
-              maxLength={500}
-              data-testid="input-strip-note"
-            />
-            <button type="submit" className="lns-btn lns-btn-esp" disabled={!note.trim() || busy !== null} data-testid="button-strip-note-add">
-              Add
-            </button>
-          </form>
-        ) : (
-          <button type="button" className="lns-textlink" onClick={() => setTyping(true)} data-testid="button-strip-type-note">
-            Type a note instead
-          </button>
-        )
-      )}
-
       {live && !penUser && (
         <>
           <div className="lns-rule" aria-hidden="true">
@@ -215,30 +188,6 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
             <span className="lns-flag-ic"><PenLine /></span>
             Write by hand
           </a>
-          <form
-            className="lns-noteform"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (note.trim()) void flag("note", note);
-            }}
-          >
-            <input
-              className="lns-input"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Quick note (optional)"
-              maxLength={500}
-              data-testid="input-strip-note"
-            />
-            <button
-              type="submit"
-              className="lns-btn lns-btn-esp"
-              disabled={!note.trim() || busy !== null}
-              data-testid="button-strip-note-add"
-            >
-              Add
-            </button>
-          </form>
         </>
       )}
 
@@ -261,31 +210,8 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         </a>
       )}
 
-      {moments.length > 0 && (
-        <div className="lns-list" data-testid="meeting-strip-flags">
-          <p className="lns-cap">Flagged ({moments.length})</p>
-          {[...moments].reverse().map((m) => (
-            <div key={m.id} className="lns-row">
-              <time>{clockTime(m.at)}</time>
-              <div>
-                <b>{MARKED_MOMENT_LABELS[m.kind]}</b>
-                {m.text && <p>{m.text}</p>}
-              </div>
-              {live && (
-                <button
-                  type="button"
-                  className="lns-undo"
-                  onClick={() => void undo(m.id)}
-                  aria-label={`Undo ${MARKED_MOMENT_LABELS[m.kind]}`}
-                  data-testid={`button-undo-flag-${m.id}`}
-                >
-                  <Undo2 />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      <StripNoteList moments={moments} live={live} onUndo={(id) => void undo(id)} heading={penUser ? "Notes" : "Notes and flags"} />
+      {live && <StripNoteComposer onAdd={(text) => flag("note", text)} busy={busy === "note"} />}
 
       <p className="lns-foot">
         {penUser
