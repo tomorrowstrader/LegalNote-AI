@@ -48,22 +48,23 @@ interface DiarizedTranscriptViewerProps {
   isExternalUpload?: boolean;
 }
 
+// Brand speaker tones: parchment cognac, olive, plum, gold, terracotta, slate.
 const SPEAKER_COLORS = [
-  "bg-blue-100 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700",
-  "bg-emerald-100 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700",
-  "bg-purple-100 dark:bg-purple-900/30 border-purple-300 dark:border-purple-700",
-  "bg-amber-100 dark:bg-amber-900/30 border-amber-300 dark:border-amber-700",
-  "bg-rose-100 dark:bg-rose-900/30 border-rose-300 dark:border-rose-700",
-  "bg-cyan-100 dark:bg-cyan-900/30 border-cyan-300 dark:border-cyan-700",
+  "bg-[#F4ECE1] border-[#D9BF98] dark:bg-[rgba(176,138,69,.12)] dark:border-[rgba(217,184,112,.35)]",
+  "bg-[#ECF0E8] border-[#B9C7B2] dark:bg-[rgba(90,122,81,.16)] dark:border-[rgba(134,165,124,.4)]",
+  "bg-[#F3EAF0] border-[#D5BFCC] dark:bg-[rgba(110,74,98,.18)] dark:border-[rgba(180,140,165,.4)]",
+  "bg-[#FAF1DC] border-[#E2C98F] dark:bg-[rgba(180,127,42,.16)] dark:border-[rgba(222,180,106,.4)]",
+  "bg-[#FBEDE7] border-[#E8BFAE] dark:bg-[rgba(174,76,36,.16)] dark:border-[rgba(229,154,114,.4)]",
+  "bg-[#ECEFF3] border-[#C1CAD6] dark:bg-[rgba(79,95,117,.2)] dark:border-[rgba(150,165,190,.4)]",
 ];
 
 const SPEAKER_BADGE_COLORS = [
-  "bg-blue-500",
-  "bg-emerald-500", 
-  "bg-purple-500",
-  "bg-amber-500",
-  "bg-rose-500",
-  "bg-cyan-500",
+  "bg-[#86582F]",
+  "bg-[#3F5640]",
+  "bg-[#6E4A62]",
+  "bg-[#9A6A1C]",
+  "bg-[#AE4C24]",
+  "bg-[#4F5F75]",
 ];
 
 function formatTimestamp(ms: number): string {

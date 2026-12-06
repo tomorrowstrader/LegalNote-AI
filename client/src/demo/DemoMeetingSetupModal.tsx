@@ -252,7 +252,7 @@ export function DemoMeetingSetupModal({
                     Have you confirmed verbal consent from all meeting attendees?
                   </p>
                   <div className="rounded-md bg-background/70 border border-border px-3 py-2.5 space-y-1">
-                    <p className="text-xs text-muted-foreground font-medium">Standardized consent script:</p>
+                    <p className="text-xs text-muted-foreground font-medium">Standardised consent script:</p>
                     <p className="text-xs text-foreground leading-relaxed italic">{CONSENT_DISCLAIMER_TEXT}</p>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">

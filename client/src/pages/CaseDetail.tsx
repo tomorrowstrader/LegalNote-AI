@@ -1764,7 +1764,7 @@ export default function CaseDetail() {
                 data-testid="link-back-all-cases"
               >
                 <ArrowLeft className="w-3 h-3" />
-                All Cases
+                All matters
               </button>
             )}
             <Button
