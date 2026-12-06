@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import "./ink.css";
-import { fmtPenOffset, penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen } from "@/lib/penSession";
+import { ShieldCheck } from "lucide-react";
+import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen } from "@/lib/penSession";
 
 const digits = (v: string) => v.replace(/\D/g, "").slice(0, 4);
 
@@ -29,30 +30,38 @@ export function PenConnectButton({ small }: { small?: boolean }) {
   );
 }
 
-/** The pen's facts: battery, clock and password. */
+/** iPhone-style battery: fills and turns amber, then red, as the pen runs down. */
+export function PenBattery({ percent }: { percent: number | null }) {
+  if (percent === null) return null;
+  const p = Math.max(0, Math.min(100, Math.round(percent)));
+  const level = p <= 20 ? "low" : p <= 40 ? "mid" : "ok";
+  return (
+    <span className="lnw-batt" data-level={level} role="img" aria-label={`Pen battery ${p}%`} title={`Pen battery ${p}%`} data-testid="pen-battery">
+      <span className="lnw-batt-body" aria-hidden>
+        <span className="lnw-batt-fill" style={{ width: `${Math.max(p, 4)}%` }} />
+      </span>
+      {p}%
+    </span>
+  );
+}
+
+/**
+ * Battery and whether the pen is secured, nothing else. The pen's clock is still read against
+ * LegalNote's on every connect and pages are timed by that reading; the fee earner needn't see it.
+ */
 export function PenFactsList() {
   const pen = usePen();
-  const { facts, clock, clockDone } = pen;
-  if (!facts) return null;
+  if (!pen.facts || !penIsConnected(pen)) return null;
   return (
-    <dl className="lnw-facts">
-      <div><dt>Pen</dt><dd>{facts.name}</dd></div>
-      <div><dt>Battery</dt><dd className={facts.battery !== null && facts.battery < 20 ? "lnw-warn" : ""}>{facts.battery ?? "?"}%</dd></div>
-      <div>
-        <dt>Clock</dt>
-        <dd>
-          {clock ? (
-            <>
-              {fmtPenOffset(clock.offsetMs)} when connected
-              {clock.afterResetMs !== null ? `, now ${fmtPenOffset(clock.afterResetMs)}` : clockDone ? "" : ", setting…"}
-            </>
-          ) : (
-            "reading…"
-          )}
-        </dd>
-      </div>
-      <div><dt>Password</dt><dd className={facts.passwordSet ? "" : "lnw-warn"}>{facts.passwordSet ? "Set" : "Not set"}</dd></div>
-    </dl>
+    <div className="lnw-status" data-testid="pen-status">
+      <PenBattery percent={pen.facts.battery} />
+      {pen.facts.passwordSet && (
+        <span className="lnw-secure" data-testid="pen-secured">
+          <ShieldCheck aria-hidden />
+          Secured
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -68,8 +77,7 @@ export function PenAttention() {
       {penNeedsPassword(pen) && (
         <div className="lnw-note lnw-note-warn" role="alert" data-testid="pen-set-password">
           <p>
-            <strong>Set a password to use this pen.</strong> Without one, anyone nearby could connect to it and read pages stored on it. Anything you write
-            now is held safely and saved once the password is set.
+            <strong>Secure your LegalNote SmartPen with a 4-digit password.</strong>
           </p>
           <div className="lnw-row">
             <input className="lnw-input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder="4 digits" value={pwd.a} onChange={(e) => setPwd({ ...pwd, a: digits(e.target.value) })} aria-label="New pen password" />
@@ -89,14 +97,16 @@ export function PenAttention() {
               ? "The two entries do not match."
               : pwd.a === "0000"
                 ? "0000 cannot be used."
-                : "Keep it somewhere safe: after too many wrong tries the pen erases what it stores."}
+                : `Keep it safe: ${pen.facts?.maxTries ?? 10} wrong tries wipe the pen's stored pages.`}
           </p>
         </div>
       )}
 
       {pen.phase === "locked" && pen.unlock && (
         <div className="lnw-note" role="alert" data-testid="pen-unlock">
-          <p>Enter the pen&apos;s password. {Math.max(0, pen.unlock.max - pen.unlock.tries)} tries left before the pen erases what it stores.</p>
+          <p>
+            <strong>Enter your pen password.</strong> {Math.max(0, pen.unlock.max - pen.unlock.tries)} tries left before the pen wipes its stored pages.
+          </p>
           <div className="lnw-row">
             <input className="lnw-input" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={unlockValue} onChange={(e) => setUnlockValue(digits(e.target.value))} aria-label="Pen password" />
             <button
@@ -117,8 +127,7 @@ export function PenAttention() {
       {pen.askSame && (
         <div className="lnw-note lnw-note-warn" role="alert" data-testid="pen-same-meeting">
           <p>
-            You stopped writing for {pen.askSame.minutes} minutes. Is this still <strong>{pen.into.label || "the same meeting"}</strong>? Nothing new is saved
-            until you answer.
+            Still <strong>{pen.into.label || "the same meeting"}</strong>? You paused for {pen.askSame.minutes} minutes.
           </p>
           <div className="lnw-row">
             <button type="button" className="lnw-btn" onClick={() => void penSession.answerSame(true)}>
@@ -173,7 +182,7 @@ export function PenChangePassword() {
   return (
     <div className="lnw-note" data-testid="pen-change-password">
       <p>
-        <strong>Change the pen&apos;s password.</strong> The pen checks the current one; LegalNote never sees the digits.
+        <strong>Change the pen password.</strong>
       </p>
       <div className="lnw-row">
         <input className="lnw-input" type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} placeholder="Current" value={change.old} onChange={(e) => setChange({ ...change, old: digits(e.target.value) })} aria-label="Current pen password" />
@@ -197,7 +206,7 @@ export function PenChangePassword() {
           ? "The two new entries do not match."
           : change.a === "0000"
             ? "0000 cannot be used."
-            : "Forgotten the current one? LegalNote cannot recover it. Bring in your pages before trying, because too many wrong tries make the pen erase what it stores."}
+            : "LegalNote can't recover a forgotten password. Bring in your pages first."}
       </p>
     </div>
   );
@@ -233,8 +242,7 @@ export function PenUnsupported() {
   if (pen.supported) return null;
   return (
     <p className="lnw-note lnw-note-warn">
-      This browser cannot reach a pen. Use Chrome or Edge on a computer. Safari, Firefox, and any browser on an iPhone or iPad do not allow it. Pages written
-      meanwhile stay safely on the pen until you connect from a computer.
+      This browser can&apos;t connect a pen. Use Chrome or Edge on a computer. Your pages stay on the pen until then.
     </p>
   );
 }

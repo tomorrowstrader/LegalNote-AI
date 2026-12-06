@@ -40,7 +40,6 @@ export function PenPanel({
     <section className="lnw-panel" aria-labelledby="pen-heading" data-testid="panel-pen">
       <div className="lnw-panel-head">
         <div>
-          <p className="lnw-cap">Smartpen · testing</p>
           <h2 id="pen-heading" className="lnw-disp lnw-h3">
             Write on <span className="lnw-gilt">paper</span>, kept in LegalNote
           </h2>
@@ -52,8 +51,7 @@ export function PenPanel({
 
       {pen.phase === "idle" && pen.supported && !pen.facts && (
         <p className="lnw-sm">
-          Switch the pen on, then Connect pen and choose it in the list. The first time, LegalNote registers the pen to you and asks you to set its password.
-          Once connected, the pen stays connected while you move around LegalNote.
+          Switch the pen on, then Connect pen and choose it in the list. It stays connected while LegalNote is open.
         </p>
       )}
 
@@ -78,8 +76,7 @@ export function PenPanel({
           </div>
           <PenSyncRow />
           <p className="lnw-sm">
-            Pages written while the pen was not connected come in to Unfiled pages, split so that no page mixes two meetings, with the meeting they were
-            written in suggested for you to confirm.
+            Pages written away from LegalNote come in to Unfiled pages, with the meeting suggested for you to confirm.
             {pen.syncedToFile > 0 && (
               <>
                 {" "}
@@ -92,7 +89,7 @@ export function PenPanel({
         </>
       )}
 
-      {penIsConnected(pen) || pen.lines.length ? <PenMessages /> : null}
+      {penIsConnected(pen) || pen.lines.length ? <PenMessages max={3} /> : null}
     </section>
   );
 }

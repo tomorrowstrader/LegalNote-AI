@@ -39,9 +39,11 @@ const FACTORY_PASSWORD = "0000";
 const PASSWORD_WAIT_MS = 15_000;
 /** A pause this long while writing live into a meeting asks whether it is still the same meeting. */
 const SAME_MEETING_CHECK_MS = 5 * 60_000;
+/** How often the battery is refreshed while connected. */
+const BATTERY_POLL_MS = 60_000;
 
 export type PenPhase = "idle" | "loading" | "picking" | "connected" | "locked" | "ready";
-export type PenFacts = { name: string; battery: number | null; memory: number | null; passwordSet: boolean };
+export type PenFacts = { name: string; battery: number | null; memory: number | null; passwordSet: boolean; maxTries: number | null };
 export type PenClock = { offsetMs: number; afterResetMs: number | null; consistent: boolean | null };
 export type PenLine = { text: string; tone?: "ok" | "warn" | "bad" };
 
@@ -138,6 +140,7 @@ class PenSession {
   private held: HeldDot[] = [];
   private offline: { notes: any[]; index: number; strokes: Map<string, PendingStroke[]>; saved: number; failed: boolean } | null = null;
   private flushTimer: number | null = null;
+  private statusTimer: number | null = null;
   private flushing = false;
 
   constructor() {
@@ -312,7 +315,7 @@ class PenSession {
       }
       if (this.current?.key === page.key) continue; // still being written
       if (page.queue.length || !page.id) {
-        this.say("Some pen writing has not reached LegalNote yet. Check your connection; LegalNote keeps trying.", "bad");
+        this.say("Some writing has not reached LegalNote yet. Retrying.", "bad");
         ok = false;
         continue;
       }
@@ -330,14 +333,14 @@ class PenSession {
     this.inkChanged();
     if (saved) {
       invalidateInk();
-      if (quiet) this.say(`${saved} pen page${saved === 1 ? "" : "s"} sealed where ${saved === 1 ? "it was" : "they were"} written.`, "ok");
+      if (quiet) this.say(`${saved} page${saved === 1 ? "" : "s"} saved.`, "ok");
     }
     return ok ? saved : false;
   }
 
   async saveLive() {
     const saved = await this.sealPages(() => true);
-    if (saved) this.say(`${saved} pen page${saved === 1 ? "" : "s"} sealed. LegalNote is reading ${saved === 1 ? "it" : "them"} now.`, "ok");
+    if (saved) this.say(`${saved} page${saved === 1 ? "" : "s"} saved.`, "ok");
   }
 
   private handleDot(dot: any, receivedAt: number) {
@@ -421,7 +424,7 @@ class PenSession {
     this.refreshInto();
     this.set({ askSame: null });
     this.releaseHeld();
-    this.say("Writing from now on goes to Unfiled pages, for you to file to the right meeting.", "ok");
+    this.say("Writing now goes to Unfiled pages.", "ok");
   }
 
   // ---- pages from the pen's memory ----
@@ -472,7 +475,7 @@ class PenSession {
     invalidateInk();
     if (run.saved) {
       this.say(
-        `${run.saved} page${run.saved === 1 ? "" : "s"} brought in and sealed. ${run.saved === 1 ? "It waits" : "They wait"} in Unfiled pages for you to confirm the meeting.`,
+        `${run.saved} page${run.saved === 1 ? "" : "s"} brought in. Confirm the meeting in Unfiled pages.`,
         "ok",
       );
     } else if (!run.failed) {
@@ -503,7 +506,10 @@ class PenSession {
           this.mac = String(controller?.info?.MacAddress || mac || "").toLowerCase();
           this.clockPhase = "first";
           this.set({ phase: "connected", clockDone: false });
-          this.say(`Connected to ${controller?.info?.SubName || controller?.info?.DeviceName || "the pen"}.`);
+          break;
+
+        case T.EVENT_LOW_BATTERY:
+          if (this.state.facts && typeof args?.Battery === "number") this.set({ facts: { ...this.state.facts, battery: args.Battery } });
           break;
 
         case T.PEN_SETTING_INFO: {
@@ -516,6 +522,7 @@ class PenSession {
               battery: typeof args?.Battery === "number" ? args.Battery : null,
               memory: typeof args?.UsedMem === "number" ? args.UsedMem : null,
               passwordSet: this.passwordSet,
+              maxTries: Number(args?.ResetCount) || this.state.facts?.maxTries || null,
             },
           });
           const macAddress = this.mac;
@@ -537,7 +544,7 @@ class PenSession {
             this.readingId = reading.id;
             this.set({ clock: { offsetMs: reading.offsetMs, afterResetMs: null, consistent: consistentWithHistory } });
             if (consistentWithHistory === false) {
-              this.say("The pen's clock moved since it was last checked. Pages on it will be marked as not verified.", "warn");
+              this.say("The pen's clock moved since its last check. Its stored pages are marked unverified.", "warn");
             }
             // A locked pen only takes settings once unlocked: set its clock after the password.
             if (args?.Locked) {
@@ -563,8 +570,8 @@ class PenSession {
         case T.PEN_SETUP_FAILURE:
           if (this.clockPhase === "resetting") {
             this.clockPhase = "done";
+            // The pen's clock error was measured on connect, so pages are still timed correctly.
             this.set({ clockDone: true });
-            this.say("The pen's clock could not be set. Its error was measured, so pages are still timed correctly.", "warn");
           }
           break;
 
@@ -596,7 +603,7 @@ class PenSession {
             } catch {
               this.connectionId = null;
             }
-            this.say("The pen no longer has a password. Set one to keep using it.", "warn");
+            this.say("The pen's password was removed. Set a new one to keep using it.", "warn");
             break;
           }
           this.passwordSet = true;
@@ -604,12 +611,7 @@ class PenSession {
           try {
             const reg = await penApi.register(this.info, changed ? "changed" : "set_now");
             this.connectionId = reg.connectionId;
-            this.say(
-              changed
-                ? "Pen password changed. Use the new one from now on."
-                : "Pen password set. The pen asks for it each time it connects; keep it somewhere safe.",
-              "ok",
-            );
+            if (changed) this.say("Password changed.", "ok");
             if (this.hold === "password") this.releaseHeld();
           } catch (error) {
             this.sayError(error, "The password was set on the pen, but LegalNote could not record it. Disconnect and connect again.");
@@ -621,7 +623,7 @@ class PenSession {
           this.set({ passwordBusy: null });
           this.say(
             this.changing
-              ? "The pen did not accept the change. Check the current password; nothing was changed."
+              ? "Current password not accepted. Nothing changed."
               : "The pen did not accept that password. Try again.",
             "bad",
           );
@@ -639,12 +641,7 @@ class PenSession {
           const wasSyncing = !!this.offline;
           this.offline = null;
           this.set({ phase: "idle", syncing: null, unlock: null });
-          this.say(
-            wasSyncing
-              ? "The pen disconnected while bringing pages in. Nothing was removed from it; connect again and bring pages in."
-              : "The pen disconnected. Writing already received is kept; Save pen pages to seal it.",
-            "warn",
-          );
+          if (wasSyncing) this.say("The pen disconnected mid-transfer. Nothing was removed from it; connect and try again.", "warn");
           break;
         }
 
@@ -685,10 +682,10 @@ class PenSession {
         case T.OFFLINE_DATA_SEND_FAILURE:
           this.offline = null;
           this.set({ syncing: null });
-          this.say("The pen could not send its pages. They stay on the pen; try again.", "bad");
+          this.say("The pen could not send its pages. They stay on it; try again.", "bad");
           break;
         case T.OFFLINE_DATA_DELETE_RESPONSE:
-          if (args?.Result === false) this.say("Saved pages could not be removed from the pen. They are safe in LegalNote; remove them next time.", "warn");
+          if (args?.Result === false) this.say("Pages are saved, but could not be removed from the pen.", "warn");
           break;
         default:
           break;
@@ -708,6 +705,17 @@ class PenSession {
       s.PenHelper.dotCallback = this.onDot;
       s.PenHelper.messageCallback = this.onMessage;
       this.flushTimer ??= window.setInterval(() => void this.flushLive(), FLUSH_MS);
+      // Ask the pen for its status now and then so the battery stays current. Only once the
+      // clock work is done, so a status reply is never mistaken for a clock reading.
+      this.statusTimer ??= window.setInterval(() => {
+        if (this.state.phase === "ready" && this.clockPhase === "done" && !this.offline) {
+          try {
+            this.controller?.RequestPenStatus();
+          } catch {
+            // the next disconnect message tidies up
+          }
+        }
+      }, BATTERY_POLL_MS);
       this.set({ phase: "picking" });
       await s.PenHelper.scanPen();
       // scanPen returns once the chooser closes; if no pen connected, go back to the start.
@@ -745,7 +753,7 @@ class PenSession {
     this.pwdTimer = window.setTimeout(() => {
       this.set({ passwordBusy: null });
       this.changing = false;
-      this.say("The pen did not answer. Check it is on and connected, then try again.", "bad");
+      this.say("The pen did not answer. Check it is on, then try again.", "bad");
     }, PASSWORD_WAIT_MS);
     try {
       this.controller.SetPassword(oldOne, newOne);

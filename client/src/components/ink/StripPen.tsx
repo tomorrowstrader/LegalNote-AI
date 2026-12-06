@@ -7,7 +7,7 @@ import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen, useP
 import { closeMeetingStrip, usePenStripMeeting, useMeetingStripOwner, useMeetingStripWindow } from "@/lib/meetingStrip";
 import { PipPortal } from "@/components/ConsentPip";
 import { PenInk } from "./PenInk";
-import { PenAttention, PenConnectButton, PenMessages, PenUnsupported } from "./PenControls";
+import { PenAttention, PenBattery, PenConnectButton, PenMessages, PenUnsupported } from "./PenControls";
 
 /**
  * The pen in the meeting strip: the latest lines as they are written, where they go, and anything
@@ -33,7 +33,7 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
         </p>
         <span className="lnw-sm">
           <span className="lnw-dot" data-state={attention ? "attention" : usable ? "ready" : "off"} aria-hidden />{" "}
-          {attention ? "Needs you" : usable ? (pen.facts?.battery != null ? `${pen.facts.battery}%` : "Connected") : penIsConnected(pen) ? "Connecting" : "Not connected"}
+          {attention ? "Needs you" : usable ? <PenBattery percent={pen.facts?.battery ?? null} /> : penIsConnected(pen) ? "Connecting" : "Not connected"}
         </span>
       </div>
 
@@ -42,10 +42,7 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
           {pen.supported ? (
             <>
               <PenConnectButton />
-              <p className="lnw-sm">
-                Connect once and it stays connected while LegalNote is open. If the pen list doesn&apos;t appear, use
-                the pen button at the top of LegalNote.
-              </p>
+              <p className="lnw-sm">No pen list? Use the Pen button at the top of LegalNote.</p>
             </>
           ) : (
             <PenUnsupported />

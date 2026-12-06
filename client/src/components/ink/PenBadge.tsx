@@ -38,25 +38,30 @@ export function PenBadge() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative text-primary-foreground" aria-label={title} title={title} data-testid="button-pen-badge">
-          <PenLine className="w-5 h-5" />
-          <span className="lnw-dot absolute right-1.5 top-1.5" data-state={state} aria-hidden />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="relative h-8 gap-1.5 rounded-full border border-primary-foreground/40 px-3 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+          aria-label={title}
+          title={title}
+          data-testid="button-pen-badge"
+        >
+          <PenLine className="w-4 h-4" strokeWidth={2.25} />
+          <span className="text-xs font-semibold">Pen</span>
+          <span className="lnw-dot" data-state={state} aria-hidden />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="p-0 border-0 bg-transparent shadow-none w-auto">
         <div className="lnw lnw-inline lnw-pop" data-testid="pen-badge-panel">
           <div className="lnw-row lnw-row-between">
-            <div>
-              <p className="lnw-cap">Smartpen · testing</p>
-              <p className="lnw-disp" style={{ fontSize: 20, lineHeight: 1.2 }}>
-                {connected ? "Your pen" : "Connect your pen"}
-              </p>
-            </div>
+            <p className="lnw-disp" style={{ fontSize: 20, lineHeight: 1.2, margin: 0 }}>
+              LegalNote SmartPen
+            </p>
             <PenConnectButton small />
           </div>
           <PenUnsupported />
           {!connected && pen.supported && (
-            <p className="lnw-sm">Connect once and the pen stays connected while you move around LegalNote. Closing or reloading the tab disconnects it.</p>
+            <p className="lnw-sm">Switch the pen on, then Connect. It stays connected while LegalNote is open.</p>
           )}
           <PenFactsList />
           <PenAttention />
@@ -75,7 +80,7 @@ export function PenBadge() {
               <PenSyncRow />
             </>
           )}
-          <PenMessages max={3} />
+          <PenMessages max={2} />
         </div>
       </PopoverContent>
     </Popover>
