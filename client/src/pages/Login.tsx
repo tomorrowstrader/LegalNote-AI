@@ -86,29 +86,48 @@ export default function Login() {
         className="hidden lg:flex lg:w-1/2 relative overflow-hidden items-center justify-center"
         style={{ background: "linear-gradient(160deg, #3A2B21 0%, #2E221B 45%, #1F1712 100%)" }}
       >
-        {/* Soft gilt glow, as on the website */}
+        {/* Warm glows that drift slowly, as before, in the brand golds */}
         <div className="absolute inset-0 pointer-events-none">
           <div
-            className="absolute -top-24 left-1/4 w-[520px] h-[520px] rounded-full opacity-25 blur-3xl"
-            style={{ background: "radial-gradient(circle, #B08A45 0%, transparent 70%)" }}
+            className="ln-login-drift absolute top-[12%] left-[18%] w-[460px] h-[460px] rounded-full opacity-30 blur-3xl"
+            style={{ background: "radial-gradient(circle, #C9A15A 0%, transparent 70%)" }}
           />
           <div
-            className="absolute bottom-0 right-0 w-96 h-96 rounded-full opacity-15 blur-3xl"
-            style={{ background: "radial-gradient(circle, #9C6B43 0%, transparent 70%)" }}
+            className="ln-login-drift-b absolute bottom-[18%] right-[12%] w-96 h-96 rounded-full opacity-20 blur-3xl"
+            style={{ background: "radial-gradient(circle, #B07A4C 0%, transparent 70%)" }}
+          />
+          <div
+            className="ln-login-drift absolute top-[62%] left-[30%] w-72 h-72 rounded-full opacity-15 blur-3xl"
+            style={{ background: "radial-gradient(circle, #E2C27E 0%, transparent 70%)", animationDelay: "-9s" }}
+          />
+        </div>
+
+        {/* Gilt shimmer sweeping across the panel, and a fixed sheen */}
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          <div
+            className="ln-login-shimmer absolute inset-0 opacity-[0.09]"
+            style={{
+              background: "linear-gradient(105deg, transparent 25%, #F2D9A0 50%, transparent 75%)",
+              backgroundSize: "200% 100%",
+            }}
+          />
+          <div
+            className="absolute inset-0 opacity-[0.07]"
+            style={{ background: "linear-gradient(135deg, #FFF6E6 0%, transparent 40%, transparent 60%, #FFF6E6 100%)" }}
           />
         </div>
 
         <div className="relative z-10 max-w-md px-12 space-y-8">
           <Logo variant="wordmark" size="lg" tone="dark" animate />
           <div className="space-y-4">
-            <h1 className="ln-display text-[40px] leading-[1.1] text-[#F6EBDD]" data-testid="text-login-headline">
+            <h1 className="ln-display text-[40px] leading-[1.1] text-[#FFF8EC]" data-testid="text-login-headline">
               The defensible record for every client meeting.
             </h1>
-            <p className="text-[15px] leading-relaxed text-[#CDB28C]" data-testid="text-login-description">
+            <p className="text-[15px] leading-relaxed text-[#EEDFC8]" data-testid="text-login-description">
               Meeting-to-Matter turns each client meeting into a contemporaneous attendance note, aligned with SRA expectations.
             </p>
           </div>
-          <ul className="space-y-3 pt-6 border-t border-[rgba(217,184,112,.22)]">
+          <ul className="space-y-3 pt-6 border-t border-[rgba(217,184,112,.32)]">
             {[
               { id: "1", text: "Consent captured on the recording" },
               { id: "2", text: "A tamper-evident audit trail" },
@@ -116,7 +135,7 @@ export default function Login() {
             ].map((item) => (
               <li key={item.id} className="flex items-center gap-3">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#D9B870]" aria-hidden="true" />
-                <span className="text-sm text-[#E6D6C1]" data-testid={`text-login-feature-${item.id}`}>
+                <span className="text-sm text-[#F6EBDD]" data-testid={`text-login-feature-${item.id}`}>
                   {item.text}
                 </span>
               </li>

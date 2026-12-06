@@ -1975,3 +1975,19 @@ nav.sticky {
   background-color: rgba(226, 194, 126, 0.55);
   color: inherit;
 }
+
+/* Sign-in brand panel: slow gilt shimmer and drifting glows. */
+@keyframes ln-login-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(40px, -30px) scale(1.08); }
+}
+@keyframes ln-login-drift-b {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-36px, 28px) scale(1.1); }
+}
+.ln-login-drift { animation: ln-login-drift 18s ease-in-out infinite; }
+.ln-login-drift-b { animation: ln-login-drift-b 22s ease-in-out infinite; }
+.ln-login-shimmer { animation: shimmer 8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ln-login-drift, .ln-login-drift-b, .ln-login-shimmer { animation: none; }
+}
