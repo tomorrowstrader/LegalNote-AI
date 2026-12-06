@@ -21,7 +21,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-[70] bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-[70] bg-[rgba(46,34,27,.38)] backdrop-blur-[3px] dark:bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -38,14 +38,14 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "ln-mobile-dialog fixed z-[70] grid gap-4 border bg-background p-6 shadow-lg duration-200",
+        "ln-mobile-dialog fixed z-[70] grid gap-4 border bg-background p-6 shadow-lg duration-200 sm:p-7",
         // Below lg: top of the visual viewport, so the keyboard does not cover the field
         "left-1/2 w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 translate-y-0 rounded-2xl",
         "top-[max(0.75rem,env(safe-area-inset-top,0px))]",
         "max-h-[calc(var(--vvh,100dvh)-max(0.75rem,env(safe-area-inset-top,0px))-0.75rem)] overflow-x-hidden overflow-y-auto",
         "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         // Desktop: centered modal
-        "lg:top-[50%] lg:translate-y-[-50%] lg:rounded-lg lg:max-h-[90vh]",
+        "lg:top-[50%] lg:translate-y-[-50%] lg:rounded-[24px] lg:max-h-[90vh]",
         "lg:data-[state=closed]:zoom-out-95 lg:data-[state=open]:zoom-in-95",
         "lg:data-[state=closed]:slide-out-to-left-1/2 lg:data-[state=closed]:slide-out-to-top-[48%]",
         "lg:data-[state=open]:slide-in-from-left-1/2 lg:data-[state=open]:slide-in-from-top-[48%]",
@@ -69,7 +69,7 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+      <DialogPrimitive.Close className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full border border-[rgba(176,138,69,.3)] bg-[rgba(255,253,248,.8)] text-[#4E3E32] opacity-90 transition hover:opacity-100 hover:border-[#B08A45] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-white/5 dark:text-[#E6D6C1] disabled:pointer-events-none">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
@@ -113,7 +113,7 @@ const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
-      "text-lg font-semibold leading-none tracking-tight",
+      "ln-display text-[26px] font-normal leading-tight text-foreground",
       className
     )}
     {...props}

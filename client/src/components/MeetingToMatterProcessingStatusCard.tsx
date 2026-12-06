@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -58,6 +58,44 @@ function getProcessingCreepCap(realProgress: number): number {
   return next - 1;
 }
 
+
+/**
+ * The server's pipeline step (aiProcessingPipeline.ts currentStep) in plain
+ * words for a solicitor. Unknown steps fall through unchanged so a new server
+ * message is never hidden.
+ */
+export function plainProcessingStep(step?: string, documentLabel = "attendance note"): { key: string; label: string } {
+  const raw = (step || "").trim();
+  const minutes = raw.match(/\(([^)]*min[^)]*)\)/)?.[1];
+  const table: [RegExp, string, string][] = [
+    [/^Queued/i, "queue", "In the queue, starting shortly"],
+    [/^Retrying/i, "retry", "Trying again"],
+    [/^Validating uploaded transcript/i, "validate", "Checking the uploaded transcript"],
+    [/^Preparing the note from your handwriting/i, "ink", "Reading your handwritten notes"],
+    [/^Downloading/i, "fetch", "Fetching the recording"],
+    [/^Converting speech/i, "transcribe", "Transcribing and telling the speakers apart"],
+    [/^Applying context-aware/i, "correct", "Checking names and legal terms in the transcript"],
+    [/^Producing attendance note/i, "note", `Writing the ${documentLabel}`],
+    [/^Producing meeting notes|^Producing internal/i, "note", "Writing the meeting notes"],
+    [/^Extracting relationship dates/i, "dates", "Noting key dates mentioned in the meeting"],
+    [/^Producing client letter/i, "letter", "Writing the client letter"],
+    [/^Verifying client letter/i, "verify", "Checking the client letter against the attendance note"],
+    [/^Processing complete/i, "done", "Finishing off"],
+  ];
+  for (const [re, key, label] of table) {
+    if (re.test(raw)) return { key, label: minutes ? `${label} (${minutes})` : label };
+  }
+  if (!raw) return { key: "prep", label: "Getting ready" };
+  return { key: raw, label: raw.replace(/\.{2,}$|…$/, "") };
+}
+
+const PHASES: { label: string; until: number }[] = [
+  { label: "Saving", until: 20 },
+  { label: "Transcribing", until: 40 },
+  { label: "Producing", until: 85 },
+  { label: "Checking", until: 101 },
+];
+
 export interface MeetingToMatterProcessingStatusCardProps {
   caseId: string;
   realProgress: number;
@@ -65,6 +103,8 @@ export interface MeetingToMatterProcessingStatusCardProps {
   error?: string;
   sessionExpired?: boolean;
   audioDurationSec?: number | null;
+  /** "attendance note" for a client matter, "meeting notes" for a non-client one. */
+  documentLabel?: string;
 }
 
 /**
@@ -80,6 +120,7 @@ export default function MeetingToMatterProcessingStatusCard({
   error,
   sessionExpired,
   audioDurationSec,
+  documentLabel = "attendance note",
 }: MeetingToMatterProcessingStatusCardProps) {
   const [displayProgress, setDisplayProgress] = useState(INITIAL_PROGRESS);
   const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
@@ -91,6 +132,19 @@ export default function MeetingToMatterProcessingStatusCard({
   const rafIdRef = useRef<number | null>(null);
   const processingStartedAtRef = useRef<number | null>(null);
   const lastEtaProgressRef = useRef(0);
+  const [doneSteps, setDoneSteps] = useState<string[]>([]);
+  const lastStepRef = useRef<{ key: string; label: string } | null>(null);
+
+  useEffect(() => {
+    const next = plainProcessingStep(currentStep, documentLabel);
+    const prev = lastStepRef.current;
+    if (prev && prev.key !== next.key) {
+      // Drop the live minute count from the finished entry.
+      const finished = prev.label.replace(/ \([^)]*min[^)]*\)$/, "");
+      setDoneSteps((list) => (list.includes(finished) ? list : [...list, finished]));
+    }
+    lastStepRef.current = next;
+  }, [currentStep, documentLabel]);
 
   useEffect(() => {
     realProgressRef.current = realProgress;
@@ -235,42 +289,66 @@ export default function MeetingToMatterProcessingStatusCard({
   // transcription hold - once doc generation starts the bar moves on its own.
   const showLongRecordingNote = isLongRecording && realProgress < 40;
 
+  const step = plainProcessingStep(currentStep, documentLabel);
+  const phaseIndex = Math.max(0, PHASES.findIndex((p) => realProgress < p.until));
+
   return (
-    <div className="p-5 bg-card rounded-md border border-accent/30" data-testid="processing-status-card">
-      <div className="flex items-start gap-3 mb-3">
-        <div className="p-1.5 bg-accent/20 rounded-md shrink-0">
-          <Bot className="w-5 h-5 text-accent" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <p className="font-semibold text-sm">Meeting-to-Matter™ Engine</p>
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-          </div>
-          <p className="text-xs text-muted-foreground" data-testid="text-current-step">
-            {currentStep || "Preparing..."}
+    <div className="ln-paper rounded-[20px] p-5 sm:p-6" data-testid="processing-status-card">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex flex-col gap-1">
+          <p className="ln-cap flex items-center gap-2">
+            Meeting to Matter
+            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+          </p>
+          <p className="ln-display text-[22px] leading-snug text-foreground" data-testid="text-current-step">
+            {step.label}
           </p>
         </div>
+        <p className="ln-figure shrink-0 text-[40px] leading-none text-foreground" data-testid="text-progress-percentage">
+          {roundedDisplay}
+          <span className="text-[20px] text-[var(--ln-label)]">%</span>
+        </p>
       </div>
-      <div className="space-y-1.5">
-        <Progress value={roundedDisplay} className="h-1.5" data-testid="progress-bar" />
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground" data-testid="text-progress-percentage">
-            {roundedDisplay}% complete
-          </p>
-          <div className="flex items-center gap-2 shrink-0">
-            <p className="text-xs text-muted-foreground tabular-nums" data-testid="text-progress-elapsed">
-              Running {formatEtaCountdown(elapsedSeconds)}
-            </p>
-            {etaSeconds != null && (
-              <p className="text-xs text-muted-foreground tabular-nums" data-testid="text-progress-eta">
-                {formatEtaLabel(etaSeconds, realProgress)}
-              </p>
-            )}
-          </div>
+      <div className="mt-4 space-y-2">
+        <Progress value={roundedDisplay} data-testid="progress-bar" />
+        <div className="grid grid-cols-4 gap-2" aria-hidden="true">
+          {PHASES.map((p, i) => (
+            <span
+              key={p.label}
+              className={`text-[11px] font-medium uppercase tracking-[.14em] ${
+                i < phaseIndex
+                  ? "text-green-700 dark:text-green-300"
+                  : i === phaseIndex
+                    ? "text-foreground"
+                    : "text-[var(--ln-text)] opacity-60"
+              }`}
+            >
+              {p.label}
+            </span>
+          ))}
         </div>
+        <div className="flex items-center justify-between gap-3 pt-1 font-mono text-[11.5px] text-[var(--ln-text)] tabular-nums">
+          <p data-testid="text-progress-elapsed">Running {formatEtaCountdown(elapsedSeconds)}</p>
+          {etaSeconds != null && (
+            <p data-testid="text-progress-eta">{formatEtaLabel(etaSeconds, realProgress)}</p>
+          )}
+        </div>
+        {doneSteps.length > 0 && (
+          <div className="pt-2" data-testid="processing-done-log">
+            <p className="ln-cap mb-1.5">Done so far</p>
+            <ul className="flex flex-col gap-1">
+              {doneSteps.map((d) => (
+                <li key={d} className="flex items-center gap-2 text-[13px] text-[var(--ln-text)]">
+                  <Check className="h-3.5 w-3.5 text-green-700 dark:text-green-300" aria-hidden="true" />
+                  {d}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {showLongRecordingNote && (
-          <p className="text-xs text-muted-foreground/80 pt-0.5" data-testid="text-long-recording-note">
-            This is a long recording, so transcription can take a while and the percentage will move slowly. LegalNote is still working - no need to keep this page open; it'll be ready when you come back.
+          <p className="pt-1 text-[13px] text-[var(--ln-text)]" data-testid="text-long-recording-note">
+            This is a long recording, so transcription takes a while and the percentage moves slowly. LegalNote is still working. You don't need to keep this page open; the note will be ready when you come back.
           </p>
         )}
       </div>

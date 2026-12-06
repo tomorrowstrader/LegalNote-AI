@@ -100,7 +100,8 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
   const caseSearchRef = useRef<HTMLDivElement>(null);
   const [practiceArea, setPracticeArea] = useState<PracticeArea | "">("");
   const [conflictCheckCompleted, setConflictCheckCompleted] = useState(false);
-  const [instructionStatus, setInstructionStatus] = useState<"enquiry" | "instructed">("enquiry");
+  // Unanswered until the fee earner chooses, so it is never skipped by default.
+  const [instructionStatus, setInstructionStatus] = useState<"enquiry" | "instructed" | null>(null);
   const [conflictCheckNote, setConflictCheckNote] = useState("");
   const [costsEstimate, setCostsEstimate] = useState("");
   const [sessionLabel, setSessionLabel] = useState("");
@@ -143,6 +144,16 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
   const selectedExistingCase = noteMode === "add_session"
     ? existingCases.find((c) => c.id === selectedCaseId)
     : undefined;
+  // Asked for a new client matter, and for a session on a matter still marked
+  // as an enquiry. A matter already instructed is remembered and never asked.
+  const existingMatterIsEnquiry = noteMode === "add_session"
+    && isClientMatter
+    && (selectedExistingCase as { instructionStatus?: string } | undefined)?.instructionStatus === "enquiry";
+  const askInstruction = (noteMode === "new_matter" && isClientMatter) || existingMatterIsEnquiry;
+  useEffect(() => {
+    setInstructionStatus(null);
+  }, [noteMode, selectedCaseId]);
+  const instructionMissing = askInstruction && instructionStatus === null;
   const effectiveHasExternalAttendees = noteMode === "add_session"
     ? !!(selectedExistingCase as { hasExternalAttendees?: boolean } | undefined)?.hasExternalAttendees
     : hasExternalAttendees;
@@ -244,6 +255,16 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
       }
     }
 
+    if (instructionMissing) {
+      toast({
+        title: "Has the firm been instructed?",
+        description: "Choose Not yet or Yes, instructed, so the note is written the right way.",
+        variant: "destructive",
+      });
+      document.querySelector('[data-testid="instruction-status-field"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
     const castError = meetingCastError(meetingCast);
     if (castError) {
       toast({
@@ -277,7 +298,8 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
         ? (conflictCheckCompleted ? undefined : (conflictCheckNote.trim() || CAPTURE_CONFLICT_DEFERRAL_NOTE))
         : undefined,
       costsEstimate: isClientMatter ? (costsEstimate || undefined) : undefined,
-      instructionStatus: isClientMatter ? instructionStatus : "instructed",
+      instructionStatus: isClientMatter ? (instructionStatus ?? "enquiry") : "instructed",
+      instructionsTaken: existingMatterIsEnquiry ? instructionStatus === "instructed" : undefined,
       templateId: activeTemplate?.id || undefined,
       selectedCaseId: noteMode === "add_session" ? selectedCaseId : undefined,
       recordingType,
@@ -325,6 +347,14 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
       });
       return;
     }
+    if (instructionMissing) {
+      toast({
+        title: "Has the firm been instructed?",
+        description: "Choose Not yet or Yes, instructed, so the note is written the right way.",
+        variant: "destructive",
+      });
+      return;
+    }
     try {
       const caseResult = await apiRequest<CaseResponse>("POST", "/api/cases", {
         title: caseTitle,
@@ -345,7 +375,7 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
           ? (conflictCheckCompleted ? undefined : (conflictCheckNote.trim() || CAPTURE_CONFLICT_DEFERRAL_NOTE))
           : undefined,
         costsEstimate: isClientMatter ? (costsEstimate || undefined) : undefined,
-        instructionStatus: isClientMatter ? instructionStatus : "instructed",
+        instructionStatus: isClientMatter ? (instructionStatus ?? "enquiry") : "instructed",
       });
 
       queryClient.invalidateQueries({
@@ -427,6 +457,14 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
       });
       return;
     }
+    if (instructionMissing) {
+      toast({
+        title: "Has the firm been instructed?",
+        description: "Choose Not yet or Yes, instructed, so the note is written the right way.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     const createTextCase = async () => {
       let targetCaseId: string;
@@ -453,7 +491,7 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
             ? (conflictCheckCompleted ? undefined : (conflictCheckNote.trim() || CAPTURE_CONFLICT_DEFERRAL_NOTE))
             : undefined,
           costsEstimate: isClientMatter ? (costsEstimate || undefined) : undefined,
-          instructionStatus: isClientMatter ? instructionStatus : "instructed",
+          instructionStatus: isClientMatter ? (instructionStatus ?? "enquiry") : "instructed",
         });
         targetCaseId = caseResult.id;
       }
@@ -461,6 +499,7 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
       await apiRequest("POST", `/api/cases/${targetCaseId}/sessions`, {
         recordingType,
         sessionTitle: sessionLabel.trim() || undefined,
+        instructionsTaken: existingMatterIsEnquiry ? instructionStatus === "instructed" : undefined,
       });
 
       queryClient.invalidateQueries({ 
@@ -541,8 +580,8 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
               </h1>
               <p className="text-sm text-muted-foreground mt-1">
                 {captureBranding
-                  ? "Prepare matter or session details, then start recording with consent capture via Meeting-to-Matter™."
-                  : "Record client meeting with consent capture and automatic transcription powered by Meeting-to-Matter™"}
+                  ? "Prepare matter or session details, then start recording. Consent is captured first."
+                  : "Record the meeting. Consent is captured first, then Meeting to Matter produces the note."}
               </p>
             </div>
             <Button
@@ -601,7 +640,7 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
 
           <Card>
             <CardHeader>
-              <CardTitle>Recording Type</CardTitle>
+              <CardTitle>What are you recording?</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <RadioGroup
@@ -614,62 +653,124 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
                   <RadioGroupItem value="new_matter" id="mode-new" data-testid="radio-new-matter" />
                   <Label htmlFor="mode-new" className="flex items-center gap-1.5 cursor-pointer">
                     <FolderPlus className="w-4 h-4" />
-                    New Matter
+                    New matter
                   </Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="add_session" id="mode-add" data-testid="radio-add-session" />
                   <Label htmlFor="mode-add" className="flex items-center gap-1.5 cursor-pointer">
                     <FolderOpen className="w-4 h-4" />
-                    Add Session to Existing Matter
+                    Add to an existing matter
                   </Label>
                 </div>
               </RadioGroup>
 
               <div className="space-y-2">
-                <Label htmlFor="recording-type">Type of Recording</Label>
-                <Select
-                  value={recordingType}
-                  onValueChange={(v) => setRecordingType(v as RecordingType)}
+                <Label id="recording-type-label">Type of meeting</Label>
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="radiogroup"
+                  aria-labelledby="recording-type-label"
+                  data-testid="select-recording-type"
+                >
+                  {(Object.entries(RECORDING_TYPE_LABELS) as [RecordingType, string][])
+                    .filter(([value]) => allowedRecordingTypes.includes(value))
+                    .map(([value, label]) => {
+                      const selected = recordingType === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={recordingLocked}
+                          onClick={() => setRecordingType(value)}
+                          className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition ${
+                            selected
+                              ? "border-[#2E221B] bg-[#2E221B] text-[#F6EBDD] dark:border-[#D9B870] dark:bg-[#D9B870] dark:text-[#2E221B]"
+                              : "border-[var(--ln-hair-soft)] bg-[rgba(255,253,248,.7)] text-[var(--ln-text)] hover:border-[rgba(176,138,69,.55)] dark:bg-white/5"
+                          }`}
+                          data-testid={`option-recording-type-${value}`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+              {askInstruction && (
+                <fieldset
+                  className={`rounded-[18px] border p-4 transition-colors ${
+                    instructionMissing
+                      ? "border-[rgba(176,138,69,.55)] bg-[rgba(176,138,69,.07)]"
+                      : "border-[var(--ln-hair-soft)] bg-transparent"
+                  }`}
+                  data-testid="instruction-status-field"
                   disabled={recordingLocked}
                 >
-                  <SelectTrigger id="recording-type" data-testid="select-recording-type">
-                    <SelectValue placeholder="Select recording type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.entries(RECORDING_TYPE_LABELS) as [RecordingType, string][])
-                      .filter(([value]) => allowedRecordingTypes.includes(value))
-                      .map(([value, label]) => (
-                      <SelectItem key={value} value={value} data-testid={`option-recording-type-${value}`}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {noteMode === "new_matter" && isClientMatter && (
-                <div className="space-y-2" data-testid="instruction-status-field">
-                  <Label>Has the firm been instructed?</Label>
-                  <RadioGroup
-                    value={instructionStatus}
-                    onValueChange={(value) => setInstructionStatus(value as "enquiry" | "instructed")}
-                    className="flex flex-col gap-2"
-                    disabled={recordingLocked}
-                  >
-                    <div className="flex items-start gap-2">
-                      <RadioGroupItem value="enquiry" id="instruction-enquiry" data-testid="radio-instruction-enquiry" className="mt-0.5" />
-                      <Label htmlFor="instruction-enquiry" className="cursor-pointer font-normal leading-snug">
-                        Not yet. This opens as an enquiry. The note calls them the prospective client, and a client letter is not produced.
-                      </Label>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <RadioGroupItem value="instructed" id="instruction-instructed" data-testid="radio-instruction-instructed" className="mt-0.5" />
-                      <Label htmlFor="instruction-instructed" className="cursor-pointer font-normal leading-snug">
-                        Yes. The firm is instructed. The note and client-care letter are produced in the usual way.
-                      </Label>
-                    </div>
-                  </RadioGroup>
-                </div>
+                  <legend className="sr-only">Has the firm been instructed?</legend>
+                  <p className="ln-display text-[19px] leading-snug text-foreground">
+                    {existingMatterIsEnquiry ? "Has the firm been instructed since?" : "Has the firm been instructed?"}
+                  </p>
+                  <p className="mt-1 text-[13px] text-[var(--ln-text)]">
+                    {existingMatterIsEnquiry
+                      ? "This matter is still an enquiry. Once you say yes, LegalNote remembers it for this matter."
+                      : "This decides how the note is written. LegalNote remembers the answer for this matter."}
+                  </p>
+                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Has the firm been instructed?">
+                    {([
+                      {
+                        value: "enquiry" as const,
+                        title: "Not yet",
+                        body: "An enquiry or initial call. The note calls them the prospective client, any advice is recorded as preliminary, and no client letter is produced.",
+                        testId: "radio-instruction-enquiry",
+                      },
+                      {
+                        value: "instructed" as const,
+                        title: "Yes, instructed",
+                        body: "The note and the client care letter are produced in the usual way.",
+                        testId: "radio-instruction-instructed",
+                      },
+                    ]).map((opt) => {
+                      const selected = instructionStatus === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => setInstructionStatus(opt.value)}
+                          disabled={recordingLocked}
+                          className={`flex flex-col gap-1 rounded-[14px] border p-3.5 text-left transition ${
+                            selected
+                              ? "border-[#B08A45] bg-[#FFFDF8] shadow-[0_0_0_3px_rgba(176,138,69,.18)] dark:bg-white/10"
+                              : "border-[var(--ln-hair-soft)] bg-[rgba(255,253,248,.6)] hover:border-[rgba(176,138,69,.5)] dark:bg-white/5"
+                          }`}
+                          data-testid={opt.testId}
+                        >
+                          <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                            <span
+                              className={`grid h-4 w-4 place-items-center rounded-full border ${
+                                selected ? "border-[#B08A45] bg-[#B08A45]" : "border-[rgba(122,92,66,.5)]"
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {selected && <span className="h-1.5 w-1.5 rounded-full bg-[#FFFDF8]" />}
+                            </span>
+                            {opt.title}
+                          </span>
+                          <span className="text-[12.5px] leading-snug text-[var(--ln-text)]">{opt.body}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+              {noteMode === "add_session" && isClientMatter && selectedExistingCase && !existingMatterIsEnquiry && (
+                <p className="text-[13px] text-[var(--ln-text)]" data-testid="instruction-status-remembered">
+                  <CheckCircle2 className="mr-1.5 inline h-3.5 w-3.5 text-green-700" aria-hidden="true" />
+                  Instructed on this matter. LegalNote remembers this, so there is nothing to answer.
+                </p>
               )}
               <MeetingCastFields
                 value={meetingCast}

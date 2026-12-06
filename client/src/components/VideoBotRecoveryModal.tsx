@@ -280,7 +280,7 @@ export function VideoBotRecoveryModal({ open, onOpenChange }: VideoBotRecoveryMo
         !!imp.botStatus &&
         !["done", "recording_done", "call_ended", "fatal"].includes(imp.botStatus);
 
-      // Hydrate global live-bot session so the pill / Meeting-to-Matter UI takes over
+      // Hydrate global live-bot session so the pill / Meeting to Matter UI takes over
       if (imp.botId && liveBotSession) {
         liveBotSession.startSession({
           importId: imp.importId,
@@ -321,7 +321,7 @@ export function VideoBotRecoveryModal({ open, onOpenChange }: VideoBotRecoveryMo
       toast({
         title: botStillLive ? "Resumed live meeting" : "Continuing video call recording",
         description: botStillLive
-          ? "Watch the status pill in the bottom-right. Meeting-to-Matter will open when the call ends."
+          ? "Watch the status pill in the bottom-right. Meeting to Matter will open when the call ends."
           : "LegalNote is producing (or resuming) your attendance note.",
         duration: 6000,
       });

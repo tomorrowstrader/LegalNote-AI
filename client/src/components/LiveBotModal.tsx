@@ -1406,7 +1406,7 @@ export function LiveBotModal({
                         toast({
                           title: "LegalNote stopped",
                           description:
-                            "LegalNote left the call. Meeting-to-Matter will produce the attendance note from what was captured.",
+                            "LegalNote left the call. Meeting to Matter will produce the attendance note from what was captured.",
                           duration: 6000,
                         });
                         onOpenChange(false);
@@ -1620,7 +1620,7 @@ export function LiveBotModal({
               <div className="flex items-center gap-2 text-xs text-muted-foreground p-3 bg-muted/30 rounded-md">
                 <Clock className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  You can close this panel - LegalNote keeps recording. A status pill stays in the bottom-right and will open Meeting-to-Matter when the call ends.
+                  You can close this panel - LegalNote keeps recording. A status pill stays in the bottom-right and will open Meeting to Matter when the call ends.
                 </span>
               </div>
             )}

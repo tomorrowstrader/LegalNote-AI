@@ -161,6 +161,7 @@ export default function Dashboard() {
   });
 
   const greeting = getTimeBasedGreeting();
+  const todayLabel = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   // Greeting shows first name only - never last name, even if OAuth stuffed a full name into firstName.
   const firstName =
     user?.firstName?.trim().split(/\s+/)[0] ||
@@ -423,62 +424,61 @@ export default function Dashboard() {
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         <FirstRunChecklist hasMatters={(cases?.length ?? 0) > 0} />
-        <div className="flex items-center justify-between gap-4 mb-8">
-          <div className="flex-1 min-w-0" data-testid="dashboard-welcome-header">
-            <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
-              {greeting}, {firstName}
+        <div className="flex flex-wrap items-end justify-between gap-5 mb-9">
+          <div className="flex-1 min-w-0 flex flex-col gap-2" data-testid="dashboard-welcome-header">
+            <p className="ln-cap">{todayLabel}</p>
+            <h1 className="ln-display text-[34px] sm:text-[44px] leading-[1.05] text-foreground">
+              {greeting}, <span className="ln-gilt">{firstName}</span>.
             </h1>
             {productivityInsight && (
-              <p className="text-sm text-muted-foreground mt-1">
+              <p className="font-mono text-[12.5px] text-[var(--ln-text)]">
                 {productivityInsight}
               </p>
             )}
           </div>
-          <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="hidden lg:flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/50 px-2.5 py-1.5 rounded-md border border-border/50">
-                <Keyboard className="w-3 h-3" />
-                <span>Press</span>
-                <kbd className="px-1.5 py-0.5 bg-background border border-border rounded text-[10px] font-mono font-medium">Ctrl</kbd>
-                <span>+</span>
-                <kbd className="px-1.5 py-0.5 bg-background border border-border rounded text-[10px] font-mono font-medium">L</kbd>
-                <span>to record</span>
-              </div>
+          <div className="flex flex-col items-end gap-2.5 flex-shrink-0">
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
               <Button
-                onClick={() => setLocation('/capture')}
-                className="bg-accent hover:bg-accent/90 text-accent-foreground font-semibold gap-2 shadow-md"
-                data-testid="button-capture"
-              >
-                <Mic className="w-4 h-4" />
-                <span className="hidden sm:inline">Capture</span>
-                <span className="sm:hidden">Capture</span>
-              </Button>
-            </div>
-            <div className="flex items-center gap-3">
-              <button
+                variant="secondary"
                 onClick={() => setLocation('/capture?mode=join')}
-                className="text-xs text-muted-foreground flex items-center gap-1"
                 data-testid="button-join-meeting-dashboard"
               >
-                <Video className="w-3 h-3" />
-                Join Meeting
-              </button>
-              <button
+                <Video className="w-4 h-4" />
+                Join a meeting
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={() => setLocation('/capture?mode=phone')}
-                className="text-xs text-muted-foreground flex items-center gap-1"
                 data-testid="button-log-call-dashboard"
               >
-                <Phone className="w-3 h-3" />
-                Log a Call
-              </button>
+                <Phone className="w-4 h-4" />
+                Log a call
+              </Button>
+              <Button
+                onClick={() => setLocation('/capture')}
+                className="gap-2.5"
+                data-testid="button-capture"
+              >
+                <span className="ln-orb" aria-hidden="true" />
+                Capture
+              </Button>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-[var(--ln-text)]">
+              <span className="hidden lg:inline-flex items-center gap-1.5">
+                <Keyboard className="w-3 h-3" />
+                <kbd className="px-1.5 py-0.5 rounded border border-[var(--ln-hair)] font-mono text-[10.5px]">Ctrl</kbd>
+                <span>+</span>
+                <kbd className="px-1.5 py-0.5 rounded border border-[var(--ln-hair)] font-mono text-[10.5px]">L</kbd>
+                <span>records straight away</span>
+              </span>
               <DashboardPenLink />
             </div>
           </div>
         </div>
 
         <div className="flex items-center justify-between mb-3">
-          <span className="text-sm text-muted-foreground">Overview</span>
-          <div className="flex items-center gap-1 bg-muted/50 rounded-md p-0.5 border border-border/50">
+          <span className="ln-cap">Overview</span>
+          <div className="flex items-center gap-1 rounded-full p-1 border border-[var(--ln-hair-soft)] bg-[rgba(244,236,225,.85)] dark:bg-white/5">
             {([
               { value: "7d", label: "Last 7 days" },
               { value: "30d", label: "Last 30 days" },
@@ -487,10 +487,10 @@ export default function Dashboard() {
               <button
                 key={opt.value}
                 onClick={() => setStatsRange(opt.value)}
-                className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors ${
                   statsRange === opt.value
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground"
+                    ? "bg-[#FFFDF8] text-foreground shadow-sm dark:bg-white/10"
+                    : "text-[var(--ln-text)]"
                 }`}
                 data-testid={`button-stats-range-${opt.value}`}
               >
@@ -500,70 +500,54 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="grid gap-4 sm:gap-5 grid-cols-2 lg:grid-cols-4 mb-6">
-          {/* ORIGINAL: containerClassName="bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800" */}
-          {/* ORIGINAL: iconCircleClassName="bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300" */}
           <StatsCard
-            title="Total Cases"
+            title="Matters"
             value={productivityStats?.totalCases ?? 0}
             icon={FileText}
             description={`${productivityStats?.thisMonthCases ?? 0} this month`}
             variant="ring"
             ringColor="primary"
-            containerClassName="border-l-[3px] border-l-slate-400 dark:border-l-slate-500 border-slate-200 dark:border-slate-800"
-            iconCircleClassName="text-slate-600 dark:text-slate-300"
           />
-          {/* ORIGINAL: containerClassName="bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900" */}
-          {/* ORIGINAL: iconCircleClassName="bg-amber-200 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300" */}
           <StatsCard
-            title="Awaiting Review"
+            title="Awaiting review"
             value={productivityStats?.awaitingReview ?? 0}
             icon={Eye}
             description="ready for sign-off"
             variant="ring"
             ringColor="amber"
-            containerClassName="border-l-[3px] border-l-amber-500 dark:border-l-amber-400 border-amber-200 dark:border-amber-900"
-            iconCircleClassName="text-amber-600 dark:text-amber-300"
           />
-          {/* ORIGINAL: containerClassName="bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900" */}
-          {/* ORIGINAL: iconCircleClassName="bg-emerald-200 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300" */}
           <StatsCard
-            title="Defensibility Ready"
+            title="Defensibility ready"
             value={productivityStats?.evidenceCompletePercent ?? 0}
             icon={ShieldCheck}
             suffix="%"
             description="protected & audit-ready"
             variant="ring"
             ringColor="emerald"
-            containerClassName="border-l-[3px] border-l-emerald-500 dark:border-l-emerald-400 border-emerald-200 dark:border-emerald-900"
-            iconCircleClassName="text-emerald-600 dark:text-emerald-300"
           />
-          {/* ORIGINAL: containerClassName="bg-sky-50 dark:bg-sky-950/20 border-sky-200 dark:border-sky-900" */}
-          {/* ORIGINAL: iconCircleClassName="bg-sky-200 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300" */}
           <StatsCard
-            title="Documentation"
+            title="Documented"
             value={productivityStats?.documentationRate ?? 0}
             icon={ClipboardCheck}
             suffix="%"
-            description="cases with attendance notes"
+            description="matters with attendance notes"
             variant="ring"
             ringColor="blue"
-            containerClassName="border-l-[3px] border-l-sky-500 dark:border-l-sky-400 border-sky-200 dark:border-sky-900"
-            iconCircleClassName="text-sky-600 dark:text-sky-300"
           />
         </div>
 
         {/* Needs Attention Notification Bar */}
         {!needsAttention.allClear && (
           <div className="mb-6 flex items-center gap-2 flex-wrap text-sm">
-            <span className="text-muted-foreground flex items-center gap-1.5">
-              <AlertCircle className="w-4 h-4 text-amber-500" />
-              Needs attention:
+            <span className="ln-cap flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+              Needs attention
             </span>
             {needsAttention.overdue.length > 0 && (
               <button
                 type="button"
                 onClick={() => revealAttention(needsAttention.overdue, "overdue")}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-300 hover-elevate"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-300 hover-elevate"
                 aria-label={`Show ${needsAttention.overdue.length} overdue ${needsAttention.overdue.length === 1 ? "matter" : "matters"} in the case list`}
                 data-testid="attention-overdue"
               >
@@ -575,7 +559,7 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => revealAttention(needsAttention.awaitingReviewLong, "review")}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 hover-elevate"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 hover-elevate"
                 aria-label={`Show ${needsAttention.awaitingReviewLong.length} ${needsAttention.awaitingReviewLong.length === 1 ? "matter" : "matters"} awaiting review in the case list`}
                 data-testid="attention-review"
               >
@@ -585,7 +569,7 @@ export default function Dashboard() {
             )}
             {needsAttention.audioExpiring > 0 && (
               <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-orange-500/10 border border-orange-500/20 text-orange-700 dark:text-orange-300"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-700 dark:text-orange-300"
                 data-testid="attention-audio"
               >
                 <Mic className="w-3.5 h-3.5" />
@@ -598,7 +582,7 @@ export default function Dashboard() {
                   const first = needsAttention.amlReviewDue[0];
                   if (first) setLocation(`/case/${first.id}?tab=compliance`);
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 cursor-pointer"
                 data-testid="attention-aml-review"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -616,7 +600,7 @@ export default function Dashboard() {
 
         {/* Unassigned Recordings - above Case Files so assignment isn't buried */}
         {unassignedImports && unassignedImports.length > 0 && (
-          <div className="mb-6 border border-amber-500/30 bg-amber-500/5 rounded-lg overflow-hidden">
+          <div className="mb-6 ln-paper rounded-[20px] overflow-hidden border-l-[3px] !border-l-amber-600">
             <div className="flex items-center gap-2 px-4 py-3 border-b border-amber-500/20">
               <Video className="w-4 h-4 text-amber-600 dark:text-amber-400" />
               <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">

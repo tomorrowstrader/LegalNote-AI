@@ -49,7 +49,7 @@ export function PenBadge() {
         <Button
           variant="ghost"
           size="sm"
-          className="relative h-8 gap-1.5 rounded-full border border-primary-foreground/40 px-3 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+          className="relative h-8 gap-1.5 rounded-full border border-foreground/25 px-3 text-foreground hover:bg-foreground/5"
           aria-label={title}
           title={title}
           data-testid="button-pen-badge"

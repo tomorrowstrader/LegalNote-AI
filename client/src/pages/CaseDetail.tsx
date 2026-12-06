@@ -34,6 +34,7 @@ import { processingStartStorageKey } from "@/lib/processingEta";
 import { buildCapturePath } from "@/lib/capture";
 import DocumentViewer from "@/components/DocumentViewer";
 import MeetingToMatterProcessingStatusCard from "@/components/MeetingToMatterProcessingStatusCard";
+import { findPassageWhenReady } from "@/lib/findPassage";
 import { AudioPlayer, type AudioPlayerHandle } from "@/components/AudioPlayer";
 import { AuditTrail } from "@/components/AuditTrail";
 import { ConsentEvidence } from "@/components/ConsentEvidence";
@@ -201,7 +202,7 @@ function SessionDetails({ sessionId, caseId, onOpenAttendanceNote, litigationHol
       ...(typeof instructionsTaken === "boolean" ? { instructionsTaken } : {}),
     }),
     onSuccess: () => {
-      toast({ title: "Producing documents", description: "Meeting-to-Matter™ is compiling this session’s documents.", duration: 5000 });
+      toast({ title: "Producing documents", description: "Meeting to Matter is producing this session’s documents.", duration: 5000 });
       queryClient.setQueryData([`/api/cases/${caseId}`], (old: Case | undefined) =>
         old
           ? {
@@ -523,6 +524,7 @@ export default function CaseDetail() {
   const urlSection = searchParams.get('section') as CaseSection | null;
   const urlTimestamp = searchParams.get('timestamp');
   const urlSessionId = searchParams.get('sessionId');
+  const urlSearchTerm = searchParams.get('q');
   const urlPreparingBrief = searchParams.get('preparing') === '1';
 
   const validSections = new Set<string>(Object.keys(SECTION_LABELS));
@@ -563,6 +565,15 @@ export default function CaseDetail() {
       setFocusSessionId(urlSessionId);
     }
   }, [urlSessionId]);
+
+  // From global search: find and mark the matched words in the open note.
+  useEffect(() => {
+    if (!urlSearchTerm || (urlTab !== 'attendance' && urlTab !== 'summary')) return;
+    return findPassageWhenReady(
+      "[data-page-view-visible], [data-testid='attendance-note-card'] .ProseMirror, [data-testid='summary-note-card'] .ProseMirror",
+      urlSearchTerm,
+    );
+  }, [urlSearchTerm, urlTab, urlSessionId]);
 
   const handleTranscriptTimestampClick = (timeMs: number) => {
     audioPlayerRef.current?.seekTo(timeMs);
@@ -1753,7 +1764,7 @@ export default function CaseDetail() {
                 data-testid="link-back-all-cases"
               >
                 <ArrowLeft className="w-3 h-3" />
-                All Cases
+                All matters
               </button>
             )}
             <Button
@@ -2365,6 +2376,7 @@ export default function CaseDetail() {
               error={processingStatus?.processingMetadata?.error || caseProcessingMeta?.error}
               sessionExpired={!!processingStatusError}
               audioDurationSec={audioData?.duration}
+              documentLabel={isClientMatter ? "attendance note" : "meeting notes"}
             />
           )}
 

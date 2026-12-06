@@ -77,8 +77,8 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: 2,
     target: "button-join-meeting-dashboard",
-    title: "Run this consultation through Meeting-to-Matter\u2122",
-    description: "Tap Join Meeting to run this session through Meeting-to-Matter\u2122. One recording becomes a draft attendance note, a sealed consent record and an attributable matter trail, while you stay focused on the client.",
+    title: "Run this consultation through Meeting to Matter",
+    description: "Tap Join Meeting to run this session through Meeting to Matter. One recording becomes a draft attendance note, a sealed consent record and an attributable matter trail, while you stay focused on the client.",
     placement: "bottom",
     actionRequired: true,
     navigationHint: "Look for Join Meeting in the top-right of your dashboard.",
@@ -105,7 +105,7 @@ const TOUR_STEPS: TourStep[] = [
     id: 5,
     target: "demo-end-recording",
     title: "Wrap up the session",
-    description: "Tap End Recording when your session is complete. Meeting-to-Matter\u2122 drafts your attendance note for you to review, picks out obligations, and seals the audit trail from one recording.",
+    description: "Tap End Recording when your session is complete. Meeting to Matter drafts your attendance note for you to review, picks out obligations, and seals the audit trail from one recording.",
     placement: "right",
     actionRequired: true,
     navigationHint: "This button is at the bottom of the live recording panel.",
@@ -1004,7 +1004,7 @@ export const DemoTour = forwardRef<DemoTourHandle, DemoTourProps>(function DemoT
         </div>
       )}
       <div
-        className="fixed z-[92] w-[300px] bg-background border border-border rounded-md shadow-lg p-4"
+        className="ln-glass fixed z-[92] w-[300px] rounded-[18px] p-4"
         style={{ top: tooltipPos.top, left: tooltipPos.left }}
         data-testid="tour-tooltip"
       >

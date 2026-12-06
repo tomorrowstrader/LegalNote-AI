@@ -11,6 +11,15 @@ export default {
         sm: ".1875rem", /* 3px */
       },
       colors: {
+        // Brand status tones (see legalnote-brand): the default Tailwind
+        // red / amber / green scales are remapped so every status chip,
+        // banner and icon across the app speaks the website palette.
+        red: { 50: "#FDF1EF", 100: "#FADED9", 200: "#F4BCB3", 300: "#EC9284", 400: "#E2604E", 500: "#D23A27", 600: "#C42A1C", 700: "#A31F12", 800: "#841A10", 900: "#6B1810", 950: "#3D0A05" },
+        amber: { 50: "#FBF5EA", 100: "#F5E8CF", 200: "#EBD09E", 300: "#DEB46A", 400: "#CC9844", 500: "#B47F2A", 600: "#9A6A1C", 700: "#8A5A12", 800: "#6E4710", 900: "#5A3A10", 950: "#331F06" },
+        yellow: { 50: "#FBF5EA", 100: "#F5E8CF", 200: "#EBD09E", 300: "#DEB46A", 400: "#CC9844", 500: "#B47F2A", 600: "#9A6A1C", 700: "#8A5A12", 800: "#6E4710", 900: "#5A3A10", 950: "#331F06" },
+        orange: { 50: "#FCF2EC", 100: "#F8E0D2", 200: "#F0C0A4", 300: "#E59A72", 400: "#D7764A", 500: "#C65E31", 600: "#AE4C24", 700: "#8F3D1E", 800: "#74331C", 900: "#5F2C1A", 950: "#33140A" },
+        green: { 50: "#F2F5F0", 100: "#E1E9DD", 200: "#C4D3BD", 300: "#9DB594", 400: "#86A57C", 500: "#5A7A51", 600: "#48663F", 700: "#3F5640", 800: "#334535", 900: "#2B392D", 950: "#151E16" },
+        emerald: { 50: "#F2F5F0", 100: "#E1E9DD", 200: "#C4D3BD", 300: "#9DB594", 400: "#86A57C", 500: "#5A7A51", 600: "#48663F", 700: "#3F5640", 800: "#334535", 900: "#2B392D", 950: "#151E16" },
         // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",
         foreground: "hsl(var(--foreground) / <alpha-value>)",
@@ -76,9 +85,9 @@ export default {
           border: "var(--sidebar-accent-border)"
         },
         status: {
-          online: "rgb(34 197 94)",
-          away: "rgb(245 158 11)",
-          busy: "rgb(239 68 68)",
+          online: "#5A7A51",
+          away: "#B47F2A",
+          busy: "#C42A1C",
           offline: "rgb(156 163 175)",
         },
       },

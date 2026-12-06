@@ -72,10 +72,10 @@ function ProgressRing({
   const offset = circumference - (value / 100) * circumference;
   
   const colorClasses = {
-    emerald: "stroke-emerald-500",
-    blue: "stroke-blue-500",
-    amber: "stroke-amber-500",
-    primary: "stroke-primary",
+    emerald: "stroke-[#3F5640] dark:stroke-[#8FB28F]",
+    blue: "stroke-[#B08A45] dark:stroke-[#D9B870]",
+    amber: "stroke-[#8A5A12] dark:stroke-[#E0AE5C]",
+    primary: "stroke-[#2E221B] dark:stroke-[#F3E7D6]",
   };
 
   return (
@@ -86,7 +86,7 @@ function ProgressRing({
         r={radius}
         strokeWidth={strokeWidth}
         fill="none"
-        className="stroke-muted/30"
+        className="stroke-[rgba(176,138,69,.18)]"
       />
       <circle
         cx={size / 2}
@@ -152,7 +152,7 @@ export default function StatsCard({
     return (
       <Card 
         ref={cardRef}
-        className={`group relative overflow-visible transition-all duration-500 hover:-translate-y-0.5 hover:shadow-lg dark:border-[hsl(45,85%,55%,0.15)] dark:shadow-[0_4px_20px_rgba(0,0,20,0.4),inset_0_1px_0_rgba(216,172,74,0.08)] ${
+        className={`group relative overflow-visible transition-all duration-500 hover:-translate-y-0.5 hover:shadow-lg dark:border-[rgba(217,184,112,.16)] ${
           isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
         } ${containerClassName ?? ''}`}
         data-testid={`card-stat-${title.toLowerCase().replace(/\s+/g, '-')}`}
@@ -166,17 +166,17 @@ export default function StatsCard({
               </div>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs sm:text-sm font-medium text-muted-foreground mb-1 leading-tight">{title}</p>
+              <p className="ln-cap mb-1.5 leading-tight">{title}</p>
               <div className="flex items-baseline gap-1">
-                <p className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                <p className="ln-figure text-[34px] sm:text-[40px] leading-none text-foreground">
                   {displayValue}
                 </p>
                 {suffix && (
-                  <span className="text-base font-medium text-muted-foreground">{suffix}</span>
+                  <span className="ln-figure text-lg text-[var(--ln-label)]">{suffix}</span>
                 )}
               </div>
               {description && (
-                <p className="text-xs text-muted-foreground mt-1">{description}</p>
+                <p className="text-xs text-[var(--ln-text)] mt-1.5">{description}</p>
               )}
             </div>
           </div>
@@ -188,7 +188,7 @@ export default function StatsCard({
   return (
     <Card 
       ref={cardRef}
-      className={`group relative overflow-visible transition-all duration-500 hover:-translate-y-0.5 hover:shadow-lg dark:border-[hsl(45,85%,55%,0.15)] dark:shadow-[0_4px_20px_rgba(0,0,20,0.4),inset_0_1px_0_rgba(216,172,74,0.08)] ${
+      className={`group relative overflow-visible transition-all duration-500 hover:-translate-y-0.5 hover:shadow-lg dark:border-[rgba(217,184,112,.16)] ${
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
       } ${containerClassName ?? ''}`}
       data-testid={`card-stat-${title.toLowerCase().replace(/\s+/g, '-')}`}
@@ -196,10 +196,10 @@ export default function StatsCard({
       <CardContent className="p-5 sm:p-6">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
-            <div className={`flex items-center justify-center w-9 h-9 rounded-lg ${iconCircleClassName ?? 'bg-muted dark:bg-[hsl(220,60%,15%)] border border-border/50 dark:border-[hsl(45,85%,55%,0.1)]'}`}>
+            <div className={`flex items-center justify-center w-9 h-9 rounded-lg ${iconCircleClassName ?? 'bg-muted dark:bg-white/5 border border-border/50 dark:border-[hsl(45,85%,55%,0.1)]'}`}>
               <Icon className={`w-4 h-4 ${iconCircleClassName ? '' : 'text-muted-foreground dark:text-[hsl(45,85%,65%)]'}`} strokeWidth={1.5} />
             </div>
-            <p className="text-sm font-medium text-muted-foreground">{title}</p>
+            <p className="ln-cap">{title}</p>
           </div>
           {trend && (
             <div className={`flex items-center gap-1 ${trendColor}`}>
@@ -209,7 +209,7 @@ export default function StatsCard({
           )}
         </div>
         <div className="flex items-baseline gap-1">
-          <p className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+          <p className="ln-figure text-4xl sm:text-[44px] leading-none text-foreground">
             {displayValue}
           </p>
           {suffix && (

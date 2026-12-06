@@ -74,7 +74,7 @@ function phaseTone(phase: LiveBotPhase): "recording" | "live" | "processing" {
 
 /**
  * Global bottom-right status for live LegalNote video bots.
- * Survives closing LiveBotModal and drives Meeting-to-Matter when the call ends.
+ * Survives closing LiveBotModal and drives Meeting to Matter when the call ends.
  * Hosts the in-meeting notes capture panel while the bot is live.
  */
 export function LiveBotSessionIndicator() {
@@ -326,7 +326,7 @@ export function LiveBotSessionIndicator() {
     if (result.success) {
       toast({
         title: "LegalNote stopped",
-        description: "LegalNote left the call. Meeting-to-Matter will produce the attendance note from what was captured.",
+        description: "LegalNote left the call. Meeting to Matter will produce the attendance note from what was captured.",
         duration: 6000,
       });
     } else {
@@ -349,7 +349,7 @@ export function LiveBotSessionIndicator() {
           title={session.caseTitle || "Video meeting"}
           subtitle={
             phase === "ended" || phase === "processing"
-              ? "Meeting-to-Matter in progress"
+              ? "Meeting to Matter in progress"
               : waitSubtitle ||
                 (session.caseTitle ? "Live meeting capture" : "Unassigned meeting")
           }

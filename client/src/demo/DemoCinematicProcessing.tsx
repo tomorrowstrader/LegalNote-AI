@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { Check, Loader2, CheckCircle2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 
 interface ProcessingStep {
   label: string;
@@ -63,74 +63,95 @@ export function DemoCinematicProcessing({ onComplete }: DemoCinematicProcessingP
 
   const progress = Math.round((completedSteps / PROCESSING_STEPS.length) * 100);
 
+  const current = PROCESSING_STEPS[Math.min(activeStep, PROCESSING_STEPS.length - 1)];
+
   return (
     <div
       className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-background"
       data-testid="demo-cinematic-processing"
     >
-      <div className="w-full max-w-md px-8 py-10 space-y-8">
+      <div className="ln-paper w-full max-w-[520px] rounded-[24px] px-8 py-9">
         {!done ? (
-          <>
-            <div className="text-center space-y-2">
-              <h2 className="text-xl font-semibold tracking-tight">Processing your session</h2>
-              <p className="text-sm text-muted-foreground">In your account this runs in the background while you get on with your day</p>
+          <div className="flex flex-col gap-6">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-1.5">
+                <p className="ln-cap">Meeting to Matter</p>
+                <h2 className="ln-display text-[28px] leading-tight text-foreground">{current.label}</h2>
+                <p className="text-sm text-[var(--ln-text)]">
+                  In your account this runs in the background while you get on with your day.
+                </p>
+              </div>
+              <span className="ln-figure shrink-0 text-[44px] leading-none text-foreground" aria-hidden="true">
+                {progress}
+                <span className="text-[22px] text-[var(--ln-label)]">%</span>
+              </span>
             </div>
 
-            <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[rgba(176,138,69,.16)] shadow-[inset_0_1px_2px_rgba(46,34,27,.12)]">
               <div
-                className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
+                className="h-full rounded-full bg-[linear-gradient(90deg,#7A5522,#B08A45_40%,#E2C27E_60%,#B08A45_80%)] transition-all duration-500 ease-out"
                 style={{ width: `${progress}%` }}
                 data-testid="demo-processing-progress"
               />
             </div>
 
-            <div className="space-y-3">
+            <ol className="flex flex-col gap-2.5">
               {PROCESSING_STEPS.map((step, i) => {
                 const isCompleted = i < completedSteps;
                 const isActive = i === activeStep && !isCompleted;
                 return (
-                  <div
+                  <li
                     key={i}
                     className={`flex items-center gap-3 transition-opacity duration-300 ${
-                      i > activeStep && !isCompleted ? "opacity-30" : "opacity-100"
+                      i > activeStep && !isCompleted ? "opacity-40" : "opacity-100"
                     }`}
                     data-testid={`demo-processing-step-${i}`}
                   >
-                    <div className="w-5 h-5 flex-shrink-0 flex items-center justify-center">
+                    <span
+                      className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border ${
+                        isCompleted
+                          ? "border-green-700/30 bg-green-700/10 text-green-700 dark:text-green-300"
+                          : isActive
+                            ? "border-[rgba(176,138,69,.5)] bg-[rgba(176,138,69,.12)] text-[var(--ln-label)]"
+                            : "border-[var(--ln-hair-soft)] text-[var(--ln-text)]"
+                      }`}
+                    >
                       {isCompleted ? (
-                        <Check className="w-4 h-4 text-green-500" />
+                        <Check className="h-3.5 w-3.5" />
                       ) : isActive ? (
-                        <Loader2 className="w-4 h-4 text-primary animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <div className="w-2 h-2 rounded-full bg-muted-foreground/40" />
+                        <span className="font-mono text-[10.5px]">{i + 1}</span>
                       )}
-                    </div>
-                    <div className="flex-1">
-                      {isCompleted ? (
-                        <p className="text-sm text-muted-foreground">{step.completedText}</p>
-                      ) : (
-                        <p className={`text-sm ${isActive ? "text-foreground font-medium" : "text-muted-foreground"}`}>
-                          {step.label}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                    </span>
+                    <p
+                      className={`text-sm ${
+                        isActive ? "font-medium text-foreground" : "text-[var(--ln-text)]"
+                      }`}
+                    >
+                      {isCompleted ? step.completedText : step.label}
+                    </p>
+                  </li>
                 );
               })}
-            </div>
-          </>
+            </ol>
+          </div>
         ) : (
-          <div className="flex flex-col items-center gap-6 py-4 animate-in fade-in duration-500">
-            <CheckCircle2 className="w-16 h-16 text-green-500" />
-            <div className="text-center space-y-1">
-              <h2 className="text-xl font-semibold">Your matter record is ready.</h2>
-              <p className="text-sm text-muted-foreground">All documents, transcript, and audit trail have been compiled.</p>
+          <div className="flex flex-col items-center gap-5 py-2 text-center animate-in fade-in duration-500">
+            <span className="grid h-16 w-16 place-items-center rounded-full border border-green-700/30 bg-green-700/10 text-green-700">
+              <Check className="h-8 w-8" />
+            </span>
+            <div className="flex flex-col gap-1.5">
+              <p className="ln-cap">Meeting to Matter</p>
+              <h2 className="ln-display text-[30px] leading-tight text-foreground">
+                Your matter record is <span className="ln-gilt">ready.</span>
+              </h2>
+              <p className="text-sm text-[var(--ln-text)]">
+                The attendance note, transcript and audit trail are in the matter.
+              </p>
             </div>
-            <Button
-              size="default"
-              onClick={triggerComplete}
-              data-testid="demo-processing-review-now"
-            >
+            <Button onClick={triggerComplete} className="gap-2.5" data-testid="demo-processing-review-now">
+              <span className="ln-orb" aria-hidden="true" />
               Review now
             </Button>
           </div>

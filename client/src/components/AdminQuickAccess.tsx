@@ -111,13 +111,13 @@ export default function AdminQuickAccess() {
         <Button
           variant="ghost"
           size="icon"
-          className="text-primary-foreground relative"
+          className="text-foreground relative"
           data-testid="button-admin-quick-access"
         >
           <ShieldCheck className="w-5 h-5" />
           <Badge
             variant="outline"
-            className="absolute -top-1 -right-1 text-[9px] leading-none border-primary-foreground/40 text-primary-foreground/80 no-default-hover-elevate no-default-active-elevate scale-75"
+            className="absolute -top-1 -right-1 text-[9px] leading-none border-[var(--ln-hair)] text-[var(--ln-text)] no-default-hover-elevate no-default-active-elevate scale-75"
           >
             ADM
           </Badge>

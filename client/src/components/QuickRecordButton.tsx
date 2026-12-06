@@ -870,7 +870,7 @@ export default function QuickRecordButton() {
 
       toast({
         title: "Session added to matter",
-        description: "Meeting-to-Matter™ Engine is preparing your documents.",
+        description: "Meeting to Matter is preparing your documents.",
         duration: 6000,
         action: (
           <ToastAction
@@ -1229,7 +1229,7 @@ export default function QuickRecordButton() {
           // Success
           toast({
             title: "Case created successfully",
-            description: "Meeting-to-Matter™ Engine is preparing your documents.",
+            description: "Meeting to Matter is preparing your documents.",
             duration: 6000,
             action: (
               <ToastAction 
@@ -1538,12 +1538,15 @@ export default function QuickRecordButton() {
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            size="icon"
+            variant="record"
+            size="sm"
             onClick={initiateRecording}
-            className="w-9 h-9 rounded-full bg-destructive hover:bg-destructive/90"
+            className="min-h-9 px-4 text-[13px]"
+            aria-label="Record now (Ctrl+L)"
             data-testid="button-quick-record"
           >
-            <Mic className="w-4 h-4" />
+            <span className="ln-rec-dot" aria-hidden="true" />
+            Record
           </Button>
         </TooltipTrigger>
         <TooltipContent>
@@ -1567,7 +1570,7 @@ export default function QuickRecordButton() {
                   : "Saving"
           }
           title={caseTitle.trim() || controlCenterTitle}
-          subtitle="Meeting-to-Matter in progress"
+          subtitle="Meeting to Matter in progress"
           collapsible={false}
           data-testid="recording-control-center-processing"
         />

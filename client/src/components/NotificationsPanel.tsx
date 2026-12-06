@@ -335,7 +335,7 @@ export function NotificationsPanel() {
       <Button
         variant="ghost"
         size="icon"
-        className="text-primary-foreground relative"
+        className="text-foreground relative"
         onClick={() => setOpen((o) => !o)}
         data-testid="button-notifications"
         aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
@@ -343,7 +343,7 @@ export function NotificationsPanel() {
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
           <span
-            className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center"
+            className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-[#C42A1C] text-white text-[10px] font-bold rounded-full flex items-center justify-center"
             data-testid="badge-notification-count"
           >
             {unreadCount > 9 ? "9+" : unreadCount}
