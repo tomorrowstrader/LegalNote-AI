@@ -192,7 +192,9 @@ export class RecallService {
         if (rawBody) errorMessage = `${errorMessage} - ${rawBody.slice(0, 200)}`;
       }
       console.error(`[Recall.ai] ${response.status} from ${url}: ${errorMessage} | region=${RECALL_REGION} | key_len=${apiKey.length} | key_prefix=${apiKey.substring(0,4)}... | www-auth=${response.headers.get('www-authenticate') || 'none'}`);
-      throw new Error(errorMessage);
+      const err = new Error(errorMessage) as Error & { status?: number };
+      err.status = response.status;
+      throw err;
     }
     
     // Some endpoints, such as media deletion, succeed with an empty body.
@@ -210,12 +212,30 @@ export class RecallService {
     botName: string = 'LegalNote',
     options: { tile?: BotTileState } = {},
   ): Promise<RecallBotResponse> {
+    try {
+      return await this.createBotWithFallback(meetingUrl, botName, options);
+    } catch (err) {
+      const { isRecallOutOfCredit, alertRecallOutOfCredit } = await import("../recallCreditAlert");
+      if (isRecallOutOfCredit(err)) void alertRecallOutOfCredit();
+      throw err;
+    }
+  }
+
+  private async createBotWithFallback(
+    meetingUrl: string,
+    botName: string,
+    options: { tile?: BotTileState },
+  ): Promise<RecallBotResponse> {
     if (options.tile) {
       try {
         return await this.postBot(meetingUrl, botName, options.tile);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (!/video/i.test(msg)) throw err;
+        // Any refusal of the request itself (not a network or auth failure) is retried
+        // without the picture, so a picture problem can never stop a bot joining.
+        const status = (err as { status?: number }).status;
+        const refused = status !== 402 && (status === 400 || status === 413 || status === 422 || /video|image|jpeg|b64/i.test(msg));
+        if (!refused) throw err;
         console.warn(`[Recall.ai] Bot picture refused, sending the bot without it: ${msg}`);
       }
     }

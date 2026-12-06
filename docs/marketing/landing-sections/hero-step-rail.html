@@ -1,0 +1,26 @@
+<!-- Hero step rail, removed from the landing page board "Full landing page - refined, without handwritten and stats"
+     (project/MainV2.dc.html on https://claude.ai/artifact/SNq7SrykekFaZazNa7wXrT) on 3 Dec 2026, canvas version 82. Last visible in version 81.
+     It sat along the bottom of hero 1 (top:866px of the 1000px hero), four columns, with a gold bar that followed the hero card.
+     Uses the board's .mono and .disp classes (JetBrains Mono, Gilda Display). The data and the step mapping are below. -->
+<script>
+const RAIL = [
+  { n: 'I', a: 'Consent,', b: 'then capture', d: 'Timestamped. Sealed to the audit trail.' },
+  { n: 'II', a: 'Room, video', b: 'or phone', d: 'In person, Teams, Zoom, Meet' },
+  { n: 'III', a: 'Your', b: 'attendance note', d: 'In legal register. Yours to adopt.' },
+  { n: 'IV', a: 'Reasoning gaps', b: 'flagged', d: 'Before the note goes on file.' }
+];
+const railAt = (k) => (k <= 1 ? 0 : k <= 4 ? 1 : k <= 6 ? 2 : 3);
+// renderVals: rail: RAIL.map((r, i) => ({ ...r, w: i === railAt(state.card) ? '100%' : '0%' }))
+</script>
+
+    <!-- step rail: what LegalNote does for the fee earner, in order; the gold bar follows the hero card -->
+    <div class="mo-r" style="position:absolute;left:76px;right:76px;top:866px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;z-index:3">
+      <sc-for list="{{rail}}" as="r" hint-placeholder-count="4">
+        <div style="position:relative;padding-top:16px;display:flex;flex-direction:column;gap:8px">
+          <span aria-hidden="true" style="position:absolute;left:0;right:0;top:0;height:1px;background:rgba(176,138,69,0.35)"></span>
+          <span aria-hidden="true" style="position:absolute;left:0;top:-0.5px;height:2px;width:{{r.w}};background:linear-gradient(90deg,#9C6B43,#E6C987);box-shadow:0 0 6px rgba(230,201,135,0.6);transition:width 0.5s cubic-bezier(0.4,0,0.2,1)"></span>
+          <div style="display:flex;gap:12px;align-items:baseline"><span class="mono" style="font-size:11px;color:#8A6A4E">{{r.n}}</span><span class="disp" style="font-size:26px;line-height:1.1;white-space:nowrap">{{r.a}} <em style="color:#8A6A4E">{{r.b}}</em></span></div>
+          <span style="font-size:13px;line-height:1.5;color:#6B5444;white-space:nowrap">{{r.d}}</span>
+        </div>
+      </sc-for>
+    </div>

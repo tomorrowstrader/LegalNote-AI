@@ -12843,7 +12843,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       let linkedMeeting: Awaited<ReturnType<typeof storage.getScheduledMeeting>> | undefined;
       let continues: Awaited<ReturnType<typeof storage.getMeetingImport>> | undefined;
       const { meetingSchedulerService } = await import("./services/meetingSchedulerService");
-      const { isBotStillActive, activeBotRefusalMessage, isSameMeetingLink } = await import("@shared/botSendGuard");
+      const { isBotStillActive, activeBotRefusalMessage, isSameMeetingLink, recallRefusalMessage } = await import("@shared/botSendGuard");
 
       // One bot per meeting, wherever it was sent from: refuse a second bot for the same link
       // and hand back the one already joining, waiting or in, so the app follows that bot.
@@ -12918,7 +12918,9 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         if (msg.includes('401') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('authentication')) {
           return res.status(503).json({ message: 'Unable to connect to video conferencing service. The API key may be expired — please contact support.' });
         }
-        return res.status(502).json({ message: `Bot deployment failed: ${msg}` });
+        console.error(`[Recall] Bot could not be created for ${platform}: ${msg.slice(0, 500)}`);
+        // Never 502: the proxy in front of the app swaps a 502 for its own page, hiding the reason.
+        return res.status(424).json({ message: recallRefusalMessage(msg) });
       }
 
       // Create an import record to track this live session

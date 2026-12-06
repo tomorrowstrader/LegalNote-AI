@@ -1,5 +1,5 @@
 import type { IStorage } from "./storage";
-import { isCalendarTokenExpiredError, isOutlookUnavailableError } from "./calendarTokenErrors";
+import { classifyCalendarAuthFailure, type CalendarAuthFailureReason } from "./calendarTokenErrors";
 
 type Provider = "google" | "outlook";
 
@@ -8,6 +8,7 @@ interface Deps {
     to: string;
     firstName: string | null;
     providerName: "Google" | "Outlook";
+    reason: CalendarAuthFailureReason;
   }) => Promise<{ success: boolean; error?: string }>;
 }
 
@@ -34,10 +35,11 @@ export async function reportCalendarTokenFailure(
   deps: Deps = {},
 ): Promise<boolean> {
   const text = errorText(error);
-  if (!isCalendarTokenExpiredError(text) && !(provider === "outlook" && isOutlookUnavailableError(text))) return false;
+  const reason = classifyCalendarAuthFailure(provider, text);
+  if (!reason) return false;
   try {
-    const { shouldEmail } = await storage.markCalendarIntegrationNeedsReconnect(userId, provider);
-    console.warn(`[CALENDAR] ${provider} connection needs reconnecting (provider refused the saved sign-in).`);
+    const { shouldEmail } = await storage.markCalendarIntegrationNeedsReconnect(userId, provider, reason);
+    console.warn(`[CALENDAR] ${provider} connection needs reconnecting (${reason}). The scheduler will only retry it once a day until it is reconnected.`);
     if (shouldEmail) {
       const user = await storage.getUser(userId);
       if (user?.email) {
@@ -46,6 +48,7 @@ export async function reportCalendarTokenFailure(
           to: user.email,
           firstName: user.firstName ?? null,
           providerName: provider === "google" ? "Google" : "Outlook",
+          reason,
         });
         if (!result.success) {
           console.warn("[CALENDAR] Reconnect email could not be sent:", result.error);

@@ -8,6 +8,7 @@ import { senderLabelForUser } from '../clientFacingSender';
 import { ensureFreshOutlookToken } from '../oauth';
 import { reportCalendarTokenFailure } from '../calendarConnectionHealth';
 import { calendarSyncFailureMessage } from '../calendarTokenErrors';
+import { shouldSchedulerPollConnection } from '../calendarPollingGate';
 
 export type CalendarSyncFailure = { provider: 'google' | 'outlook'; message: string };
 
@@ -204,9 +205,13 @@ function hasCalendarConnection(integration: CalendarIntegration | undefined): bo
 }
 
 export class MeetingSchedulerService {
-  async pollCalendarMeetings(userId: string): Promise<ScheduledMeeting[]> {
-    console.log(`[MEETING_SCHEDULER] Polling calendar for user ${userId}`);
-
+  /**
+   * Reads the user's connected calendars and saves upcoming meetings.
+   * `fromScheduler`: the 5-minute background run. It skips a connection Google/Microsoft
+   * has already refused (retrying it once a day) instead of failing on it every run.
+   * A sync the solicitor asks for always tries every connection.
+   */
+  async pollCalendarMeetings(userId: string, opts: { fromScheduler?: boolean } = {}): Promise<ScheduledMeeting[]> {
     const googleIntegration = await storage.getCalendarIntegration(userId, 'google');
     const outlookIntegration = await storage.getCalendarIntegration(userId, 'outlook');
     const hasGoogle = hasCalendarConnection(googleIntegration);
@@ -216,13 +221,32 @@ export class MeetingSchedulerService {
       throw new Error('Calendar not connected for this user');
     }
 
+    const now = Date.now();
+    const shouldPoll = (provider: 'google' | 'outlook', integration: CalendarIntegration | undefined): boolean => {
+      if (!opts.fromScheduler || !integration?.needsReconnectSince) return true;
+      const key = `${userId}:${provider}`;
+      if (!shouldSchedulerPollConnection({
+        needsReconnectSince: integration.needsReconnectSince,
+        lastProbeAt: this.reconnectProbeAt.get(key),
+        now,
+      })) return false;
+      this.reconnectProbeAt.set(key, now);
+      return true;
+    };
+
     const scheduledMeetings: ScheduledMeeting[] = [];
     const failures: CalendarSyncFailure[] = [];
 
     // Each calendar is read on its own, so one broken connection never hides the other's meetings.
     const providers: Array<['google' | 'outlook', () => Promise<ScheduledMeeting[]>]> = [];
-    if (hasGoogle) providers.push(['google', () => this.pollGoogleCalendarMeetings(userId)]);
-    if (hasOutlook) providers.push(['outlook', () => this.pollOutlookCalendarMeetings(userId)]);
+    if (hasGoogle && shouldPoll('google', googleIntegration)) providers.push(['google', () => this.pollGoogleCalendarMeetings(userId)]);
+    if (hasOutlook && shouldPoll('outlook', outlookIntegration)) providers.push(['outlook', () => this.pollOutlookCalendarMeetings(userId)]);
+
+    if (providers.length === 0) {
+      // Every connection is waiting for the solicitor to reconnect; the dashboard already says so.
+      return [];
+    }
+    console.log(`[MEETING_SCHEDULER] Polling calendar for user ${userId}`);
     for (const [provider, poll] of providers) {
       try {
         scheduledMeetings.push(...await poll());
@@ -246,6 +270,9 @@ export class MeetingSchedulerService {
 
   /** Calendars that couldn't be read on this user's last sync (the others still synced). */
   readonly lastSyncFailures = new Map<string, CalendarSyncFailure[]>();
+
+  /** When the scheduler last retried a refused connection, keyed `${userId}:${provider}`. */
+  private readonly reconnectProbeAt = new Map<string, number>();
 
   private async pollGoogleCalendarMeetings(userId: string): Promise<ScheduledMeeting[]> {
     const { token } = await getValidAccessToken(userId);
@@ -787,7 +814,8 @@ export class MeetingSchedulerService {
         meeting,
         error instanceof Error ? error.message : 'Bot deployment failed',
       );
-      return { success: false, reason: 'LegalNote could not be sent to the meeting. Please try again in a moment.' };
+      const { recallRefusalMessage } = await import('@shared/botSendGuard');
+      return { success: false, reason: recallRefusalMessage(error instanceof Error ? error.message : '') };
     }
   }
 

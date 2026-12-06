@@ -341,8 +341,7 @@ async function runMeetingSchedulerTasks() {
     
     for (const userId of calendarUserIds) {
       try {
-        console.log(`[MEETING_SCHEDULER] Polling calendar for user ${userId}`);
-        await meetingSchedulerService.pollCalendarMeetings(userId);
+        await meetingSchedulerService.pollCalendarMeetings(userId, { fromScheduler: true });
       } catch (error) {
         console.error(`[MEETING_SCHEDULER] Error polling calendar for user ${userId}:`, error);
       }

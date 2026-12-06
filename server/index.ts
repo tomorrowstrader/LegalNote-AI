@@ -1,4 +1,5 @@
 import "./loadEnv";
+import { proxySafeStatus } from "./proxySafeStatus";
 import "./logSanitize";
 import express, { type Request, Response, NextFunction } from "express";
 import { runMigrations } from 'stripe-replit-sync';
@@ -246,6 +247,8 @@ app.post(
 // Handwritten pages send stroke batches and a page image, larger than the default limit.
 app.use("/api/ink", express.json({ limit: "8mb" }));
 app.use(express.json());
+// Cloudflare swaps a 502/504 for its own page; keep API error messages readable.
+app.use("/api", proxySafeStatus);
 app.use(express.urlencoded({ extended: false }));
 
 app.use((req, res, next) => {

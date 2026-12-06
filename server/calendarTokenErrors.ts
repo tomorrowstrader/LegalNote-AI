@@ -10,7 +10,8 @@ export function isCalendarTokenExpiredError(error: string | null | undefined): b
     error.includes("Token has been expired") ||
     error.includes("Token has been revoked") ||
     // Microsoft: refresh token expired or revoked
-    /AADSTS(700082|70008|50173|50076|50078)\b/.test(error)
+    // Microsoft: refresh token expired or revoked, consent withdrawn, or MFA now required
+    /AADSTS(700082|70008|50173|50076|50078|65001)\b/.test(error)
   );
 }
 
@@ -38,4 +39,27 @@ export function calendarSyncFailureMessage(provider: "google" | "outlook", error
     return `Your ${name} Calendar connection has expired. Reconnect it in Settings.`;
   }
   return `LegalNote couldn't read your ${name} Calendar just now. Please try again shortly.`;
+}
+
+/**
+ * Why a calendar connection stopped working for good, as stored on the connection.
+ * - "expired": the saved sign-in was revoked or expired. Reconnecting fixes it.
+ * - "outlook_unavailable": Microsoft switched Outlook off for that account (subscription
+ *   lapsed, or the organisation's admin disabled the app). Reconnecting won't help until
+ *   IT restores it.
+ */
+export type CalendarAuthFailureReason = "expired" | "outlook_unavailable";
+
+/**
+ * Sorts a calendar sign-in error into a permanent failure (the user has to act) or
+ * null (timeouts, rate limits, outages and anything unknown, which keep retrying).
+ */
+export function classifyCalendarAuthFailure(
+  provider: "google" | "outlook",
+  error: string | null | undefined,
+): CalendarAuthFailureReason | null {
+  if (!error) return null;
+  if (provider === "outlook" && isOutlookUnavailableError(error)) return "outlook_unavailable";
+  if (isCalendarTokenExpiredError(error)) return "expired";
+  return null;
 }

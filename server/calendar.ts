@@ -1218,8 +1218,8 @@ export async function getConnectedProviders(
   userId: string,
   storage: IStorage
 ): Promise<{ 
-  google: { connected: boolean; needsReconnect: boolean; email?: string; connectedAt?: string }; 
-  outlook: { connected: boolean; needsReconnect: boolean; email?: string; connectedAt?: string };
+  google: { connected: boolean; needsReconnect: boolean; reconnectReason?: string; email?: string; connectedAt?: string };
+  outlook: { connected: boolean; needsReconnect: boolean; reconnectReason?: string; email?: string; connectedAt?: string };
 }> {
   const googleIntegration = await storage.getCalendarIntegration(userId, 'google');
   const outlookIntegration = await storage.getCalendarIntegration(userId, 'outlook');
@@ -1228,12 +1228,14 @@ export async function getConnectedProviders(
     google: {
       connected: !!(googleIntegration?.accessToken && googleIntegration.accessToken !== 'replit-managed'),
       needsReconnect: !!googleIntegration?.needsReconnectSince,
+      reconnectReason: googleIntegration?.needsReconnectSince ? (googleIntegration.needsReconnectReason || 'expired') : undefined,
       email: googleIntegration?.accessToken === 'replit-managed' ? undefined : (googleIntegration?.email || undefined),
       connectedAt: googleIntegration?.accessToken === 'replit-managed' ? undefined : googleIntegration?.connectedAt?.toISOString(),
     },
     outlook: {
       connected: !!(outlookIntegration?.accessToken && outlookIntegration.accessToken !== 'replit-managed'),
       needsReconnect: !!outlookIntegration?.needsReconnectSince,
+      reconnectReason: outlookIntegration?.needsReconnectSince ? (outlookIntegration.needsReconnectReason || 'expired') : undefined,
       email: outlookIntegration?.accessToken === 'replit-managed' ? undefined : (outlookIntegration?.email || undefined),
       connectedAt: outlookIntegration?.accessToken === 'replit-managed' ? undefined : outlookIntegration?.connectedAt?.toISOString(),
     },

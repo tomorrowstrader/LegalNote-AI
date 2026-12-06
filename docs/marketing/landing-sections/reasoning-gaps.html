@@ -1,0 +1,61 @@
+<!-- Reasoning gaps section: "The advice, and why you gave it."
+     Taken off the MainV2 landing board on 3 Dec 2026 (canvas "LegalNote Landing Page - Screenshot Hero",
+     https://claude.ai/artifact/SNq7SrykekFaZazNa7wXrT, last shown in version 80). A copy also sits, hidden,
+     at the bottom of project/MainV2.dc.html (id="kept-reasoning-gaps").
+     Height 680px in the 1440px layout. Needs the board's .sec, .cap, .hd, .gilt, .cta/.cream/.sm/.orb/.esp-orb
+     classes plus the rules below. The quote is a placeholder from the demo, not client data. -->
+<style>
+.paper{background:linear-gradient(172deg,#FFFDF9 0%,#F6EFE4 100%);box-shadow:inset 0 0 30px rgba(190,150,100,0.12),0 1px 1px rgba(46,34,27,0.08),0 8px 16px -6px rgba(46,34,27,0.18),0 44px 70px -24px rgba(70,45,25,0.45)}
+.chk{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 25%,#FFF0C4,#D9B870 45%,#9A7230)}
+.gapglass{position:relative;overflow:hidden;border-radius:16px;border:1px solid transparent;background:linear-gradient(165deg,#5A4334 0%,#3A2B21 40%,#241A13 100%) padding-box,linear-gradient(150deg,rgba(246,222,170,0.95),rgba(176,138,69,0.1) 42%,rgba(176,138,69,0.6)) border-box;box-shadow:inset 0 1px 0 rgba(255,235,210,0.28),inset 0 -14px 28px -18px rgba(0,0,0,0.6),0 2px 4px -1px rgba(46,34,27,0.3),0 18px 34px -16px rgba(46,34,27,0.6)}
+.gapglass::before{content:'';position:absolute;left:0;right:0;top:0;height:46%;background:linear-gradient(180deg,rgba(255,240,220,0.11),rgba(255,240,220,0));pointer-events:none}
+.gapglass::after{content:'';position:absolute;top:0;bottom:0;left:-50%;width:30%;background:linear-gradient(100deg,rgba(255,236,200,0),rgba(255,236,200,0.09),rgba(255,236,200,0));transform:skewX(-20deg);animation:gapsweep 7s ease-in-out infinite;pointer-events:none}
+.gapcoin{width:12px;height:12px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 28%,#FFF3D0 0%,#E6C987 38%,#B08A45 70%,#7A5522 100%);box-shadow:0 0 0 1px rgba(255,236,200,0.25),0 0 12px rgba(230,201,135,0.55)}
+.gapthread{position:absolute;left:5px;top:14px;bottom:14px;width:2px;background:linear-gradient(180deg,rgba(230,201,135,0.25),rgba(230,201,135,0.85) 50%,rgba(230,201,135,0.25))}
+.gapring{width:12px;height:12px;border-radius:50%;flex:none;box-sizing:border-box;border:2px solid #E6C987;background:#2E221B;box-shadow:0 0 12px rgba(230,201,135,0.55);animation:gappulse 2.8s ease-in-out infinite}
+.whychip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;margin-left:6px;vertical-align:3px;border-radius:12px;font-family:'Inter Tight',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.04em;color:#F4E6C8;background:linear-gradient(165deg,#5A4334,#2E221B) padding-box,linear-gradient(150deg,rgba(246,222,170,0.95),rgba(176,138,69,0.3)) border-box;border:1px solid transparent;box-shadow:0 4px 10px -4px rgba(46,34,27,0.6)}
+</style>
+  <!-- 6 · REASONING GAPS (680): say it in one picture. Full explanation belongs on its own page (#reasoning-gaps). Behaviour per reasoningGapSuggestionService on main -->
+  <section class="sec" style="height:680px;padding-top:70px">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 600px;gap:72px;align-items:center">
+      <div style="display:flex;flex-direction:column;gap:22px">
+        <span class="cap">Reasoning gaps</span>
+        <h2 class="hd" style="font-size:56px;line-height:1.02">The advice, <em class="gilt">and why you gave it.</em></h2>
+        <ul style="list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:14px">
+          <li style="display:flex;align-items:center;gap:12px;font-size:16px;font-weight:500;color:#2E221B"><span class="chk" style="width:20px;height:20px;flex:none"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#2E221B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span>Spotted before the note is filed</li>
+          <li style="display:flex;align-items:center;gap:12px;font-size:16px;font-weight:500;color:#2E221B"><span class="chk" style="width:20px;height:20px;flex:none"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#2E221B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span>Found in your own words, with the date</li>
+          <li style="display:flex;align-items:center;gap:12px;font-size:16px;font-weight:500;color:#2E221B"><span class="chk" style="width:20px;height:20px;flex:none"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#2E221B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span>Never invented</li>
+        </ul>
+        <a href="#reasoning-gaps" class="cta cream sm" style="align-self:flex-start;margin-top:10px">How reasoning gaps work<span class="orb esp-orb"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E6C987" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></a>
+      </div>
+
+      <div class="paper" style="position:relative;border-radius:18px;padding:26px 28px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+        <div aria-hidden="true" style="position:absolute;inset:7px;border:1px solid rgba(176,138,69,0.35);border-radius:12px"></div>
+        <div style="position:relative;display:flex;justify-content:space-between;align-items:baseline"><span class="cap" style="font-size:10px">Attendance note · Advice</span><span class="mono" style="font-size:10.5px;color:#8A6A4E">3 Nov 2026</span></div>
+        <p style="position:relative;margin:0;font-family:'Gilda Display',serif;font-size:20px;line-height:1.5;color:#2E221B">I advised the client not to accept the Trust’s offer of £40,000.<span class="whychip">Why?</span></p>
+
+        <div class="gapglass" style="padding:22px 24px 22px">
+          <div style="position:relative;display:flex;flex-direction:column;gap:20px">
+            <div class="gapthread" aria-hidden="true"></div>
+            <div style="position:relative;display:grid;grid-template-columns:12px 1fr;gap:16px;align-items:start">
+              <span class="gapring" aria-hidden="true" style="margin-top:6px"></span>
+              <span style="font-family:'Gilda Display',serif;font-size:20px;line-height:1.2;color:#E6C987">Reasoning gap</span>
+            </div>
+            <div style="position:relative;display:grid;grid-template-columns:12px 1fr;gap:16px;align-items:start">
+              <span class="gapcoin" aria-hidden="true" style="margin-top:3px"></span>
+              <div style="display:flex;flex-direction:column;gap:6px"><span class="mono" style="font-size:10.5px;letter-spacing:0.04em;color:#B9A48E">Found · your meeting, 14 Oct</span><span style="font-size:15.5px;line-height:1.5;color:#F4E9D8;font-style:italic">“Don’t take anything till the neurosurgeon tells us whether the delay caused the damage.”</span></div>
+            </div>
+            <div style="position:relative;display:grid;grid-template-columns:12px 1fr;gap:16px;align-items:start">
+              <span class="gapcoin" aria-hidden="true" style="margin-top:3px"></span>
+              <div style="display:flex;flex-direction:column;gap:6px"><span class="mono" style="font-size:10.5px;letter-spacing:0.04em;color:#B9A48E">For the note</span><span style="font-family:'Gilda Display',serif;font-size:17px;line-height:1.5;color:#FBF3E4">…as the claim cannot be valued until the neurosurgical report establishes <span style="background:linear-gradient(transparent 62%,rgba(230,201,135,0.32) 62%)">whether the delay in diagnosis caused the nerve damage</span>.</span></div>
+            </div>
+            <div style="position:relative;display:flex;align-items:center;gap:14px;padding-left:28px">
+              <span style="position:relative;overflow:hidden;display:inline-flex;align-items:center;height:34px;padding:0 16px;border-radius:17px;background:radial-gradient(130% 160% at 30% 0%,#FFF6DA 0%,#EBCB82 34%,#C29A52 70%,#9A7230 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.85),inset 0 -2px 4px rgba(100,64,22,0.4),0 4px 10px -3px rgba(0,0,0,0.55);color:#2E221B;font-size:13px;font-weight:600">Use this reason</span>
+              <span style="font-size:13px;color:#C9B8A4">or write your own</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+

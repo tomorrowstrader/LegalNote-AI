@@ -51,3 +51,17 @@ describe("activeBotRefusalMessage", () => {
     expect(activeBotRefusalMessage({ botStatus: "in_call_recording" })).toMatch(/already in this meeting/);
   });
 });
+
+import { recallRefusalMessage } from "./botSendGuard";
+
+describe("recallRefusalMessage", () => {
+  it("explains a bad link and a busy service plainly", () => {
+    expect(recallRefusalMessage("meeting_url: Enter a valid URL.")).toMatch(/can't join that link/);
+    expect(recallRefusalMessage("Recall API error: 429")).toMatch(/busy/);
+  });
+  it("keeps the reason short for anything else", () => {
+    const msg = recallRefusalMessage("x".repeat(400));
+    expect(msg.length).toBeLessThan(260);
+    expect(msg).toMatch(/^LegalNote couldn't be sent to this meeting/);
+  });
+});

@@ -3389,17 +3389,25 @@ export async function sendCalendarReconnectEmail(params: {
   to: string;
   firstName: string | null;
   providerName: 'Google' | 'Outlook';
+  reason?: 'expired' | 'outlook_unavailable';
 }): Promise<{ success: boolean; error?: string }> {
   const baseUrl = process.env.APP_URL?.replace(/\/$/, '') || 'https://legalnote.ai';
   const calendarName = `${params.providerName} Calendar`;
+  const outlookOff = params.reason === 'outlook_unavailable';
+  const causeHtml = outlookOff
+    ? `<p>Microsoft has switched Outlook off for the account you connected to LegalNote. This usually means the Microsoft 365 subscription for that account has ended, or your IT team has turned off LegalNote's access.</p>`
+    : `<p>${calendarName} has stopped accepting LegalNote's access to your calendar. This happens when access is removed in your account settings, your password changes, or the connection expires.</p>`;
+  const fixHtml = outlookOff
+    ? `<p>Please ask your IT team to restore Outlook for that account, then click <strong>Reconnect</strong> on your LegalNote dashboard. If you now use a different account, disconnect Outlook in Settings and connect the new one.</p>`
+    : `<p>Reconnecting takes under a minute: open LegalNote and click <strong>Reconnect</strong> on your dashboard.</p>`;
   const emailHtml = wrapLegalNoteBrandedEmail({
     eyebrow: 'Reconnect your calendar',
     footerNote: 'You are receiving this because your calendar is connected to LegalNote.',
     bodyHtml: `
       <p>Hi ${escapeHtmlEmail(params.firstName || 'there')},</p>
-      <p>${calendarName} has stopped accepting LegalNote's access to your calendar. This happens when access is removed in your account settings, your password changes, or the connection expires.</p>
-      <p>Until you reconnect, LegalNote cannot add new meetings to your calendar or pick up meetings you add there.</p>
-      <p>Reconnecting takes under a minute: open LegalNote and click <strong>Reconnect</strong> on your dashboard.</p>
+      ${causeHtml}
+      <p>Until this is fixed, LegalNote will not pick up meetings from this calendar, so the meeting bot won't join them, and LegalNote cannot add new meetings to it.</p>
+      ${fixHtml}
       <p><a href="${baseUrl}/">Open LegalNote</a></p>
     `,
   });
@@ -3798,4 +3806,27 @@ export async function sendDiscoveryBookingOwnerNotification(params: {
     subject: `New discovery call: ${params.name}${params.firm ? `, ${params.firm}` : ''}`,
     html,
   });
+}
+
+/** Urgent ops alert: Recall.ai is out of credit, so no meeting bot can join. */
+export async function sendRecallOutOfCreditAlertEmail(): Promise<{ success: boolean; error?: string }> {
+  const emailHtml = wrapLegalNoteBrandedEmail({
+    eyebrow: 'Service alert',
+    footerNote: 'Sent at most once an hour while it lasts.',
+    bodyHtml: `
+      <h2>Meeting bots can't join</h2>
+      <p>Recall.ai refused to create a bot: insufficient credit balance.</p>
+      <p>No LegalNote bot can join any meeting until the Recall account is topped up.</p>
+    `,
+  });
+  try {
+    return await sendEmail({
+      from: 'LegalNote\u2122 <noreply@legalnote.ai>',
+      to: 'support@legalnote.ai',
+      subject: "Urgent: Recall.ai is out of credit, meeting bots can't join",
+      html: emailHtml,
+    });
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
 }

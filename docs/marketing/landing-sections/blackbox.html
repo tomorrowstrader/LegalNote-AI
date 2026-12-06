@@ -1,0 +1,39 @@
+<!-- BlackBox: "We plan for the worst moment, so you can stay in this one." Removed from the home page board (project/MainV2.dc.html on
+     https://claude.ai/artifact/SNq7SrykekFaZazNa7wXrT) on 3 Dec 2026, canvas version 86; last visible in version 85. Jazz wants it on its own page,
+     for example Security or Policies. It was a 920px espresso vault section (.dg cards, .glassb.dk seal, .foilword) between "Not another note-taking app"
+     and the final call to action. Check each card against the live app before reuse: features must be live to be claimed. -->
+<script>
+// renderVals data
+blackbox: [
+        { w: 'If the Wi-Fi drops', t: 'Recording carries on', d: 'Audio is saved to your device every ten seconds and uploads itself when you are back online.' },
+        { w: 'If the browser closes or the battery dies', t: 'The recording can be recovered', d: 'Audio saved up to that point stays on your device. Next time you open LegalNote, it offers to recover it.' },
+        { w: 'If the microphone goes quiet', t: 'You are told', d: 'After 30 seconds without sound, a warning appears, so a muted or unplugged mic is caught early.' },
+        { w: 'If your battery is low', t: 'You are warned first', d: 'Below 20%, LegalNote suggests charging before you start, and shows the level while you record.' },
+        { w: 'If you close the tab by mistake', t: 'LegalNote asks first', d: 'Leaving mid-recording brings up a warning. What has been saved is kept.' },
+        { w: 'If an online meeting is interrupted', t: 'You are prompted to recover it', d: 'Teams, Zoom or Meet recordings that did not finish are flagged the next time you sign in.' }
+      ]
+</script>
+
+  <!-- 7 · BLACKBOX: settles the nerves of a solicitor new to recording meetings (920) -->
+  <section class="sec" style="height:920px;padding:20px 40px 0">
+    <div style="position:relative;overflow:hidden;height:860px;border-radius:44px;padding:72px 56px;box-sizing:border-box;background:radial-gradient(ellipse at 75% 0%,#5E4636 0%,#33261D 45%,#1F1610 100%);box-shadow:inset 0 1px 0 rgba(255,230,200,0.2),0 60px 100px -40px rgba(46,34,27,0.6)">
+      <div aria-hidden="true" style="position:absolute;width:520px;height:520px;right:-120px;top:-200px;border-radius:50%;background:radial-gradient(circle,rgba(236,200,140,0.35),rgba(236,200,140,0) 70%)"></div>
+      <div aria-hidden="true" style="position:absolute;width:420px;height:420px;left:-140px;bottom:-200px;border-radius:50%;background:radial-gradient(circle,rgba(200,147,106,0.3),rgba(200,147,106,0) 70%)"></div>
+      <div style="position:relative;display:flex;justify-content:space-between;align-items:flex-end">
+        <div style="display:flex;flex-direction:column;gap:20px">
+          <div style="display:flex;align-items:center;gap:16px"><span class="glassb dk" aria-hidden="true" style="width:62px;height:62px;flex:none"><span class="foilicon" style="position:relative;width:28px;height:28px"></span><span class="coinsheen"></span></span><div role="img" aria-label="LegalNote" class="foilword" style="width:170px;height:40px"></div><span class="giltlt" style="font-family:'Gilda Display',serif;font-size:34px;line-height:1">BlackBox</span></div>
+          <h2 class="hd lt" style="font-size:50px;line-height:1.04;max-width:780px">We plan for the worst moment, <em class="giltlt" style="-webkit-text-stroke:0.009em rgba(230,201,135,0.6)">so you can stay in this one.</em></h2>
+          <p style="margin:0;max-width:640px;font-size:16px;line-height:1.6;color:#D8C9B6">A dropped connection, a flat battery, a tab closed by mistake. None of them should cost you the record of a meeting. This is what LegalNote does when they happen.</p>
+        </div>
+        <a href="#security" class="cta cream">Read the security brief<span class="orb esp-orb"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E6C987" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></a>
+      </div>
+      <div style="position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:48px">
+        <sc-for list="{{blackbox}}" as="b" hint-placeholder-count="6">
+          <div class="dg" style="border-radius:26px;padding:26px;height:196px;display:flex;flex-direction:column;justify-content:space-between">
+            <span style="font-size:11px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;color:#E6C987">{{b.w}}</span>
+            <div style="display:flex;flex-direction:column;gap:8px"><strong style="font-size:17px;font-weight:600;color:#FBF8F3">{{b.t}}</strong><span style="font-size:14px;line-height:1.55;color:#D8C9B6">{{b.d}}</span></div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </section>

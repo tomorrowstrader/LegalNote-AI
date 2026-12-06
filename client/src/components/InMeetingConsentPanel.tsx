@@ -15,6 +15,7 @@ type ImportPoll = {
   consentConfirmed?: boolean;
   consentScript?: string | null;
   consentScriptStartedAt?: string | null;
+  consentConfirmedAt?: string | null;
   status: string;
 };
 
@@ -23,6 +24,14 @@ function formatElapsed(totalSeconds: number): string {
   const m = Math.floor(s / 60);
   const sec = s % 60;
   return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+/** When consent was confirmed, by the server's clock: a fixed time that never drifts. */
+function confirmedAtLabel(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
 type InMeetingConsentPanelProps = {
@@ -124,6 +133,8 @@ export function InMeetingConsentPanel({
       if (consented) {
         setConsentObtained(true);
         setConsentRecordedElapsed(recordingElapsed);
+        // Fetch the server's time of the press straight away.
+        queryClient.invalidateQueries({ queryKey: ["/api/recall/import", importId] });
         if (caseId) {
           queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/live-import`] });
         }
@@ -149,15 +160,22 @@ export function InMeetingConsentPanel({
     );
   }
 
+  // Once confirmed the time is fixed: the server's time of the press, else the timer's
+  // value at the press. Never the running timer, which would keep counting.
+  const confirmedAt = confirmedAtLabel(importData?.consentConfirmedAt);
+  const consentDoneLabel = confirmedAt
+    ? `Verbal consent confirmed at ${confirmedAt}.`
+    : consentRecordedElapsed != null
+      ? `Verbal consent confirmed ${formatElapsed(consentRecordedElapsed)} into the recording.`
+      : "Verbal consent confirmed.";
+
   if ((consentObtained || importData?.consentConfirmed) && branded) {
     return (
       <div className="lns-wg lns-done" data-testid="alert-consent-recorded">
         <span className="lns-done-mark"><Check /></span>
         <div>
           <b>Consent recorded</b>
-          <p className="lns-sm">
-            Confirmed {formatElapsed(consentRecordedElapsed ?? recordingElapsed)} into the recording.
-          </p>
+          <p className="lns-sm">{consentDoneLabel}</p>
         </div>
       </div>
     );
@@ -172,10 +190,7 @@ export function InMeetingConsentPanel({
         <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
         <div>
           <p className="text-sm font-medium text-green-700 dark:text-green-300">Consent recorded</p>
-          <p className="text-xs text-muted-foreground">
-            Verbal consent confirmed{" "}
-            {formatElapsed(consentRecordedElapsed ?? recordingElapsed)} into the recording.
-          </p>
+          <p className="text-xs text-muted-foreground">{consentDoneLabel}</p>
         </div>
       </div>
     );
