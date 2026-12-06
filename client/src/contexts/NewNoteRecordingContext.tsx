@@ -63,6 +63,8 @@ export type NewNoteRecordingMeta = {
   conflictCheckNote?: string;
   costsEstimate?: string;
   instructionStatus?: "enquiry" | "instructed";
+  /** Adding a session to an enquiry matter: the answer given before recording. */
+  instructionsTaken?: boolean;
   templateId?: string;
   selectedCaseId?: string;
   recordingType: RecordingType;
@@ -492,6 +494,7 @@ export function NewNoteRecordingProvider({ children }: { children: ReactNode }) 
           recordingType: snapshot.recordingType,
           sessionTitle: snapshot.sessionLabel?.trim() || undefined,
           meetingCast: snapshot.meetingCast,
+          instructionsTaken: snapshot.instructionsTaken,
         },
       );
 

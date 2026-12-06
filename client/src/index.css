@@ -128,96 +128,96 @@ body {
 
 /* LIGHT MODE */
 :root {
-  --button-outline: rgba(0,0,0, .10);
-  --badge-outline: rgba(0,0,0, .05);
+  --button-outline: rgba(176,138,69,.28);
+  --badge-outline: rgba(176,138,69,.2);
 
   /* Automatic computation of border around primary / danger buttons */
   --opaque-button-border-intensity: -8; /* In terms of percentages */
 
   /* Backgrounds applied on top of other backgrounds when hovered/active */
-  --elevate-1: rgba(0,0,0, .03);
-  --elevate-2: rgba(0,0,0, .08);
+  --elevate-1: rgba(176,138,69,.07);
+  --elevate-2: rgba(176,138,69,.14);
 
   /* ORIGINAL: --background: 0 0% 98%; */
-  --background: 38 30% 97%;
+  --background: 38 50% 97%;
 
-  --foreground: 0 0% 10%;
+  --foreground: 22 26% 14%;
 
   /* ORIGINAL: --border: 0 0% 88%; */
-  --border: 36 20% 90%;
+  --border: 38 41% 85%;
 
   /* ORIGINAL: --card: 0 0% 100%; */
-  --card: 40 33% 99%;
+  --card: 43 100% 99%;
 
-  --card-foreground: 0 0% 10%;
+  --card-foreground: 22 26% 14%;
 
   /* ORIGINAL: --card-border: 0 0% 92%; */
-  --card-border: 36 20% 90%;
+  --card-border: 39 42% 86%;
 
   /* ORIGINAL: --sidebar: 0 0% 96%; */
-  --sidebar: 38 18% 95%;
+  --sidebar: 35 46% 94%;
 
-  --sidebar-foreground: 0 0% 10%;
+  --sidebar-foreground: 22 26% 14%;
 
-  --sidebar-border: 0 0% 90%;
+  --sidebar-border: 38 41% 85%;
 
-  --sidebar-primary: 0 0% 8%;
+  --sidebar-primary: 24 27% 18%;
 
-  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary-foreground: 34 58% 92%;
 
-  --sidebar-accent: 0 0% 90%;
+  --sidebar-accent: 35 46% 92%;
 
-  --sidebar-accent-foreground: 0 0% 10%;
+  --sidebar-accent-foreground: 22 26% 14%;
 
-  --sidebar-ring: 0 0% 8%;
+  --sidebar-ring: 39 44% 48%;
 
-  --popover: 0 0% 100%;
+  --popover: 40 100% 99%;
 
-  --popover-foreground: 0 0% 10%;
+  --popover-foreground: 22 26% 14%;
 
-  --popover-border: 0 0% 90%;
+  --popover-border: 38 41% 83%;
 
-  --primary: 0 0% 8%;
+  --primary: 24 27% 18%;
 
-  --primary-foreground: 0 0% 100%;
+  --primary-foreground: 34 58% 92%;
 
-  --secondary: 0 0% 90%;
+  --secondary: 35 46% 92%;
 
-  --secondary-foreground: 0 0% 10%;
+  --secondary-foreground: 22 26% 14%;
 
-  --muted: 0 0% 92%;
+  --muted: 35 46% 92%;
 
-  --muted-foreground: 0 0% 45%;
+  --muted-foreground: 27 20% 36%;
 
-  --accent: 45 85% 55%;
+  --accent: 39 44% 48%;
 
-  --accent-foreground: 0 0% 10%;
+  --accent-foreground: 22 26% 14%;
 
-  --destructive: 0 70% 50%;
+  --destructive: 5 75% 44%;
 
-  --destructive-foreground: 0 0% 100%;
+  --destructive-foreground: 20 100% 97%;
 
-  --input: 0 0% 75%;
-  --ring: 45 85% 55%;
-  --chart-1: 0 0% 20%;
-  --chart-2: 45 85% 55%;
-  --chart-3: 0 0% 35%;
-  --chart-4: 45 70% 45%;
-  --chart-5: 0 0% 50%;
+  --input: 37 38% 78%;
+  --ring: 39 44% 48%;
+  --chart-1: 24 27% 18%;
+  --chart-2: 39 44% 48%;
+  --chart-3: 27 20% 36%;
+  --chart-4: 27 40% 44%;
+  --chart-5: 123 15% 29%;
 
-  --font-sans: 'Lora', Georgia, serif;
+  --font-sans: 'Inter Tight', 'Inter', system-ui, -apple-system, sans-serif;
   --font-serif: 'Lora', Georgia, serif;
   --font-mono: JetBrains Mono, monospace;
-  --font-heading: 'Lora', Georgia, serif;
-  --radius: .5rem; /* 8px */
-  --shadow-2xs: 0px 1px 2px 0px hsl(220 10% 10% / 0.05);
-  --shadow-xs: 0px 1px 3px 0px hsl(220 10% 10% / 0.08);
-  --shadow-sm: 0px 2px 4px -1px hsl(220 10% 10% / 0.06), 0px 1px 2px -1px hsl(220 10% 10% / 0.08);
-  --shadow: 0px 4px 6px -1px hsl(220 10% 10% / 0.08), 0px 2px 4px -1px hsl(220 10% 10% / 0.06);
-  --shadow-md: 0px 6px 12px -2px hsl(220 10% 10% / 0.10), 0px 3px 6px -2px hsl(220 10% 10% / 0.08);
-  --shadow-lg: 0px 10px 20px -4px hsl(220 10% 10% / 0.12), 0px 4px 8px -2px hsl(220 10% 10% / 0.08);
-  --shadow-xl: 0px 20px 30px -6px hsl(220 10% 10% / 0.15), 0px 8px 16px -4px hsl(220 10% 10% / 0.10);
-  --shadow-2xl: 0px 30px 60px -12px hsl(220 10% 10% / 0.20);
+  --font-heading: 'Gilda Display', Georgia, serif;
+  --radius: .75rem; /* 8px */
+  --shadow-2xs: 0px 1px 2px 0px hsl(24 30% 18% / 0.05);
+  --shadow-xs: 0px 1px 3px 0px hsl(24 30% 18% / 0.08);
+  --shadow-sm: 0px 2px 4px -1px hsl(24 30% 18% / 0.06), 0px 1px 2px -1px hsl(24 30% 18% / 0.08);
+  --shadow: 0px 4px 6px -1px hsl(24 30% 18% / 0.08), 0px 2px 4px -1px hsl(24 30% 18% / 0.06);
+  --shadow-md: 0px 6px 12px -2px hsl(24 30% 18% / 0.10), 0px 3px 6px -2px hsl(24 30% 18% / 0.08);
+  --shadow-lg: 0px 10px 20px -4px hsl(24 30% 18% / 0.12), 0px 4px 8px -2px hsl(24 30% 18% / 0.08);
+  --shadow-xl: 0px 20px 30px -6px hsl(24 30% 18% / 0.15), 0px 8px 16px -4px hsl(24 30% 18% / 0.10);
+  --shadow-2xl: 0px 30px 60px -12px hsl(24 30% 18% / 0.20);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
 
@@ -252,113 +252,113 @@ body {
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
 }
 
-/* LegalNote Dark Mode - Mid navy tones for brand continuity */
+/* LegalNote dark mode: espresso, as on the website. */
 .dark {
   /* ORIGINAL: --button-outline: rgba(200, 150, 100, .15); */
   /* ORIGINAL: --badge-outline: rgba(200, 150, 100, .10); */
-  --button-outline: rgba(100, 140, 200, .15);
-  --badge-outline: rgba(100, 140, 200, .10);
+  --button-outline: rgba(217,184,112,.22);
+  --badge-outline: rgba(217,184,112,.16);
 
   --opaque-button-border-intensity: 12;  /* In terms of percentages */
 
   /* Backgrounds applied on top of other backgrounds when hovered/active */
   /* ORIGINAL: --elevate-1: rgba(255, 200, 150, .06); */
   /* ORIGINAL: --elevate-2: rgba(255, 200, 150, .12); */
-  --elevate-1: rgba(150, 180, 255, .06);
-  --elevate-2: rgba(150, 180, 255, .12);
+  --elevate-1: rgba(217,184,112,.07);
+  --elevate-2: rgba(217,184,112,.14);
 
   /* ORIGINAL: --background: 25 12% 12%; (warm charcoal) */
   /* Main background - mid navy */
-  --background: 220 35% 10%;
+  --background: 22 27% 8%;
 
   /* ORIGINAL: --foreground: 30 10% 88%; */
   /* Text - cool off-white */
-  --foreground: 210 15% 90%;
+  --foreground: 35 55% 90%;
 
   /* ORIGINAL: --border: 25 10% 24%; */
   /* Borders - navy dividers */
-  --border: 220 20% 22%;
+  --border: 23 23% 20%;
 
   /* ORIGINAL: --card: 25 10% 16%; --card-border: 25 10% 22%; */
   /* Cards - navy glass surface */
-  --card: 220 30% 14%;
+  --card: 22 28% 11%;
 
-  --card-foreground: 210 15% 90%;
+  --card-foreground: 35 55% 90%;
 
-  --card-border: 220 25% 20%;
+  --card-border: 23 23% 19%;
 
   /* ORIGINAL sidebar: 25 12% 10% / border: 25 10% 20% / accent: 25 12% 20% */
-  --sidebar: 220 35% 8%;
+  --sidebar: 22 27% 7%;
 
-  --sidebar-foreground: 210 15% 90%;
+  --sidebar-foreground: 35 55% 90%;
 
-  --sidebar-border: 220 25% 18%;
+  --sidebar-border: 23 23% 18%;
 
-  --sidebar-primary: 25 60% 55%;
+  --sidebar-primary: 41 58% 65%;
 
-  --sidebar-primary-foreground: 220 35% 8%;
+  --sidebar-primary-foreground: 22 26% 14%;
 
-  --sidebar-accent: 220 30% 16%;
+  --sidebar-accent: 25 25% 15%;
 
-  --sidebar-accent-foreground: 210 15% 90%;
+  --sidebar-accent-foreground: 35 55% 90%;
 
   /* Ring - terracotta brand color */
-  --sidebar-ring: 18 65% 55%;
+  --sidebar-ring: 41 58% 65%;
 
   /* ORIGINAL: --popover: 25 10% 16%; --popover-border: 25 10% 24%; */
-  --popover: 220 30% 13%;
+  --popover: 23 27% 13%;
 
-  --popover-foreground: 210 15% 90%;
+  --popover-foreground: 35 55% 90%;
 
-  --popover-border: 220 25% 20%;
+  --popover-border: 23 23% 22%;
 
   /* Primary - warm terracotta/amber for visibility */
-  --primary: 25 60% 55%;
+  --primary: 41 58% 65%;
 
-  --primary-foreground: 30 10% 96%;
+  --primary-foreground: 22 26% 12%;
 
   /* ORIGINAL: --secondary: 25 10% 20%; */
-  --secondary: 220 25% 18%;
+  --secondary: 25 25% 16%;
 
-  --secondary-foreground: 210 15% 90%;
+  --secondary-foreground: 35 55% 90%;
 
   /* ORIGINAL: --muted: 25 8% 22%; --muted-foreground: 30 8% 72%; */
-  --muted: 220 20% 20%;
+  --muted: 25 25% 15%;
 
-  --muted-foreground: 210 12% 68%;
+  --muted-foreground: 32 28% 68%;
 
   /* Accent - terracotta brand color (slightly brighter for dark mode) */
-  --accent: 18 65% 55%;
+  --accent: 41 58% 65%;
 
-  --accent-foreground: 30 10% 96%;
+  --accent-foreground: 22 26% 12%;
 
   /* Destructive */
-  --destructive: 0 70% 50%;
+  --destructive: 7 72% 56%;
 
-  --destructive-foreground: 30 10% 98%;
+  --destructive-foreground: 20 100% 98%;
 
   /* ORIGINAL: --input: 25 10% 24%; */
-  --input: 220 25% 20%;
+  --input: 26 23% 24%;
   
   /* Ring - terracotta */
-  --ring: 18 65% 50%;
+  --ring: 41 58% 65%;
   
   /* Charts - warm palette */
-  --chart-1: 30 25% 75%;
-  --chart-2: 18 60% 60%;
-  --chart-3: 30 20% 55%;
-  --chart-4: 18 50% 50%;
-  --chart-5: 30 15% 45%;
+  --chart-1: 35 55% 85%;
+  --chart-2: 41 58% 65%;
+  --chart-3: 32 28% 60%;
+  --chart-4: 27 45% 55%;
+  --chart-5: 123 20% 55%;
 
   /* Shadows - navy dark */
-  --shadow-2xs: 0px 1px 2px 0px hsl(220 40% 0% / 0.60);
-  --shadow-xs: 0px 1px 3px 0px hsl(220 40% 0% / 0.70);
-  --shadow-sm: 0px 2px 4px -1px hsl(220 40% 0% / 0.65), 0px 1px 2px -1px hsl(220 40% 0% / 0.70);
-  --shadow: 0px 4px 6px -1px hsl(220 40% 0% / 0.70), 0px 2px 4px -1px hsl(220 40% 0% / 0.65);
-  --shadow-md: 0px 6px 12px -2px hsl(220 40% 0% / 0.75), 0px 3px 6px -2px hsl(220 40% 0% / 0.70);
-  --shadow-lg: 0px 10px 20px -4px hsl(220 40% 0% / 0.80), 0px 4px 8px -2px hsl(220 40% 0% / 0.70);
-  --shadow-xl: 0px 20px 30px -6px hsl(220 40% 0% / 0.85), 0px 8px 16px -4px hsl(220 40% 0% / 0.75);
-  --shadow-2xl: 0px 30px 60px -12px hsl(220 40% 0% / 0.90);
+  --shadow-2xs: 0px 1px 2px 0px hsl(20 40% 2% / 0.60);
+  --shadow-xs: 0px 1px 3px 0px hsl(20 40% 2% / 0.70);
+  --shadow-sm: 0px 2px 4px -1px hsl(20 40% 2% / 0.65), 0px 1px 2px -1px hsl(20 40% 2% / 0.70);
+  --shadow: 0px 4px 6px -1px hsl(20 40% 2% / 0.70), 0px 2px 4px -1px hsl(20 40% 2% / 0.65);
+  --shadow-md: 0px 6px 12px -2px hsl(20 40% 2% / 0.75), 0px 3px 6px -2px hsl(20 40% 2% / 0.70);
+  --shadow-lg: 0px 10px 20px -4px hsl(20 40% 2% / 0.80), 0px 4px 8px -2px hsl(20 40% 2% / 0.70);
+  --shadow-xl: 0px 20px 30px -6px hsl(20 40% 2% / 0.85), 0px 8px 16px -4px hsl(20 40% 2% / 0.75);
+  --shadow-2xl: 0px 30px 60px -12px hsl(20 40% 2% / 0.90);
 
 }
 
@@ -383,47 +383,43 @@ body {
 
   /* Refined warm cream - document-grade light mode */
   :root body.app-body {
-    /* ORIGINAL: background: hsl(40, 20%, 98%); */
-    background: linear-gradient(180deg,
-      hsl(40 33% 98%) 0%,
-      hsl(36 28% 95%) 100%
-    );
+    background:
+      radial-gradient(900px 640px at 100% -10%, rgba(236,204,146,.32), transparent 70%),
+      radial-gradient(760px 600px at -10% 30%, rgba(234,196,178,.24), transparent 70%),
+      linear-gradient(180deg, #FBF8F3 0%, #F6EFE5 60%, #F4ECE1 100%);
+    background-attachment: fixed;
   }
 
   /* Deep mid navy gradient for dark mode - matches LegalNote branding */
   .dark body.app-body {
     /* ORIGINAL: radial warm charcoal hsl(25, ...) gradient */
-    background: radial-gradient(ellipse at top left, 
-      hsl(220, 35%, 12%) 0%, 
-      hsl(220, 30%, 9%) 35%,
-      hsl(220, 28%, 7%) 70%,
-      hsl(220, 25%, 5%) 100%
-    );
+    background:
+      radial-gradient(900px 640px at 100% -10%, rgba(217,184,112,.10), transparent 70%),
+      linear-gradient(180deg, #1E1611 0%, #17110D 100%);
+    background-attachment: fixed;
   }
 
   /* Premium card styling for light mode */
   .shadcn-card {
     /* ORIGINAL: box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.04); */
     box-shadow:
-      0 1px 3px hsl(30 20% 20% / 0.04),
-      0 4px 16px hsl(30 20% 20% / 0.06);
-    /* ORIGINAL: (no explicit border-color - inherited border-border) */
-    border-color: hsl(36 20% 90%);
+      inset 0 1px 0 #fff,
+      0 1px 1px rgba(46,34,27,.05),
+      0 10px 24px -14px rgba(46,34,27,.18);
+    border-color: rgba(176,138,69,.24);
   }
 
   /* Glossy gradient cards with navy glow in dark mode - matches LegalNote branding */
   .dark .shadcn-card {
     /* ORIGINAL: warm charcoal hsl(25, ...) gradient */
     background: linear-gradient(180deg, 
-      hsl(220 30% 13%) 0%, 
-      hsl(220 28% 9%) 100%
+      hsl(22 28% 13%) 0%, 
+      hsl(22 28% 10%) 100%
     );
-    border-color: hsl(220 25% 20%);
-    box-shadow: 
-      0 4px 20px rgba(0, 5, 20, 0.5),
-      0 2px 8px rgba(0, 5, 20, 0.4),
-      inset 0 1px 0 rgba(100, 140, 220, 0.06),
-      0 0 0 1px rgba(100, 140, 220, 0.03);
+    border-color: rgba(217,184,112,.14);
+    box-shadow:
+      0 10px 24px -12px rgba(0,0,0,.6),
+      inset 0 1px 0 rgba(255,235,210,.06);
   }
 }
 
@@ -620,11 +616,11 @@ h1, h2, h3, h4, h5, h6,
 
 /* Subtle gradient background for glass effect visibility */
 body.app-body {
-  /* ORIGINAL: background: linear-gradient(135deg, hsl(var(--background)) 0%, hsl(var(--background)) 50%, hsl(var(--muted)) 100%); */
-  background: linear-gradient(180deg,
-    hsl(40 33% 98%) 0%,
-    hsl(36 28% 95%) 100%
-  );
+  background:
+    radial-gradient(900px 640px at 100% -10%, rgba(236,204,146,.32), transparent 70%),
+    radial-gradient(760px 600px at -10% 30%, rgba(234,196,178,.24), transparent 70%),
+    linear-gradient(180deg, #FBF8F3 0%, #F6EFE5 60%, #F4ECE1 100%);
+  background-attachment: fixed;
 }
 
 /* Editor text selection colour - brand-consistent, both modes */
@@ -632,7 +628,7 @@ body.app-body {
   background-color: hsl(25 60% 55% / 0.25);
 }
 .dark .legal-document-editor .ProseMirror ::selection {
-  background-color: hsl(220 60% 60% / 0.35);
+  background-color: hsl(41 58% 65% / 0.3);
 }
 
 /* LegalNote navy dark mode background - overrides body gradient for brand consistency */
@@ -640,8 +636,10 @@ body.app-body {
 .dark html,
 html.dark {
   /* ORIGINAL: linear warm charcoal hsl(25, ...) gradient */
-  background-color: hsl(220 35% 6%);
-  background-image: linear-gradient(135deg, hsl(220 35% 6%) 0%, hsl(220 30% 8%) 50%, hsl(220 28% 10%) 100%);
+  background-color: #17110D;
+  background-image:
+    radial-gradient(900px 640px at 100% -10%, rgba(217,184,112,.10), transparent 70%),
+    linear-gradient(180deg, #1E1611 0%, #17110D 100%);
 }
 
 /* Glass effect for cards */
@@ -651,22 +649,21 @@ html.dark {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   /* ORIGINAL: border: 1px solid hsl(var(--card-border) / 0.5) !important; */
-  border: 1px solid hsl(36 20% 90% / 0.7) !important;
-  /* ORIGINAL: box-shadow: 0 4px 24px hsl(var(--foreground) / 0.05), inset 0 1px 0 hsl(var(--card) / 0.3); */
+  border: 1px solid rgba(176,138,69,.24) !important;
   box-shadow:
-    0 1px 3px hsl(30 20% 20% / 0.04),
-    0 4px 16px hsl(30 20% 20% / 0.06),
-    inset 0 1px 0 hsl(var(--card) / 0.3);
+    inset 0 1px 0 #fff,
+    0 1px 1px rgba(46,34,27,.05),
+    0 10px 24px -14px rgba(46,34,27,.18);
 }
 
 .dark [data-slot="card"],
 .dark .glass {
   /* ORIGINAL border: hsl(25 12% 25% / 0.4); shadow: hsl(25 20% 0% / 0.4) */
-  background: hsl(var(--card) / 0.7) !important;
-  border: 1px solid hsl(220 25% 28% / 0.4) !important;
-  box-shadow: 
-    0 4px 24px hsl(220 40% 0% / 0.4),
-    inset 0 1px 0 hsl(210 30% 50% / 0.08);
+  background: hsl(var(--card) / 0.78) !important;
+  border: 1px solid rgba(217,184,112,.14) !important;
+  box-shadow:
+    0 10px 24px -12px rgba(0,0,0,.6),
+    inset 0 1px 0 rgba(255,235,210,.06);
 }
 
 /* Glass effect for sidebar */
@@ -680,31 +677,36 @@ html.dark {
 .dark [data-slot="sidebar"] {
   /* ORIGINAL border: hsl(25 12% 20% / 0.4) */
   background: hsl(var(--sidebar) / 0.85) !important;
-  border-right: 1px solid hsl(220 25% 22% / 0.4) !important;
+  border-right: 1px solid rgba(217,184,112,.14) !important;
 }
 
 /* Glass effect for dropdowns and popovers */
 [data-radix-popper-content-wrapper] > div,
 [role="dialog"],
+[role="alertdialog"],
 [role="menu"] {
-  background: hsl(var(--popover) / 0.92) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid hsl(var(--popover-border) / 0.5) !important;
-  box-shadow: 
-    0 8px 32px hsl(var(--foreground) / 0.1),
-    inset 0 1px 0 hsl(var(--popover) / 0.4);
+  background: linear-gradient(160deg, rgba(255,253,248,.96), rgba(251,246,238,.92)) !important;
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid rgba(176,138,69,.32) !important;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -24px 48px -36px rgba(160,120,80,.35),
+    0 1px 1px rgba(46,34,27,.06),
+    0 12px 24px -12px rgba(46,34,27,.18),
+    0 40px 70px -40px rgba(90,60,30,.32);
 }
 
 .dark [data-radix-popper-content-wrapper] > div,
 .dark [role="dialog"],
+.dark [role="alertdialog"],
 .dark [role="menu"] {
-  /* ORIGINAL border: hsl(25 12% 25% / 0.4); shadow: hsl(25 20% 0% / 0.5) */
-  background: hsl(var(--popover) / 0.85) !important;
-  border: 1px solid hsl(220 25% 28% / 0.4) !important;
-  box-shadow: 
-    0 8px 32px hsl(220 40% 0% / 0.5),
-    inset 0 1px 0 hsl(210 30% 50% / 0.12);
+  background: linear-gradient(160deg, rgba(48,36,28,.96), rgba(32,24,19,.94)) !important;
+  border: 1px solid rgba(217,184,112,.22) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,235,210,.08),
+    0 12px 24px -12px rgba(0,0,0,.6),
+    0 40px 70px -40px rgba(0,0,0,.8);
 }
 
 /* Glass effect for inputs (exclude top-nav global search - needs solid white in light mode) */
@@ -739,15 +741,15 @@ select {
 /* Top nav global search: pure white + dark text in light mode; dark keeps glass.
    Specificity must beat the glass input rule (two :not() attribute selectors). */
 input.global-search-input:not([type="checkbox"]):not([type="radio"]) {
-  background: #ffffff !important;
-  background-color: #ffffff !important;
+  background: rgba(255,253,248,.85) !important;
+  background-color: rgba(255,253,248,.85) !important;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  color: #000000;
+  color: #2E221B;
 }
 
 input.global-search-input:not([type="checkbox"]):not([type="radio"])::placeholder {
-  color: hsl(0 0% 20%);
+  color: #6E5A4A;
   opacity: 1;
 }
 
@@ -817,6 +819,12 @@ nav.sticky {
 }
 
 /* ProseMirror / TipTap editor styles for proper heading rendering */
+/* Documents keep the font they had before the app moved to Inter Tight. */
+.ProseMirror,
+.ProseMirror h1, .ProseMirror h2, .ProseMirror h3,
+.ProseMirror h4, .ProseMirror h5, .ProseMirror h6 {
+  font-family: 'Lora', Georgia, serif;
+}
 .ProseMirror {
   font-size: 1rem;
   line-height: 1.7;
@@ -1019,7 +1027,11 @@ nav.sticky {
 }
 
 /* Beat global .ProseMirror h1/h2/h3/p rules (same specificity, later in file). */
-[data-page-view-measure] .page-view-content h1 {
+[data-page-view-measure] .page-view-content h1, .page-view-content h2, .page-view-content h3,
+.page-view-content h4, .page-view-content h5, .page-view-content h6 {
+  font-family: 'Lora', Georgia, serif;
+}
+.page-view-content h1 {
   font-size: 1.25rem;
   font-weight: 700;
   margin-top: 1.5rem;
@@ -1306,15 +1318,11 @@ nav.sticky {
 }
 
 /* LegalNote navbar - deep glass in dark mode */
-.dark .legalnote-nav {
-  background: hsl(220, 32%, 7%) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid hsl(220, 25%, 16%) !important;
-  box-shadow: 
-    0 1px 0 hsl(210, 30%, 22%),
-    0 4px 32px hsl(220, 40%, 2%, 0.8);
-}
+/* The top bar floats as a glass pill (TopNavigation); the strip behind it stays clear. */
+.legalnote-nav { background: transparent; }
+.ln-wordmark { display: block; width: 112px; height: 32px; background: var(--ln-gilt);
+  -webkit-mask: url(/assets/brand/wordmark-mask.png) left center/contain no-repeat;
+  mask: url(/assets/brand/wordmark-mask.png) left center/contain no-repeat; }
 
 @keyframes shimmer {
   0% { background-position: -200% 0; }
@@ -1875,4 +1883,95 @@ nav.sticky {
   .funnel-scroll-hint svg {
     animation: none !important;
   }
+}
+
+/* =====================================================
+   LegalNote brand kit inside the app (website and pen side bar look).
+   Espresso, cognac, porcelain and signal red buttons; glass floats, paper records.
+   ===================================================== */
+:root {
+  --ln-gold: #B08A45;
+  --ln-cognac: #9C6B43;
+  --ln-espresso: #2E221B;
+  --ln-text: #4E3E32;
+  --ln-muted: #6E5A4A;
+  --ln-label: #7A5C42;
+  --ln-ok: #3F5640;
+  --ln-amber: #8A5A12;
+  --ln-signal: #C42A1C;
+  --ln-hair: rgba(176,138,69,.32);
+  --ln-hair-soft: rgba(176,138,69,.18);
+  --ln-gilt: linear-gradient(100deg,#7A5522 0%,#B08A45 26%,#D9B870 43%,#A07832 60%,#7A5522 100%);
+  --ln-cta-edge: linear-gradient(180deg,rgba(246,224,178,.78) 0%,rgba(222,190,132,.46) 18%,rgba(186,148,88,.24) 42%,rgba(160,120,64,.2) 62%,rgba(150,108,52,.42) 100%);
+  --font-display: 'Gilda Display', Georgia, serif;
+  --font-figure: 'Gloock', 'Gilda Display', Georgia, serif;
+}
+.dark {
+  --ln-text: #E6D6C1;
+  --ln-muted: #C4AE95;
+  --ln-label: #CDB28C;
+  --ln-ok: #8FB28F;
+  --ln-amber: #E0AE5C;
+  --ln-signal: #E0533F;
+  --ln-hair: rgba(217,184,112,.26);
+  --ln-hair-soft: rgba(217,184,112,.14);
+}
+
+@layer components {
+  .ln-cap { font-family: var(--font-sans); font-size: 10.5px; line-height: 1.4; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--ln-label); }
+  .ln-display { font-family: var(--font-display); font-weight: 400; letter-spacing: -.01em; }
+  .ln-figure { font-family: var(--font-figure); font-weight: 400; font-variant-numeric: lining-nums; }
+  .ln-gilt { background: var(--ln-gilt); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .ln-rule { display: flex; align-items: center; gap: 12px; }
+  .ln-rule::before, .ln-rule::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--ln-gold)); }
+  .ln-rule::after { background: linear-gradient(90deg, var(--ln-gold), transparent); }
+  .ln-rule > i { width: 6px; height: 6px; transform: rotate(45deg); border: 1px solid var(--ln-gold); }
+  .ln-orb { display: inline-block; width: 9px; height: 9px; flex: none; border-radius: 9999px; background: radial-gradient(circle at 35% 30%, #F6E3B4, #C9A25A 55%, #7A5522); box-shadow: 0 0 0 3px rgba(217,184,112,.18); }
+  .ln-rec-dot { display: inline-block; width: 9px; height: 9px; flex: none; border-radius: 9999px; background: #FFF7F2; box-shadow: 0 0 0 3px rgba(255,247,242,.3); }
+
+  .ln-paper { position: relative; background: linear-gradient(172deg,#FFFDF9 0%,#F6EFE4 100%); box-shadow: inset 0 0 26px rgba(190,150,100,.12), 0 1px 1px rgba(46,34,27,.08), 0 8px 16px -6px rgba(46,34,27,.18), 0 24px 40px -22px rgba(70,45,25,.4); }
+  .ln-paper::after { content: ""; position: absolute; inset: 7px; border: 1px solid rgba(176,138,69,.32); border-radius: inherit; pointer-events: none; }
+  .ln-paper > * { position: relative; z-index: 1; }
+  .dark .ln-paper { background: linear-gradient(172deg,#2E231B 0%,#231A14 100%); box-shadow: inset 0 0 26px rgba(0,0,0,.25), 0 10px 24px -12px rgba(0,0,0,.6); }
+  .dark .ln-paper::after { border-color: rgba(217,184,112,.22); }
+
+  .ln-glass { border: 1px solid transparent; background: linear-gradient(160deg,rgba(255,252,246,.9),rgba(255,248,238,.6)) padding-box, linear-gradient(140deg,#fff,rgba(255,255,255,.15) 42%,rgba(222,196,150,.75)) border-box; box-shadow: inset 0 1px 0 #fff, inset 0 -24px 48px -36px rgba(160,120,80,.4), 0 1px 1px rgba(46,34,27,.05), 0 10px 20px -10px rgba(46,34,27,.12); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+  .dark .ln-glass { background: linear-gradient(160deg,rgba(52,39,30,.85),rgba(34,25,20,.7)) padding-box, linear-gradient(140deg,rgba(255,235,210,.18),rgba(255,255,255,.02) 42%,rgba(217,184,112,.35)) border-box; box-shadow: inset 0 1px 0 rgba(255,235,210,.08), 0 10px 24px -12px rgba(0,0,0,.6); }
+
+  /* Buttons: espresso (main), cognac (second), porcelain (rest), signal red (record, delete). */
+  .ln-btn { border: 1px solid transparent !important; font-weight: 500; letter-spacing: .01em; transition: filter .15s ease, transform .15s ease; }
+  .ln-btn:hover:not(:disabled) { filter: brightness(1.07); }
+  .ln-btn-espresso { color: #F6EBDD; background: linear-gradient(180deg,#5A4436 0%,#4A372B 22%,#3A2B21 50%,#30231B 76%,#281D16 100%) padding-box, var(--ln-cta-edge) border-box; box-shadow: inset 0 1px 1px -.5px rgba(255,240,220,.3), inset 0 -8px 14px -8px rgba(0,0,0,.38), 0 1px 1px rgba(46,34,27,.22), 0 6px 14px -6px rgba(46,34,27,.35); }
+  .ln-btn-cognac { color: #FBF3E6; background: linear-gradient(180deg,#9C6B43,#86582F 50%,#6E4523) padding-box, var(--ln-cta-edge) border-box; box-shadow: inset 0 1px 1px -.5px rgba(255,240,220,.3), 0 6px 14px -6px rgba(110,69,35,.45); }
+  .ln-btn-porcelain { color: #2E221B; background: linear-gradient(180deg,#FFFDF9,#F3E9DB) padding-box, linear-gradient(140deg,#fff,rgba(255,255,255,.15) 42%,rgba(222,196,150,.75)) border-box; box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(46,34,27,.06), 0 6px 14px -8px rgba(46,34,27,.25); }
+  .ln-btn-signal { color: #FFF7F2; background: linear-gradient(180deg,#DE4430 0%,#C42A1C 52%,#A31F12 100%) padding-box, linear-gradient(180deg,rgba(255,206,186,.75),rgba(120,22,10,.55)) border-box; box-shadow: inset 0 1px 1px -.5px rgba(255,235,225,.45), inset 0 -8px 14px -8px rgba(80,0,0,.35), 0 6px 16px -6px rgba(196,42,28,.55); }
+  .dark .ln-btn-espresso { color: #2E221B; background: linear-gradient(180deg,#F3DFAE,#D9B870 55%,#B8944F) padding-box, linear-gradient(180deg,rgba(255,244,214,.9),rgba(150,108,52,.5)) border-box; box-shadow: 0 6px 16px -8px rgba(0,0,0,.7); }
+  .dark .ln-btn-porcelain { color: #F3E7D6; background: linear-gradient(180deg,rgba(70,54,43,.9),rgba(46,35,27,.9)) padding-box, linear-gradient(140deg,rgba(255,235,210,.22),rgba(217,184,112,.3)) border-box; box-shadow: inset 0 1px 0 rgba(255,235,210,.08); }
+
+  /* Status pills */
+  .ln-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 9999px; font-family: var(--font-mono); font-size: 10.5px; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--ln-hair); background: rgba(176,138,69,.1); color: #7A5522; }
+  .ln-pill::before { content: ""; width: 6px; height: 6px; border-radius: 9999px; background: currentColor; }
+  .ln-pill-ok { color: var(--ln-ok); background: rgba(63,86,64,.08); border-color: rgba(63,86,64,.25); }
+  .ln-pill-amber { color: var(--ln-amber); background: rgba(138,90,18,.08); border-color: rgba(138,90,18,.25); }
+  .ln-pill-signal { color: #FFF7F2; background: var(--ln-signal); border-color: #A31F12; }
+  .dark .ln-pill { color: #E2C27E; }
+  .dark .ln-pill-ok { color: var(--ln-ok); }
+  .dark .ln-pill-amber { color: var(--ln-amber); }
+  .dark .ln-pill-signal { color: #FFF7F2; }
+}
+
+/* Gold focus ring everywhere, never the browser blue. */
+:focus-visible { outline-color: var(--ln-gold); }
+
+@keyframes ln-settle { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes ln-rec-pulse { 50% { opacity: .35; } }
+.ln-rec-pulse { animation: ln-rec-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ln-rec-pulse { animation: none; }
+}
+
+/* Search deep link: the matched words in an open note. */
+::highlight(ln-search) {
+  background-color: rgba(226, 194, 126, 0.55);
+  color: inherit;
 }

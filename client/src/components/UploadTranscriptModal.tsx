@@ -104,8 +104,8 @@ export default function UploadTranscriptModal({
       toast({
         title: "Transcript accepted",
         description: isClientMatter
-          ? "Meeting-to-Matter™ is producing your attendance note and client letter."
-          : "Meeting-to-Matter™ is producing your internal meeting note.",
+          ? "Meeting to Matter is producing your attendance note and client letter."
+          : "Meeting to Matter is producing your meeting notes.",
         duration: 5000,
       });
       onOpenChange(false);
@@ -182,7 +182,7 @@ export default function UploadTranscriptModal({
           </DialogTitle>
           <DialogDescription>
             Paste or upload a transcript for “{caseTitle}”. LegalNote will derive an attendance
-            note and client letter using the same Meeting-to-Matter™ engine - without re-transcribing
+            note and client letter using Meeting to Matter, without re-transcribing
             audio.
           </DialogDescription>
         </DialogHeader>

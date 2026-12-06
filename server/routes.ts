@@ -16781,6 +16781,11 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         notes: typeof req.body.notes === "string" ? req.body.notes : null,
         meetingCast: castResult.cast,
         createdBy: userId,
+        // Answered before the meeting on an enquiry matter; processing reads
+        // it instead of asking again (and marks the matter instructed on yes).
+        ...(typeof req.body.instructionsTaken === "boolean"
+          ? { instructionsTaken: req.body.instructionsTaken }
+          : {}),
       };
 
       const session = await storage.createMeetingSession(sessionData);

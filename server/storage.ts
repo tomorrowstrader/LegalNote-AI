@@ -124,6 +124,7 @@ export interface SearchMatch {
   createdAt?: Date;
   timestampMs?: number; // For transcript matches: timestamp in milliseconds
   speaker?: string; // For transcript matches: speaker identifier
+  sessionId?: string; // Meeting session the transcript or document belongs to, for the deep link
 }
 
 export interface SearchResultWithMatches {
@@ -5577,6 +5578,8 @@ export class DbStorage implements IStorage {
                   matches.push({
                     documentType: 'transcript',
                     documentId: transcript.id,
+                sessionId: transcript.meetingSessionId ?? undefined,
+                    sessionId: transcript.meetingSessionId ?? undefined,
                     snippet,
                     matchPosition: pos,
                     createdAt: transcript.createdAt,
@@ -5610,6 +5613,8 @@ export class DbStorage implements IStorage {
                   matches.push({
                     documentType: 'transcript',
                     documentId: transcript.id,
+                sessionId: transcript.meetingSessionId ?? undefined,
+                    sessionId: transcript.meetingSessionId ?? undefined,
                     snippet,
                     matchPosition: pos,
                     createdAt: transcript.createdAt,
@@ -5644,6 +5649,7 @@ export class DbStorage implements IStorage {
               matches.push({
                 documentType: 'transcript',
                 documentId: transcript.id,
+                sessionId: transcript.meetingSessionId ?? undefined,
                 snippet,
                 matchPosition: pos,
                 createdAt: transcript.createdAt,
@@ -5667,6 +5673,7 @@ export class DbStorage implements IStorage {
               matches.push({
                 documentType: 'transcript',
                 documentId: transcript.id,
+                sessionId: transcript.meetingSessionId ?? undefined,
                 snippet,
                 matchPosition: pos,
                 createdAt: transcript.createdAt,
@@ -5709,6 +5716,7 @@ export class DbStorage implements IStorage {
               matches.push({
                 documentType: doc.type === 'attendance_note' ? 'attendance_note' : 'summary',
                 documentId: doc.id,
+                sessionId: doc.meetingSessionId ?? undefined,
                 snippet,
                 matchPosition: pos,
                 createdAt: doc.createdAt,
@@ -5732,6 +5740,7 @@ export class DbStorage implements IStorage {
               matches.push({
                 documentType: doc.type === 'attendance_note' ? 'attendance_note' : 'summary',
                 documentId: doc.id,
+                sessionId: doc.meetingSessionId ?? undefined,
                 snippet,
                 matchPosition: pos,
                 createdAt: doc.createdAt,

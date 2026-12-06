@@ -191,9 +191,10 @@ export default function DiarizedTranscriptViewer({
               targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
               setHighlightedTimestamp(targetUtterance.start);
               lastScrolledTimestamp.current = initialTimestamp;
+              // Long enough to find the line after the smooth scroll lands.
               setTimeout(() => {
                 setHighlightedTimestamp(null);
-              }, 2000);
+              }, 6000);
             });
           } else if (retries < 5) {
             setTimeout(() => attemptScroll(retries + 1), 100);

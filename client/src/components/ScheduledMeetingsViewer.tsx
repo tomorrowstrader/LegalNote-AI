@@ -1655,7 +1655,7 @@ export function ScheduledMeetingsViewer() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Calendar className="w-5 h-5" />
-            Upcoming Meetings
+            Upcoming meetings
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -1683,7 +1683,7 @@ export function ScheduledMeetingsViewer() {
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <CardTitle className="flex items-center gap-2 text-lg">
             <Calendar className="w-5 h-5" />
-            Upcoming Meetings
+            Upcoming meetings
             {totalCount > 0 && (
               <span className="text-sm font-normal text-muted-foreground">({totalCount})</span>
             )}
@@ -1724,7 +1724,7 @@ export function ScheduledMeetingsViewer() {
                   ) : (
                     <RefreshCw className="w-4 h-4 mr-2" />
                   )}
-                  {calendarConnected ? "Refresh Meetings" : "Sync Calendar"}
+                  {calendarConnected ? "Refresh" : "Connect calendar"}
                 </Button>
               </>
             )}

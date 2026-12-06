@@ -1,6 +1,5 @@
 import { Link, useLocation } from "wouter";
 import { User, HelpCircle, Shield, Home, Mic, FolderOpen, Settings, CheckSquare, Users, Clock, ChevronDown, BadgePoundSterling, Link2 } from "lucide-react";
-import Logo from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,7 +33,7 @@ interface NavLinkItem {
 const primaryNavLinks: NavLinkItem[] = [
   { path: "/", label: "Dashboard", testId: "link-dashboard", icon: Home },
   { path: "/capture", label: "Capture", testId: "link-capture", icon: Mic },
-  { path: "/cases", label: "Cases", testId: "link-cases", icon: FolderOpen },
+  { path: "/cases", label: "Matters", testId: "link-cases", icon: FolderOpen },
 ];
 
 const moreNavLinks: NavLinkItem[] = [
@@ -51,12 +50,12 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
   const visibleMoreNavLinks = moreNavLinks;
 
   return (
-    <nav className="hidden lg:block relative w-full z-50 bg-gradient-to-r from-primary via-black to-primary dark:from-transparent dark:via-transparent dark:to-transparent border-b border-primary-border shadow-lg legalnote-nav pt-[env(safe-area-inset-top,0px)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center h-16 gap-2">
+    <nav className="hidden lg:block relative w-full z-50 legalnote-nav px-4 pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-1 sm:px-6 lg:px-8">
+      <div className="ln-glass max-w-7xl mx-auto rounded-full pl-5 pr-2">
+        <div className="flex items-center h-14 gap-2">
           <Link href="/" data-testid="link-home">
-            <div className="hover-elevate active-elevate-2 rounded-md px-2 py-1 -ml-2 flex-shrink-0">
-              <Logo variant="wordmark" size="md" tone="dark" animate />
+            <div className="rounded-full px-1 py-1 -ml-1 flex-shrink-0">
+              <span className="ln-wordmark" role="img" aria-label="LegalNote" />
             </div>
           </Link>
 
@@ -66,10 +65,10 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
               return (
                 <Link key={link.path} href={link.path} data-testid={link.testId}>
                   <button
-                    className={`px-3 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+                    className={`px-3.5 py-2 text-sm rounded-full transition-colors whitespace-nowrap ${
                       isActive
-                        ? "text-primary-foreground border-b-2 border-accent"
-                        : "text-primary-foreground/80 hover-elevate active-elevate-2"
+                        ? "font-medium text-foreground bg-[rgba(176,138,69,.14)] dark:bg-[rgba(217,184,112,.14)]"
+                        : "text-[var(--ln-text)] hover:bg-[rgba(176,138,69,.08)]"
                     }`}
                   >
                     {link.label}
@@ -81,10 +80,10 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
-                  className={`px-3 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap flex items-center gap-1 ${
+                  className={`px-3.5 py-2 text-sm rounded-full transition-colors whitespace-nowrap flex items-center gap-1 ${
                     visibleMoreNavLinks.some(l => location === l.path)
-                      ? "text-primary-foreground border-b-2 border-accent"
-                      : "text-primary-foreground/80 hover-elevate active-elevate-2"
+                      ? "font-medium text-foreground bg-[rgba(176,138,69,.14)] dark:bg-[rgba(217,184,112,.14)]"
+                      : "text-[var(--ln-text)] hover:bg-[rgba(176,138,69,.08)]"
                   }`}
                   data-testid="button-more-nav"
                 >
@@ -100,7 +99,7 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
                     <DropdownMenuItem
                       key={link.path}
                       onClick={() => setLocation(link.path)}
-                      className={isActive ? "bg-accent/20" : ""}
+                      className={isActive ? "bg-[rgba(176,138,69,.14)]" : ""}
                       data-testid={`more-link-${link.label.toLowerCase().replace(/\s+/g, '-')}`}
                     >
                       <Icon className="w-4 h-4 mr-2" />
@@ -132,7 +131,7 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="text-primary-foreground" data-testid="button-user-menu">
+                  <Button variant="ghost" size="icon" className="text-foreground" data-testid="button-user-menu">
                     <User className="w-5 h-5" />
                   </Button>
                 </DropdownMenuTrigger>

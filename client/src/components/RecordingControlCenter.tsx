@@ -299,7 +299,7 @@ export default function RecordingControlCenter({
                       (countdown !== null
                         ? "Starting shortly"
                         : tone === "processing"
-                          ? "Meeting-to-Matter in progress"
+                          ? "Meeting to Matter in progress"
                           : "Stays on screen while active")}
                   </p>
                 </div>

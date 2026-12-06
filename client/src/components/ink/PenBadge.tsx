@@ -38,7 +38,7 @@ export function PenBadge() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative text-primary-foreground" aria-label={title} title={title} data-testid="button-pen-badge">
+        <Button variant="ghost" size="icon" className="relative text-foreground" aria-label={title} title={title} data-testid="button-pen-badge">
           <PenLine className="w-5 h-5" />
           <span className="lnw-dot absolute right-1.5 top-1.5" data-state={state} aria-hidden />
         </Button>

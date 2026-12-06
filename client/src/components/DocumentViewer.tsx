@@ -3760,8 +3760,8 @@ export default function DocumentViewer({
             <h3 className="text-lg font-semibold text-foreground mb-2">No Documents Yet</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md">
               {textNotes 
-                ? 'Meeting-to-Matter™ Engine will produce documents from your meeting notes.' 
-                : 'Record audio and use Meeting-to-Matter™ Engine to produce legal documents automatically.'}
+                ? 'Meeting to Matter will produce documents from your meeting notes.' 
+                : 'Record the meeting and Meeting to Matter will produce the attendance note for you.'}
             </p>
           </CardContent>
         </Card>

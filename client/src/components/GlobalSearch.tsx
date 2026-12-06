@@ -44,6 +44,7 @@ interface SearchMatch {
   createdAt?: string;
   timestampMs?: number;
   speaker?: string;
+  sessionId?: string;
 }
 
 interface SearchResult {
@@ -165,6 +166,12 @@ export default function GlobalSearch() {
       params.set('tab', 'summary');
     }
     
+    // Open the meeting the words came from, and find the passage there.
+    if (match.sessionId) params.set('sessionId', match.sessionId);
+    if (match.documentType !== 'case_field' && debouncedQuery.trim()) {
+      params.set('q', debouncedQuery.trim());
+    }
+
     // Navigate to case detail
     const url = `/case/${caseId}${params.toString() ? '?' + params.toString() : ''}`;
     setLocation(url);
@@ -461,7 +468,7 @@ export default function GlobalSearch() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-800 dark:text-foreground/70 z-10 pointer-events-none" />
               <Input
                 type="search"
-                placeholder="Search cases, clients, or content..."
+                placeholder="Search clients, matters, numbers or anything said"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => setResultsOpen(true)}
@@ -484,7 +491,7 @@ export default function GlobalSearch() {
             <Button
               variant="ghost"
               size="sm"
-              className="text-primary-foreground"
+              className="text-foreground"
               data-testid="button-search-filters"
             >
               Filters
@@ -505,7 +512,7 @@ export default function GlobalSearch() {
           <Button
             variant="ghost"
             size="icon"
-            className="hidden lg:inline-flex xl:hidden text-primary-foreground"
+            className="hidden lg:inline-flex xl:hidden text-foreground"
             data-testid="button-search"
           >
             <Search className="w-5 h-5" />
@@ -520,7 +527,7 @@ export default function GlobalSearch() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 type="search"
-                placeholder="Search cases, clients, or content..."
+                placeholder="Search clients, matters, numbers or anything said"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 text-left"
