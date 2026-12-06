@@ -87,6 +87,7 @@ export async function registerInkRoutes(app: Express): Promise<void> {
         caseId: str(req.body?.caseId),
         meetingSessionId: str(req.body?.meetingSessionId),
         meetingImportId: str(req.body?.meetingImportId),
+        scheduledMeetingId: str(req.body?.scheduledMeetingId),
         recordingType: str(req.body?.recordingType),
         pageRef: str(req.body?.pageRef),
         deviceLabel,

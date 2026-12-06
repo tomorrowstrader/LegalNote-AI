@@ -142,3 +142,9 @@ body.lns-body { margin: 0; height: 100vh; overflow: hidden; background: #FBF8F3;
 
 @keyframes lns-spin { to { transform: rotate(360deg) } }
 .lns-spin { animation: lns-spin 1s linear infinite; }
+
+/* With a pen, the flags step back so the handwriting leads. */
+.lns-flags[data-small="1"] .lns-flag { min-height: 0; flex-direction: row; align-items: center; padding: 8px 10px; font-size: 12.5px; }
+.lns-flags[data-small="1"] .lns-flag-ic { width: 22px; height: 22px; }
+.lns-textlink { align-self: flex-start; padding: 2px 0; background: none; border: 0; border-bottom: 1px solid var(--hair); font: 500 12.5px/1.3 var(--body); color: var(--text); cursor: pointer; }
+.lns-textlink:hover { border-color: var(--gold); }

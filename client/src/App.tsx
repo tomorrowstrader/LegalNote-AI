@@ -11,6 +11,8 @@ import { FocusModeProvider, useFocusMode } from "@/contexts/FocusModeContext";
 import { LiveBotSessionProvider } from "@/contexts/LiveBotSessionContext";
 import { NewNoteRecordingProvider } from "@/contexts/NewNoteRecordingContext";
 import { LiveBotSessionIndicator } from "@/components/LiveBotSessionIndicator";
+import { PenAccess } from "@/components/ink/PenBadge";
+import { PenStripHost } from "@/components/ink/StripPen";
 import { VoiceCommandTrigger } from "@/components/VoiceCommandTrigger";
 import { useCaptureShortcut } from "@/hooks/useCaptureShortcut";
 import { useQuickRecordShortcut } from "@/hooks/useQuickRecordShortcut";
@@ -402,6 +404,13 @@ function AuthenticatedAppContent() {
         />
       )}
       {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && <LiveBotSessionIndicator />}
+      {/* The smartpen belongs to the app, so it stays connected from page to page. */}
+      {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && (
+        <>
+          <PenAccess />
+          <PenStripHost />
+        </>
+      )}
       {showAppChrome && <VoiceCommandTrigger />}
     </div>
   );

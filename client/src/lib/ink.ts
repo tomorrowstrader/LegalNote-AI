@@ -35,6 +35,8 @@ export interface InkTarget {
   caseId?: string | null;
   meetingSessionId?: string | null;
   meetingImportId?: string | null;
+  /** A calendar meeting (in person): pages join its session, or wait unfiled with it offered. */
+  scheduledMeetingId?: string | null;
   /** With a matter and no session: what the new handwritten session records (default file note). */
   recordingType?: string | null;
 }

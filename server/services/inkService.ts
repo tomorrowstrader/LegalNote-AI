@@ -63,6 +63,23 @@ async function newHandwrittenSession(
   return session.id;
 }
 
+/** The session already holding pages from this calendar meeting on this matter, if any. */
+async function sessionForScheduledMeeting(storage: IStorage, userId: string, scheduledMeetingId: string, caseId: string): Promise<string | null> {
+  const [sibling] = await db
+    .select({ sessionId: inkPages.meetingSessionId })
+    .from(inkPages)
+    .where(
+      and(
+        eq(inkPages.userId, userId),
+        eq(inkPages.scheduledMeetingId, scheduledMeetingId),
+        eq(inkPages.caseId, caseId),
+        sql`${inkPages.meetingSessionId} IS NOT NULL`,
+      ),
+    )
+    .limit(1);
+  return sibling?.sessionId && (await storage.getMeetingSession(sibling.sessionId)) ? sibling.sessionId : null;
+}
+
 async function objectStore() {
   const { ObjectStorageService } = await import("../objectStorage");
   return new ObjectStorageService();
@@ -136,6 +153,8 @@ export async function createPage(params: {
   clockCheck?: ClockCheck | null;
   /** Offline pen writing: the meeting it was written in, for the fee earner to confirm. */
   suggestedTarget?: InkPage["suggestedTarget"];
+  /** Writing for a calendar meeting (in person, or one the bot did not join). */
+  scheduledMeetingId?: string | null;
 }): Promise<InkPage> {
   const { storage, userId, source } = params;
   if (source === "photo") throw new InkError("Photos are uploaded, not written", 400, "bad_source");
@@ -143,6 +162,32 @@ export async function createPage(params: {
   let meetingImportId: string | null = null;
   let meetingSessionId = params.meetingSessionId ?? null;
   let recordingType = params.recordingType ?? null;
+  let scheduledMeetingId: string | null = null;
+  let suggestedTarget = params.suggestedTarget ?? null;
+  let sessionTitle: string | undefined;
+  if (params.scheduledMeetingId) {
+    const { scheduledMeetings } = await import("@shared/schema");
+    const [m] = await db
+      .select()
+      .from(scheduledMeetings)
+      .where(and(eq(scheduledMeetings.id, params.scheduledMeetingId), eq(scheduledMeetings.userId, userId)))
+      .limit(1);
+    if (!m) throw new InkError("That meeting can no longer be found.", 404, "meeting_not_found");
+    if (m.meetingImportId) {
+      // LegalNote joined it: the writing follows the recording.
+      params = { ...params, meetingImportId: m.meetingImportId };
+    } else if (m.caseId) {
+      caseId = m.caseId;
+      scheduledMeetingId = m.id;
+      recordingType = recordingType ?? m.recordingType ?? "full_meeting";
+      sessionTitle = m.title;
+      meetingSessionId = meetingSessionId ?? (await sessionForScheduledMeeting(storage, userId, m.id, m.caseId));
+    } else {
+      // Not on a matter yet: the page waits in Unfiled pages with this meeting offered.
+      const end = m.endTime ? m.endTime.getTime() : m.startTime.getTime() + 3_600_000;
+      suggestedTarget = { kind: "scheduled", id: m.id, title: m.title, caseId: null, start: m.startTime.getTime(), end, afterEnd: false };
+    }
+  }
   if (params.meetingImportId) {
     const r = await resolveImportTarget(storage, userId, params.meetingImportId);
     caseId = r.caseId;
@@ -155,7 +200,7 @@ export async function createPage(params: {
   // Writing for a matter with no meeting yet (a declined recording, court, a file note):
   // the first page makes a handwritten session, and later pages are sent to it.
   if (caseId && !meetingSessionId && !meetingImportId) {
-    meetingSessionId = await newHandwrittenSession(storage, userId, caseId, recordingType);
+    meetingSessionId = await newHandwrittenSession(storage, userId, caseId, recordingType, sessionTitle);
   }
 
   let clockCheck: ClockCheck | null = params.clockCheck ?? null;
@@ -185,13 +230,14 @@ export async function createPage(params: {
       deviceLabel: params.deviceLabel?.slice(0, 80) ?? null,
       clockCheck,
       evidence: evidenceFor(source, clockCheck),
-      suggestedTarget: params.suggestedTarget ?? null,
+      suggestedTarget,
+      scheduledMeetingId,
     })
     .returning();
 
   await logAuditEvent(userId, "handwritten_page_opened", {
     caseId: page.caseId ?? undefined,
-    metadata: { inkPageId: page.id, sessionId: page.meetingSessionId, meetingImportId, source, clockCheck },
+    metadata: { inkPageId: page.id, sessionId: page.meetingSessionId, meetingImportId, scheduledMeetingId, source, clockCheck },
   });
   return page;
 }
@@ -535,19 +581,7 @@ export async function filePage(params: {
         scheduledMeetingId = meeting.id;
         sessionTitle = meeting.title;
         // Another page from this meeting already filed: join its session.
-        const [sibling] = await db
-          .select({ sessionId: inkPages.meetingSessionId })
-          .from(inkPages)
-          .where(
-            and(
-              eq(inkPages.userId, userId),
-              eq(inkPages.scheduledMeetingId, meeting.id),
-              eq(inkPages.caseId, meeting.caseId),
-              sql`${inkPages.meetingSessionId} IS NOT NULL`,
-            ),
-          )
-          .limit(1);
-        if (sibling?.sessionId && (await storage.getMeetingSession(sibling.sessionId))) meetingSessionId = sibling.sessionId;
+        meetingSessionId = await sessionForScheduledMeeting(storage, userId, meeting.id, meeting.caseId);
       }
     }
   }

@@ -4,6 +4,8 @@ import "./meetingStrip.css";
 import { useLiveImport } from "@/hooks/useLiveImport";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
+import { StripPen } from "@/components/ink/StripPen";
+import { usePen } from "@/lib/penSession";
 import {
   MARKED_MOMENT_LABELS,
   parseMarkedMoments,
@@ -59,6 +61,10 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   const [busy, setBusy] = useState<MarkedMomentKind | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [justFlagged, setJustFlagged] = useState<MarkedMomentKind | null>(null);
+  // For a fee earner with a pen, the strip is the handwriting bar: the pen first, the flags
+  // smaller, and the typed note one tap away.
+  const penUser = usePen().access;
+  const [typing, setTyping] = useState(false);
 
   const { data: polled } = useLiveImport<ImportPoll>(importId);
   useEffect(() => {
@@ -128,6 +134,17 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         <InMeetingConsentPanel importId={importId} compact pipMode branded />
       )}
 
+      {penUser && (
+        <>
+          <div className="lns-rule" aria-hidden="true">
+            <span />
+            <i />
+            <span />
+          </div>
+          <StripPen target={{ meetingImportId: importId }} label={caseTitle || "this meeting"} />
+        </>
+      )}
+
       {live && (
         <>
           <div className="lns-rule" aria-hidden="true">
@@ -139,9 +156,9 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
             <p className="lns-disp">
               Flag <span className="lns-gilt">this moment</span>
             </p>
-            <p className="lns-sm">Press as it&apos;s said. The note records it accurately.</p>
+            {!penUser && <p className="lns-sm">Press as it&apos;s said. The note records it accurately.</p>}
           </div>
-          <div className="lns-flags">
+          <div className="lns-flags" data-small={penUser ? "1" : undefined}>
             {FLAGS.map(({ kind, icon: Icon }) => (
               <button
                 key={kind}
@@ -159,16 +176,23 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
               </button>
             ))}
           </div>
-          <a
-            className="lns-flag lns-wg"
-            href={`/write?importId=${importId}&window=1`}
-            target="_blank"
-            rel="noopener"
-            data-testid="link-strip-write"
-          >
-            <span className="lns-flag-ic"><PenLine /></span>
-            Write by hand
-          </a>
+          {!penUser && (
+            <a
+              className="lns-flag lns-wg"
+              href={`/write?importId=${importId}&window=1`}
+              target="_blank"
+              rel="noopener"
+              data-testid="link-strip-write"
+            >
+              <span className="lns-flag-ic"><PenLine /></span>
+              Write by hand
+            </a>
+          )}
+          {penUser && !typing ? (
+            <button type="button" className="lns-textlink" onClick={() => setTyping(true)} data-testid="button-strip-type-note">
+              Type a note instead
+            </button>
+          ) : (
           <form
             className="lns-noteform"
             onSubmit={(e) => {
@@ -193,6 +217,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
               Add
             </button>
           </form>
+          )}
         </>
       )}
 
@@ -202,7 +227,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         </p>
       )}
 
-      {imp && !live && (
+      {imp && !live && !penUser && (
         <a
           className="lns-flag lns-wg"
           href={`/write?importId=${importId}&window=1`}
