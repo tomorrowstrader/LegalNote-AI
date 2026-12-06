@@ -8,22 +8,52 @@ import { copyStyles, documentPip } from "@/components/ConsentPip";
  */
 
 let stripWindow: Window | null = null;
+/** What the strip shows: a bot meeting, or the pen for an in-person meeting. The latest opener wins. */
+let stripOwner: "bot" | "pen" = "bot";
+/** The in-person meeting the pen strip is for. */
+export type PenStripMeeting = { id: string; title: string; caseTitle: string | null };
+let penStripMeeting: PenStripMeeting | null = null;
 const listeners = new Set<() => void>();
 
+function notify() {
+  listeners.forEach((l) => l());
+}
 function setStripWindow(win: Window | null) {
   stripWindow = win;
-  listeners.forEach((l) => l());
+  if (!win) penStripMeeting = null;
+  notify();
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+export function useMeetingStripOwner(): "bot" | "pen" {
+  return useSyncExternalStore(subscribe, () => stripOwner, () => "bot" as const);
+}
+export function usePenStripMeeting(): PenStripMeeting | null {
+  return useSyncExternalStore(subscribe, () => penStripMeeting, () => null);
+}
+
+/**
+ * The strip as the handwriting bar for an in-person meeting. Call inside a click, before any
+ * await. Resolves false when the browser has no on-top window (the caller opens the write page).
+ */
+export function openPenStrip(meeting: PenStripMeeting): Promise<boolean> {
+  return openMeetingStripOnTop("pen").then((ok) => {
+    if (ok) {
+      penStripMeeting = meeting;
+      stripOwner = "pen";
+      notify();
+    }
+    return ok;
+  });
 }
 
 export function useMeetingStripWindow(): Window | null {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => stripWindow,
-    () => null,
-  );
+  return useSyncExternalStore(subscribe, () => stripWindow, () => null);
 }
 
 const STRIP_WIDTH = 360;
@@ -38,10 +68,19 @@ function stripHeight(): number {
  * Returns false when the browser has no on-top window or refuses (for example
  * because the click already opened the meeting).
  */
-export function openMeetingStripOnTop(): Promise<boolean> {
+export function openMeetingStripOnTop(owner: "bot" | "pen" = "bot"): Promise<boolean> {
   const api = documentPip();
   if (!api) return Promise.resolve(false);
-  if (stripWindow && !stripWindow.closed) return Promise.resolve(true);
+  if (stripWindow && !stripWindow.closed) {
+    if (owner === "bot" && stripOwner !== "bot") {
+      // A bot meeting takes the strip over; it shows the pen too.
+      stripOwner = "bot";
+      penStripMeeting = null;
+      notify();
+    }
+    return Promise.resolve(true);
+  }
+  stripOwner = owner;
   return api
     .requestWindow({ width: STRIP_WIDTH, height: stripHeight() })
     .then((win) => {

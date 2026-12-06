@@ -1,0 +1,799 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
+import { inkApi, renderPagePng, type InkTarget, type PendingStroke } from "@/lib/ink";
+import {
+  bluetoothAvailable,
+  isWritingDot,
+  loadPenSdk,
+  offlineStroke,
+  pageRefOf,
+  penApi,
+  penErrorMessage,
+  penPressure,
+  strokeKey,
+  type PenSdk,
+} from "@/lib/pen";
+import { MAX_STROKES_PER_BATCH, ncodeToPage } from "@shared/ink";
+
+/**
+ * The smartpen for the whole app, not one page: connected once, it stays connected while the
+ * fee earner moves around LegalNote (the header badge, the meeting strip and the write page all
+ * show this one connection). Reloading or closing the tab ends it; pages written meanwhile stay
+ * on the pen and come in on the next connect.
+ *
+ * - On connect: the pen is registered to the fee earner and its clock read against server time
+ *   BEFORE it is set. A pen with no password is not used until one is set.
+ * - Live writing goes to whatever is "claimed" most recently: the meeting strip's meeting, or the
+ *   write page's meeting. With nothing claimed it goes to Unfiled pages. When the claim changes,
+ *   pages written so far are sealed where they were going, and new writing goes to the new place.
+ * - After a long pause while writing into a meeting, LegalNote asks whether it is still the same
+ *   meeting, holding the writing until answered.
+ * - Pages written away from LegalNote come in from the pen's memory, split by meeting, and wait in
+ *   Unfiled pages with the meeting suggested. Nothing reaches a matter until the fee earner confirms.
+ */
+
+const FLUSH_MS = 1500;
+/** A pen that has never had a password uses this one; the pen library needs it to set the first. */
+const FACTORY_PASSWORD = "0000";
+/** How long to wait for the pen to answer a password change before saying so. */
+const PASSWORD_WAIT_MS = 15_000;
+/** A pause this long while writing live into a meeting asks whether it is still the same meeting. */
+const SAME_MEETING_CHECK_MS = 5 * 60_000;
+
+export type PenPhase = "idle" | "loading" | "picking" | "connected" | "locked" | "ready";
+export type PenFacts = { name: string; battery: number | null; memory: number | null; passwordSet: boolean };
+export type PenClock = { offsetMs: number; afterResetMs: number | null; consistent: boolean | null };
+export type PenLine = { text: string; tone?: "ok" | "warn" | "bad" };
+
+export type PenState = {
+  /** This account may use the pen (testing only until the NeoLAB permission is signed). */
+  access: boolean;
+  supported: boolean;
+  phase: PenPhase;
+  facts: PenFacts | null;
+  clock: PenClock | null;
+  clockDone: boolean;
+  lines: PenLine[];
+  livePageCount: number;
+  syncing: null | { done: number; total: number; percent: number; saving: boolean };
+  removeAfter: boolean;
+  passwordBusy: "set" | "change" | null;
+  /** Bumped when a password change succeeds, so forms can clear themselves. */
+  passwordVersion: number;
+  unlock: { tries: number; max: number } | null;
+  askSame: null | { minutes: number };
+  /** Where live writing goes now, in words. Null label with unfiled false: "this meeting". */
+  into: { label: string | null; unfiled: boolean };
+  syncedToFile: number;
+};
+
+type LivePage = {
+  key: string;
+  gen: number;
+  claimId: number | null;
+  target: InkTarget;
+  id: string | null;
+  opening: Promise<string> | null;
+  strokes: PendingStroke[];
+  queue: PendingStroke[];
+};
+type Claim = { id: number; target: InkTarget; label: string | null; onSession?: (sessionId: string) => void };
+type HeldDot = { dot: any; receivedAt: number };
+
+export const penHasMeeting = (t: InkTarget) => !!(t.caseId || t.meetingSessionId || t.meetingImportId || t.scheduledMeetingId);
+
+export function fmtPenOffset(ms: number): string {
+  const a = Math.abs(ms);
+  const sign = ms > 0 ? "fast" : "slow";
+  if (a < 1000) return `within ${Math.max(0.1, Math.round(a / 100) / 10)} s`;
+  if (a < 60_000) return `${(a / 1000).toFixed(1)} s ${sign}`;
+  return `${Math.floor(a / 60_000)} min ${Math.round((a % 60_000) / 1000)} s ${sign}`;
+}
+
+const invalidateInk = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").includes("/ink") });
+
+class PenSession {
+  private state: PenState = {
+    access: false,
+    supported: bluetoothAvailable(),
+    phase: "idle",
+    facts: null,
+    clock: null,
+    clockDone: false,
+    lines: [],
+    livePageCount: 0,
+    syncing: null,
+    removeAfter: true,
+    passwordBusy: null,
+    passwordVersion: 0,
+    unlock: null,
+    askSame: null,
+    into: { label: null, unfiled: true },
+    syncedToFile: 0,
+  };
+  private listeners = new Set<() => void>();
+  private inkListeners = new Set<() => void>();
+
+  private sdk: PenSdk | null = null;
+  private controller: any = null;
+  private mac: string | null = null;
+  private info: any = null;
+  private clockPhase: "first" | "awaiting_auth" | "resetting" | "after" | "done" = "first";
+  private connectionId: string | null = null;
+  private changing = false;
+  private pwdTimer: number | null = null;
+  private readingId: string | null = null;
+  private passwordSet = false;
+
+  private claims: Claim[] = [];
+  private nextClaimId = 1;
+  private activeClaimId: number | null = null;
+  private unfiledOverride = false;
+  private gen = 0;
+  private pages = new Map<string, LivePage>();
+  private current: { key: string; stroke: PendingStroke; t0: number } | null = null;
+  private activeKey: string | null = null;
+  private lastLiveAt: number | null = null;
+  private hold: null | "password" | "same_meeting" = null;
+  private held: HeldDot[] = [];
+  private offline: { notes: any[]; index: number; strokes: Map<string, PendingStroke[]>; saved: number; failed: boolean } | null = null;
+  private flushTimer: number | null = null;
+  private flushing = false;
+
+  constructor() {
+    if (typeof window !== "undefined") {
+      window.addEventListener("beforeunload", (e) => {
+        if (this.held.length) e.preventDefault();
+        for (const p of Array.from(this.pages.values())) if (p.queue.length || p.strokes.length) e.preventDefault();
+      });
+    }
+  }
+
+  // ---- store plumbing ----
+  subscribe = (l: () => void) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+  getState = () => this.state;
+  private set(patch: Partial<PenState>) {
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((l) => l());
+  }
+  subscribeInk = (l: () => void) => {
+    this.inkListeners.add(l);
+    return () => this.inkListeners.delete(l);
+  };
+  private inkChanged() {
+    this.inkListeners.forEach((l) => l());
+  }
+  /** The page being written now, with the stroke in progress. */
+  activeStrokes(): PendingStroke[] {
+    const page = this.activeKey ? this.pages.get(this.activeKey) : null;
+    const strokes = page ? [...page.strokes] : [];
+    if (this.current && this.current.key === this.activeKey) strokes.push(this.current.stroke);
+    return strokes;
+  }
+
+  setAccess(access: boolean) {
+    if (access !== this.state.access) this.set({ access });
+  }
+  setRemoveAfter(removeAfter: boolean) {
+    this.set({ removeAfter });
+  }
+
+  /** Messages to the fee earner, newest first, without repeating the same one while it retries. */
+  say(text: string, tone?: PenLine["tone"]) {
+    const l = this.state.lines;
+    if (l[0]?.text === text) return;
+    this.set({ lines: [{ text, tone }, ...l].slice(0, 6) });
+  }
+  private sayError(error: unknown, fallback: string) {
+    this.say(getApiErrorMessage(error, fallback), "bad");
+  }
+
+  // ---- where live writing goes ----
+  private top(): Claim | null {
+    return this.claims[this.claims.length - 1] ?? null;
+  }
+  private currentTarget(): { target: InkTarget; claimId: number | null } {
+    const top = this.top();
+    if (this.unfiledOverride || !top) return { target: {}, claimId: null };
+    return { target: top.target, claimId: top.id };
+  }
+  private refreshInto() {
+    const top = this.top();
+    const unfiled = this.unfiledOverride || !top || !penHasMeeting(top.target);
+    this.set({ into: { label: unfiled ? null : top!.label, unfiled } });
+  }
+  /** The newest claim decides where live writing goes; a change seals what was written so far. */
+  private claimsChanged() {
+    const topId = this.top()?.id ?? null;
+    if (topId !== this.activeClaimId) {
+      this.activeClaimId = topId;
+      this.unfiledOverride = false;
+      this.gen++;
+      this.lastLiveAt = null;
+      if (this.hold === "same_meeting") {
+        // The meeting changed while LegalNote was asking: the answer no longer matters.
+        this.set({ askSame: null });
+        this.releaseHeld();
+      }
+      if (this.pages.size) void this.sealPages((p) => p.gen < this.gen, true);
+    }
+    this.refreshInto();
+  }
+  claim(target: InkTarget, label: string | null, onSession?: (sessionId: string) => void): number {
+    const id = this.nextClaimId++;
+    this.claims.push({ id, target, label, onSession });
+    this.claimsChanged();
+    return id;
+  }
+  /** Same place, new details (a session made for the first page, a matter name loaded). */
+  updateClaim(id: number, target: InkTarget, label: string | null, onSession?: (sessionId: string) => void) {
+    const c = this.claims.find((x) => x.id === id);
+    if (!c) return;
+    // Keep a session LegalNote already made for this place unless the place itself changed.
+    const samePlace =
+      (c.target.caseId ?? null) === (target.caseId ?? null) &&
+      (c.target.meetingImportId ?? null) === (target.meetingImportId ?? null) &&
+      (c.target.scheduledMeetingId ?? null) === (target.scheduledMeetingId ?? null);
+    c.target = samePlace && c.target.meetingSessionId && !target.meetingSessionId ? c.target : target;
+    c.label = label;
+    c.onSession = onSession;
+    this.refreshInto();
+  }
+  release(id: number) {
+    const before = this.claims.length;
+    this.claims = this.claims.filter((c) => c.id !== id);
+    if (this.claims.length !== before) this.claimsChanged();
+  }
+
+  private adoptSession(page: LivePage, p: { meetingSessionId: string | null; caseId: string | null; meetingImportId?: string | null }) {
+    if (!p.meetingSessionId || p.meetingImportId) return;
+    // Later pages for the same place go to the session LegalNote made for the first one.
+    const c = page.claimId !== null ? this.claims.find((x) => x.id === page.claimId) : null;
+    if (c && c.target.meetingSessionId !== p.meetingSessionId) {
+      c.target = { caseId: p.caseId, meetingSessionId: p.meetingSessionId };
+      c.onSession?.(p.meetingSessionId);
+    }
+    for (const other of Array.from(this.pages.values())) {
+      if (other !== page && other.claimId === page.claimId && !other.id && !other.opening) {
+        other.target = { caseId: p.caseId, meetingSessionId: p.meetingSessionId };
+      }
+    }
+  }
+
+  // ---- live pages ----
+  private ensureLivePage(page: LivePage): Promise<string> {
+    if (page.id) return Promise.resolve(page.id);
+    page.opening ??= inkApi
+      .open(page.target, "neolab_live", { macAddress: this.mac ?? undefined, connectionId: this.connectionId ?? undefined })
+      .then((p) => {
+        page.id = p.id;
+        this.adoptSession(page, p);
+        return p.id;
+      });
+    page.opening.catch(() => (page.opening = null));
+    return page.opening;
+  }
+
+  private async flushLive() {
+    if (this.flushing) return;
+    this.flushing = true;
+    try {
+      for (const page of Array.from(this.pages.values())) {
+        if (page.queue.length === 0) continue;
+        const batch = page.queue.splice(0, MAX_STROKES_PER_BATCH);
+        try {
+          const id = await this.ensureLivePage(page);
+          await inkApi.sendStrokes(id, batch);
+        } catch (error) {
+          page.queue.unshift(...batch); // kept, and tried again
+          this.sayError(error, "Pen writing is not saved yet. LegalNote keeps trying.");
+        }
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  /** Seal live pages. Returns how many, or false if something could not be saved yet. */
+  private async sealPages(which: (p: LivePage) => boolean, quiet = false): Promise<number | false> {
+    // Let a flush already running finish, then send what is left.
+    for (let i = 0; i < 20 && this.flushing; i++) await new Promise((r) => setTimeout(r, 100));
+    await this.flushLive();
+    let saved = 0;
+    let ok = true;
+    for (const page of Array.from(this.pages.values())) {
+      if (!which(page)) continue;
+      if (page.strokes.length === 0) {
+        this.pages.delete(page.key);
+        continue;
+      }
+      if (this.current?.key === page.key) continue; // still being written
+      if (page.queue.length || !page.id) {
+        this.say("Some pen writing has not reached LegalNote yet. Check your connection; LegalNote keeps trying.", "bad");
+        ok = false;
+        continue;
+      }
+      try {
+        await inkApi.close(page.id, renderPagePng(page.strokes));
+        this.pages.delete(page.key);
+        if (this.activeKey === page.key) this.activeKey = null;
+        saved++;
+      } catch (error) {
+        this.sayError(error, "A pen page could not be sealed. Your writing is kept; try Save pen pages again.");
+        ok = false;
+      }
+    }
+    this.set({ livePageCount: this.pages.size });
+    this.inkChanged();
+    if (saved) {
+      invalidateInk();
+      if (quiet) this.say(`${saved} pen page${saved === 1 ? "" : "s"} sealed where ${saved === 1 ? "it was" : "they were"} written.`, "ok");
+    }
+    return ok ? saved : false;
+  }
+
+  async saveLive() {
+    const saved = await this.sealPages(() => true);
+    if (saved) this.say(`${saved} pen page${saved === 1 ? "" : "s"} sealed. LegalNote is reading ${saved === 1 ? "it" : "them"} now.`, "ok");
+  }
+
+  private handleDot(dot: any, receivedAt: number) {
+    const ref = pageRefOf(dot?.pageInfo);
+    if (dot?.dotType === 2 || !isWritingDot(dot) || !ref) {
+      // Pen up (or a dot that is not writing): finish the stroke in progress.
+      if (dot?.dotType === 2 && this.current) {
+        const { key, stroke } = this.current;
+        this.current = null;
+        const page = this.pages.get(key);
+        if (page && stroke.p.length) {
+          page.strokes.push(stroke);
+          page.queue.push(stroke);
+        }
+        this.inkChanged();
+      }
+      return;
+    }
+    const key = `${this.gen}:${ref}`;
+    let page = this.pages.get(key);
+    if (!page) {
+      const { target, claimId } = this.currentTarget();
+      page = { key, gen: this.gen, claimId, target: { ...target }, id: null, opening: null, strokes: [], queue: [] };
+      this.pages.set(key, page);
+      this.set({ livePageCount: this.pages.size });
+      void this.ensureLivePage(page).catch((error) => this.sayError(error, "The page could not be started. Your writing is kept and LegalNote keeps trying."));
+    }
+    this.activeKey = key;
+    const [x, y] = ncodeToPage(dot.x, dot.y);
+    const penTs = Number(dot.timeStamp) || receivedAt;
+    if (!this.current || this.current.key !== key) {
+      // Live pen writing is timed by when LegalNote receives it, like writing on the screen.
+      this.current = { key, t0: penTs, stroke: { d: receivedAt, p: [] } };
+    }
+    this.current.stroke.p.push([x, y, penPressure(dot.f), Math.max(0, penTs - this.current.t0)]);
+    this.lastLiveAt = receivedAt;
+    this.inkChanged();
+  }
+
+  private onDot = (_mac: string, dot: any) => {
+    const receivedAt = Date.now();
+    // Held while a password is being set or while LegalNote asks if it is the same meeting:
+    // nothing is lost, and nothing goes anywhere until the fee earner answers.
+    if (this.hold) {
+      this.held.push({ dot, receivedAt });
+      return;
+    }
+    const startingStroke = !this.current && isWritingDot(dot);
+    const last = this.lastLiveAt;
+    if (startingStroke && last !== null && receivedAt - last >= SAME_MEETING_CHECK_MS && this.pages.size > 0) {
+      if (penHasMeeting(this.currentTarget().target)) {
+        this.hold = "same_meeting";
+        this.held.push({ dot, receivedAt });
+        this.set({ askSame: { minutes: Math.round((receivedAt - last) / 60_000) } });
+        return;
+      }
+      // Writing into Unfiled pages: a long pause simply starts separate pages.
+      this.gen++;
+    }
+    this.handleDot(dot, receivedAt);
+  };
+
+  private releaseHeld() {
+    this.hold = null;
+    const held = this.held.splice(0);
+    for (const h of held) this.handleDot(h.dot, h.receivedAt);
+  }
+
+  async answerSame(same: boolean) {
+    if (same) {
+      this.set({ askSame: null });
+      this.releaseHeld();
+      return;
+    }
+    // A different meeting: seal what was written for the first one, then send the rest to
+    // Unfiled pages, where the fee earner files it to the right meeting.
+    const sealed = await this.sealPages(() => true);
+    if (sealed === false) return; // still holding; the fee earner can answer again
+    this.gen++;
+    this.unfiledOverride = true;
+    this.refreshInto();
+    this.set({ askSame: null });
+    this.releaseHeld();
+    this.say("Writing from now on goes to Unfiled pages, for you to file to the right meeting.", "ok");
+  }
+
+  // ---- pages from the pen's memory ----
+  private async saveOfflineNote() {
+    const run = this.offline;
+    const mac = this.mac;
+    const connectionId = this.connectionId;
+    if (!run || !mac || !connectionId) return;
+    const conn = { macAddress: mac, connectionId };
+    this.set({ syncing: this.state.syncing ? { ...this.state.syncing, saving: true } : null });
+    const note = run.notes[run.index];
+    let allSaved = true;
+    for (const [ref, strokes] of Array.from(run.strokes.entries())) {
+      try {
+        const keys = strokes.map(strokeKey);
+        const byKey = new Map(keys.map((k, i) => [k, strokes[i]] as const));
+        const { blocks } = await penApi.plan(conn, ref, this.readingId, keys.map((key, i) => ({ key, d: strokes[i].d })));
+        for (const block of blocks) {
+          const part = block.keys.map((k) => byKey.get(k)).filter((s): s is PendingStroke => !!s);
+          if (part.length === 0) continue;
+          const page = await penApi.openOfflinePage(conn, ref, this.readingId, block.suggestion);
+          for (let i = 0; i < part.length; i += MAX_STROKES_PER_BATCH) {
+            await inkApi.sendStrokes(page.id, part.slice(i, i + MAX_STROKES_PER_BATCH));
+          }
+          // The picture LegalNote reads holds only this block, never writing from another meeting.
+          await inkApi.close(page.id, renderPagePng(part));
+          run.saved++;
+        }
+      } catch (error) {
+        allSaved = false;
+        run.failed = true;
+        this.sayError(error, "A page from the pen could not be saved. It stays on the pen; bring pages in again to retry.");
+      }
+    }
+    if (allSaved && this.state.removeAfter && note) {
+      this.controller?.RequestOfflineDelete(note.Section, note.Owner, [note.Note]);
+    }
+    run.strokes = new Map();
+    run.index++;
+    const next = run.notes[run.index];
+    if (next) {
+      this.set({ syncing: this.state.syncing ? { ...this.state.syncing, done: run.index, percent: 0, saving: false } : null });
+      this.controller?.RequestOfflineData(next.Section, next.Owner, next.Note, false, []);
+      return;
+    }
+    this.offline = null;
+    this.set({ syncing: null, syncedToFile: this.state.syncedToFile + run.saved });
+    invalidateInk();
+    if (run.saved) {
+      this.say(
+        `${run.saved} page${run.saved === 1 ? "" : "s"} brought in and sealed. ${run.saved === 1 ? "It waits" : "They wait"} in Unfiled pages for you to confirm the meeting.`,
+        "ok",
+      );
+    } else if (!run.failed) {
+      this.say("Nothing new on the pen.", "ok");
+    }
+  }
+
+  startSync() {
+    if (!this.controller || this.offline) return;
+    this.offline = { notes: [], index: 0, strokes: new Map(), saved: 0, failed: false };
+    this.set({ syncing: { done: 0, total: 0, percent: 0, saving: false } });
+    this.controller.RequestOfflineNoteList(0, 0);
+  }
+
+  // ---- the pen's messages ----
+  private onMessage = async (mac: string, type: number, args: any) => {
+    const T = this.sdk?.PenMessageType;
+    const PenHelper = this.sdk?.PenHelper;
+    if (!T || !PenHelper) return;
+    const controller = PenHelper.getPenByMacAddress?.(mac) || this.controller;
+    this.controller = controller;
+    const readAt = Date.now();
+
+    try {
+      switch (type) {
+        case T.PEN_CONNECTION_SUCCESS:
+          this.info = controller?.info ?? null;
+          this.mac = String(controller?.info?.MacAddress || mac || "").toLowerCase();
+          this.clockPhase = "first";
+          this.set({ phase: "connected", clockDone: false });
+          this.say(`Connected to ${controller?.info?.SubName || controller?.info?.DeviceName || "the pen"}.`);
+          break;
+
+        case T.PEN_SETTING_INFO: {
+          const info = this.info ?? controller?.info;
+          // On connecting, "Locked" is the pen itself saying it demands a password.
+          if (this.clockPhase === "first") this.passwordSet = !!args?.Locked;
+          this.set({
+            facts: {
+              name: info?.SubName || info?.DeviceName || "Smartpen",
+              battery: typeof args?.Battery === "number" ? args.Battery : null,
+              memory: typeof args?.UsedMem === "number" ? args.UsedMem : null,
+              passwordSet: this.passwordSet,
+            },
+          });
+          const macAddress = this.mac;
+          const penClock = Number(args?.TimeStamp);
+          if (!macAddress || !Number.isFinite(penClock)) break;
+          if (this.clockPhase === "first") {
+            // Register, then read the clock BEFORE anything sets it: that reading times the pages
+            // already on the pen. Only then set the clock.
+            try {
+              const reg = await penApi.register(info, this.passwordSet ? "pen_asked" : "none");
+              this.connectionId = reg.connectionId;
+            } catch (error) {
+              this.sayError(error, "This pen could not be registered to you.");
+              if (controller) PenHelper.disconnect(controller);
+              return;
+            }
+            if (!this.passwordSet) this.hold = "password";
+            const { reading, consistentWithHistory } = await penApi.clock(macAddress, penClock, "on_connect", readAt);
+            this.readingId = reading.id;
+            this.set({ clock: { offsetMs: reading.offsetMs, afterResetMs: null, consistent: consistentWithHistory } });
+            if (consistentWithHistory === false) {
+              this.say("The pen's clock moved since it was last checked. Pages on it will be marked as not verified.", "warn");
+            }
+            // A locked pen only takes settings once unlocked: set its clock after the password.
+            if (args?.Locked) {
+              this.clockPhase = "awaiting_auth";
+            } else {
+              this.clockPhase = "resetting";
+              controller?.SetRtcTime();
+            }
+          } else if (this.clockPhase === "after") {
+            const { reading } = await penApi.clock(macAddress, penClock, "after_reset", readAt);
+            this.clockPhase = "done";
+            this.set({ clock: this.state.clock ? { ...this.state.clock, afterResetMs: reading.offsetMs } : null, clockDone: true });
+          }
+          break;
+        }
+
+        case T.PEN_SETUP_SUCCESS:
+          if (this.clockPhase === "resetting") {
+            this.clockPhase = "after";
+            controller?.RequestPenStatus();
+          }
+          break;
+        case T.PEN_SETUP_FAILURE:
+          if (this.clockPhase === "resetting") {
+            this.clockPhase = "done";
+            this.set({ clockDone: true });
+            this.say("The pen's clock could not be set. Its error was measured, so pages are still timed correctly.", "warn");
+          }
+          break;
+
+        case T.PEN_PASSWORD_REQUEST:
+          this.set({ phase: "locked", unlock: { tries: Number(args?.RetryCount) || 0, max: Number(args?.ResetCount) || 10 } });
+          break;
+
+        case T.PEN_AUTHORIZED:
+          this.set({ phase: "ready", unlock: null });
+          if (this.clockPhase === "awaiting_auth") {
+            this.clockPhase = "resetting";
+            controller?.SetRtcTime();
+          }
+          break;
+
+        case T.PASSWORD_SETUP_SUCCESS: {
+          this.clearPwdTimer();
+          const changed = this.changing;
+          this.changing = false;
+          this.set({ passwordBusy: null, passwordVersion: this.state.passwordVersion + 1 });
+          if (args?.UsingPassword === false) {
+            // The password was switched off on the pen (not from LegalNote): stop until one is set.
+            this.passwordSet = false;
+            this.hold = "password";
+            this.set({ facts: this.state.facts ? { ...this.state.facts, passwordSet: false } : null });
+            try {
+              const reg = await penApi.register(this.info, "none");
+              this.connectionId = reg.connectionId;
+            } catch {
+              this.connectionId = null;
+            }
+            this.say("The pen no longer has a password. Set one to keep using it.", "warn");
+            break;
+          }
+          this.passwordSet = true;
+          this.set({ facts: this.state.facts ? { ...this.state.facts, passwordSet: true } : null });
+          try {
+            const reg = await penApi.register(this.info, changed ? "changed" : "set_now");
+            this.connectionId = reg.connectionId;
+            this.say(
+              changed
+                ? "Pen password changed. Use the new one from now on."
+                : "Pen password set. The pen asks for it each time it connects; keep it somewhere safe.",
+              "ok",
+            );
+            if (this.hold === "password") this.releaseHeld();
+          } catch (error) {
+            this.sayError(error, "The password was set on the pen, but LegalNote could not record it. Disconnect and connect again.");
+          }
+          break;
+        }
+        case T.PASSWORD_SETUP_FAILURE:
+          this.clearPwdTimer();
+          this.set({ passwordBusy: null });
+          this.say(
+            this.changing
+              ? "The pen did not accept the change. Check the current password; nothing was changed."
+              : "The pen did not accept that password. Try again.",
+            "bad",
+          );
+          this.changing = false;
+          break;
+        case T.PEN_ILLEGAL_PASSWORD_0000:
+          this.clearPwdTimer();
+          this.set({ passwordBusy: null });
+          this.changing = false;
+          this.say("0000 cannot be used. Choose different digits.", "bad");
+          break;
+
+        case T.PEN_DISCONNECTED: {
+          this.connectionId = null;
+          const wasSyncing = !!this.offline;
+          this.offline = null;
+          this.set({ phase: "idle", syncing: null, unlock: null });
+          this.say(
+            wasSyncing
+              ? "The pen disconnected while bringing pages in. Nothing was removed from it; connect again and bring pages in."
+              : "The pen disconnected. Writing already received is kept; Save pen pages to seal it.",
+            "warn",
+          );
+          break;
+        }
+
+        case T.OFFLINE_DATA_NOTE_LIST: {
+          const run = this.offline;
+          if (!run) break;
+          run.notes = Array.isArray(args) ? args : [];
+          if (run.notes.length === 0) {
+            this.offline = null;
+            this.set({ syncing: null });
+            this.say("Nothing stored on the pen.", "ok");
+            break;
+          }
+          this.set({ syncing: { done: 0, total: run.notes.length, percent: 0, saving: false } });
+          const n = run.notes[0];
+          controller?.RequestOfflineData(n.Section, n.Owner, n.Note, false, []);
+          break;
+        }
+        case T.OFFLINE_DATA_SEND_SUCCESS: {
+          const run = this.offline;
+          if (!run || !Array.isArray(args)) break;
+          for (const s of args) {
+            const got = offlineStroke(s?.Dots ?? []);
+            if (!got) continue;
+            const list = run.strokes.get(got.pageRef) ?? [];
+            list.push(got.stroke);
+            run.strokes.set(got.pageRef, list);
+          }
+          break;
+        }
+        case T.OFFLINE_DATA_SEND_STATUS: {
+          const percent = Number(args) || 0;
+          if (this.state.syncing) this.set({ syncing: { ...this.state.syncing, percent } });
+          // 100: the pen has sent the whole notebook; give the last part a moment to be read.
+          if (percent >= 100 && this.offline) window.setTimeout(() => void this.saveOfflineNote(), 500);
+          break;
+        }
+        case T.OFFLINE_DATA_SEND_FAILURE:
+          this.offline = null;
+          this.set({ syncing: null });
+          this.say("The pen could not send its pages. They stay on the pen; try again.", "bad");
+          break;
+        case T.OFFLINE_DATA_DELETE_RESPONSE:
+          if (args?.Result === false) this.say("Saved pages could not be removed from the pen. They are safe in LegalNote; remove them next time.", "warn");
+          break;
+        default:
+          break;
+      }
+    } catch (error) {
+      this.sayError(error, "Something went wrong talking to the pen. Disconnect and connect again.");
+    }
+  };
+
+  // ---- actions ----
+  async connect() {
+    if (!bluetoothAvailable() || this.state.phase === "loading" || this.state.phase === "picking") return;
+    this.set({ phase: "loading" });
+    try {
+      const s = await loadPenSdk();
+      this.sdk = s;
+      s.PenHelper.dotCallback = this.onDot;
+      s.PenHelper.messageCallback = this.onMessage;
+      this.flushTimer ??= window.setInterval(() => void this.flushLive(), FLUSH_MS);
+      this.set({ phase: "picking" });
+      await s.PenHelper.scanPen();
+      // scanPen returns once the chooser closes; if no pen connected, go back to the start.
+      if ((this.state.phase as PenPhase) === "picking") this.set({ phase: "idle" });
+    } catch (error) {
+      this.set({ phase: "idle" });
+      const message = penErrorMessage(error);
+      if (message) this.say(message, "bad");
+    }
+  }
+
+  disconnect() {
+    try {
+      if (this.controller) this.sdk?.PenHelper?.disconnect(this.controller);
+    } catch {
+      this.set({ phase: "idle" }); // already gone
+    }
+  }
+
+  unlockPen(password: string) {
+    this.controller?.InputPassword(password);
+  }
+
+  private clearPwdTimer() {
+    if (this.pwdTimer) window.clearTimeout(this.pwdTimer);
+    this.pwdTimer = null;
+  }
+
+  /** Send a password request to the pen; if it does not answer, say so rather than spin. */
+  private sendPassword(oldOne: string, newOne: string, changing: boolean) {
+    if (!this.controller) return;
+    this.changing = changing;
+    this.set({ passwordBusy: changing ? "change" : "set" });
+    this.clearPwdTimer();
+    this.pwdTimer = window.setTimeout(() => {
+      this.set({ passwordBusy: null });
+      this.changing = false;
+      this.say("The pen did not answer. Check it is on and connected, then try again.", "bad");
+    }, PASSWORD_WAIT_MS);
+    try {
+      this.controller.SetPassword(oldOne, newOne);
+    } catch (error) {
+      this.clearPwdTimer();
+      this.set({ passwordBusy: null });
+      this.changing = false;
+      this.sayError(error, "The password could not be sent to the pen. Try again.");
+    }
+  }
+  setPassword(newOne: string) {
+    this.sendPassword(FACTORY_PASSWORD, newOne, false);
+  }
+  changePassword(oldOne: string, newOne: string) {
+    this.sendPassword(oldOne, newOne, true);
+  }
+}
+
+export const penSession = new PenSession();
+
+export function usePen(): PenState {
+  return useSyncExternalStore(penSession.subscribe, penSession.getState, penSession.getState);
+}
+
+export const penIsConnected = (s: PenState) => s.phase === "connected" || s.phase === "ready" || s.phase === "locked";
+export const penNeedsPassword = (s: PenState) => s.phase === "ready" && s.facts !== null && !s.facts.passwordSet;
+export const penIsUsable = (s: PenState) => s.phase === "ready" && !!s.facts?.passwordSet;
+
+/**
+ * While mounted (and enabled), live pen writing goes to this target. The newest mounted claim
+ * wins; when it unmounts, writing goes back to the one before, or to Unfiled pages.
+ */
+export function usePenTarget(target: InkTarget | null, label: string | null, onSession?: (sessionId: string) => void) {
+  const idRef = useRef<number | null>(null);
+  const enabled = !!target;
+  useEffect(() => {
+    if (!enabled) return;
+    idRef.current = penSession.claim(target!, label, onSession);
+    return () => {
+      if (idRef.current !== null) penSession.release(idRef.current);
+      idRef.current = null;
+    };
+    // Claim once per mount; details are kept current below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
+  const key = JSON.stringify(target ?? null);
+  useEffect(() => {
+    if (idRef.current !== null && target) penSession.updateClaim(idRef.current, target, label, onSession);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, label, onSession]);
+}

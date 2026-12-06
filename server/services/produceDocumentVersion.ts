@@ -125,6 +125,9 @@ async function buildMetadata(
       meetingSession?.instructionsTaken,
     ),
     markedMoments: parseMarkedMoments(meetingSession?.markedMoments),
+    handwrittenNotes: meetingSession?.id
+      ? await (await import("./inkService")).handwrittenPagesForNote(meetingSession.id, meetingSession.audioClock)
+      : [],
     matterReference: caseData.matterReference || undefined,
     recordingDate: meetingTimestamp
       ? formatUkLongDate(meetingTimestamp)

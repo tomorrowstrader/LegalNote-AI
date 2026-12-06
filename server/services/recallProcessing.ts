@@ -4,6 +4,7 @@
  */
 import { storage } from '../storage';
 import { parseMarkedMoments, placeMomentsOnAudio, type MarkedMoment } from '@shared/markedMoments';
+import type { AudioClock } from '@shared/ink';
 import { ObjectStorageService } from '../objectStorage';
 import { applyObjectLegalHoldForNewRecording } from './litigationHoldObjectLockService';
 import { preserveConsentSegmentFromFullAudio } from './consentSegmentService';
@@ -541,6 +542,24 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
     await storage.updateMeetingImport(tail.id, { markedMoments });
   }
 
+  // How server time maps onto the kept audio, so handwritten lines (shared/ink.ts) can be
+  // placed on it whenever they arrive, including pages synced after processing.
+  {
+    let known = true;
+    const audioClock: AudioClock = {
+      trimmedSeconds,
+      parts: timing.map((t, i) => {
+        const offsetSeconds = known ? timeline.partOffsets[i] : null;
+        if (!(typeof t.durationSeconds === 'number' && t.durationSeconds > 0)) known = false;
+        return {
+          recordingStartedAt: t.recordingStartedAt ? new Date(t.recordingStartedAt).toISOString() : null,
+          offsetSeconds: typeof offsetSeconds === 'number' ? offsetSeconds : null,
+        };
+      }),
+    };
+    await storage.updateMeetingImport(tail.id, { audioClock });
+  }
+
   const firstStart = timing.find((t) => t.recordingStartedAt)?.recordingStartedAt;
   return {
     buffer,
@@ -688,6 +707,8 @@ export async function processBotRecording(
   let audioPath: string;
   let mimeType: string;
   let audioBufferForConsent: Buffer | null = null;
+  // Every part of this meeting, so handwritten pages written during any part move into its session.
+  let partIdsForInk: string[] = [importId];
   // Seconds from the start of the stored audio to just after consent.
   let consentClipSeconds: number | null =
     fresh.consentElapsedSeconds != null && fresh.consentElapsedSeconds >= 0 ? fresh.consentElapsedSeconds : null;
@@ -759,6 +780,7 @@ export async function processBotRecording(
 
     await storage.updateMeetingImport(importId, { audioStoragePath: audioPath });
     await markEarlierPartsJoined(prepared, importId);
+    partIdsForInk = Array.from(new Set([importId, ...prepared.partIds]));
     audioBufferForConsent = audioBuffer;
   }
 
@@ -792,6 +814,15 @@ export async function processBotRecording(
     const flagged = parseMarkedMoments(latestImport.markedMoments).filter((m) => m.audioSecond != null);
     if (flagged.length > 0) {
       await storage.updateMeetingSession(sessionId, { markedMoments: flagged });
+    }
+    if (latestImport.audioClock) {
+      await storage.updateMeetingSession(sessionId, { audioClock: latestImport.audioClock });
+    }
+    try {
+      const { attachMeetingPagesToSession } = await import('./inkService');
+      await attachMeetingPagesToSession({ importIds: partIdsForInk, caseId, sessionId });
+    } catch (err: any) {
+      console.error(`[RecallProcessing] Could not move handwritten pages into session ${sessionId}:`, err.message);
     }
     if (resolved.created) {
       await storage.createAuditLog({

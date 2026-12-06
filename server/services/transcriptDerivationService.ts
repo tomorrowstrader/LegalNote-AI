@@ -198,6 +198,9 @@ async function buildMetadata(
     matterClientName: params.caseData.clientName,
     meetingCast,
     markedMoments: parseMarkedMoments(params.meetingSession?.markedMoments),
+    handwrittenNotes: params.meetingSession?.id
+      ? await (await import("./inkService")).handwrittenPagesForNote(params.meetingSession.id, params.meetingSession.audioClock)
+      : [],
     instructionsTaken: resolveInstructionsTaken(
       parseInstructionStatus(params.caseData.instructionStatus),
       params.meetingSession?.instructionsTaken,

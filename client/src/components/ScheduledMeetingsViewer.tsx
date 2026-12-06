@@ -69,6 +69,7 @@ import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
 import { MeetingBotLiveStatus } from "@/components/MeetingBotLiveStatus";
 import { isInMeetingLiveWindow } from "@shared/meetingBotRejoin";
 import { getSafeHttpsMeetingUrl } from "@/lib/meetingUrl";
+import { WriteByHandButton } from "@/components/ink/WriteByHandButton";
 import { toTitleCase } from "@/lib/utils";
 import { LiveBotModal } from "@/components/LiveBotModal";
 import { useJoinWithLegalNote } from "@/hooks/useJoinWithLegalNote";
@@ -1184,6 +1185,8 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
                     Edit Meeting
                   </Button>
                   
+                  <WriteByHandButton meeting={meeting} caseTitle={linkedCase?.title ?? null} />
+
                   {canSendConsent && (
                     <Button 
                       size="sm" 

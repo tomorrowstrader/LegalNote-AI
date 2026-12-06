@@ -1,4 +1,5 @@
 import { getPrivilegedLLMProvider } from './providerFactory';
+import type { PrivilegedLLMImage } from './PrivilegedLLMProvider';
 
 export interface PrivilegedCompleteRequest {
   systemPrompt: string;
@@ -7,6 +8,7 @@ export interface PrivilegedCompleteRequest {
   temperature?: number;
   responseFormat?: 'json_object';
   cacheableBlock?: string;
+  images?: PrivilegedLLMImage[];
 }
 
 export interface PrivilegedCompleteResult {
@@ -28,6 +30,7 @@ export async function privilegedComplete(
     temperature: request.temperature,
     responseFormat: request.responseFormat,
     cacheableBlock: request.cacheableBlock,
+    images: request.images,
   });
 
   return {

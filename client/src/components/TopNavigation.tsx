@@ -14,6 +14,7 @@ import QuickRecordButton from "@/components/QuickRecordButton";
 import CaseQuickSwitch from "@/components/CaseQuickSwitch";
 import ThemeToggle from "@/components/ThemeToggle";
 import { NotificationsPanel } from "@/components/NotificationsPanel";
+import { PenBadge } from "@/components/ink/PenBadge";
 import { useAuth } from "@/hooks/useAuth";
 import AdminQuickAccess from "@/components/AdminQuickAccess";
 import { useFeatureVisibility } from "@/hooks/useFeatureVisibility";
@@ -119,6 +120,8 @@ export default function TopNavigation({ onRestartTour }: TopNavigationProps) {
               <CaseQuickSwitch />
               <QuickRecordButton />
             </div>
+
+            <PenBadge />
 
             <NotificationsPanel />
 

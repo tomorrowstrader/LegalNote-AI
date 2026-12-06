@@ -22,6 +22,7 @@ import { ensureMeetingImportsConsentColumns } from "./meetingImportsConsentMigra
 import { ensureMeetingBookingTables } from "./meetingBookingMigration";
 import { ensureMeetingCastColumn } from "./meetingCastMigration";
 import { ensureMarkedMomentsColumns } from "./markedMomentsMigration";
+import { ensureInkPagesTable } from "./inkPagesMigration";
 import { ensureScheduledMeetingRecordingTypeColumn } from "./scheduledMeetingRecordingTypeMigration";
 import { ensureInstructionStatusColumns } from "./instructionStatusMigration";
 import { ensureMatterKindColumn } from "./matterKindMigration";
@@ -243,6 +244,8 @@ app.post(
 );
 
 // Now apply JSON middleware for all other routes
+// Handwritten pages send stroke batches and a page image, larger than the default limit.
+app.use("/api/ink", express.json({ limit: "8mb" }));
 app.use(express.json());
 // Cloudflare swaps a 502/504 for its own page; keep API error messages readable.
 app.use("/api", proxySafeStatus);
@@ -310,6 +313,7 @@ app.use((req, res, next) => {
   await ensureMeetingBookingTables();
   await ensureMeetingCastColumn();
   await ensureMarkedMomentsColumns();
+  await ensureInkPagesTable();
   await ensureScheduledMeetingRecordingTypeColumn();
   await ensureInstructionStatusColumns();
 

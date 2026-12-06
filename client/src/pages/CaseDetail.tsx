@@ -519,7 +519,7 @@ export default function CaseDetail() {
   const [hasAutoSeeked, setHasAutoSeeked] = useState(false);
 
   const searchParams = new URLSearchParams(search);
-  const urlTab = searchParams.get('tab') as 'attendance' | 'summary' | 'transcript' | 'care_letter' | 'compliance' | null;
+  const urlTab = searchParams.get('tab') as 'attendance' | 'summary' | 'transcript' | 'handwritten' | 'care_letter' | 'compliance' | null;
   const urlSection = searchParams.get('section') as CaseSection | null;
   const urlTimestamp = searchParams.get('timestamp');
   const urlSessionId = searchParams.get('sessionId');

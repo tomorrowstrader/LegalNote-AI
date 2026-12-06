@@ -11,6 +11,8 @@ import { FocusModeProvider, useFocusMode } from "@/contexts/FocusModeContext";
 import { LiveBotSessionProvider } from "@/contexts/LiveBotSessionContext";
 import { NewNoteRecordingProvider } from "@/contexts/NewNoteRecordingContext";
 import { LiveBotSessionIndicator } from "@/components/LiveBotSessionIndicator";
+import { PenAccess } from "@/components/ink/PenBadge";
+import { PenStripHost } from "@/components/ink/StripPen";
 import { VoiceCommandTrigger } from "@/components/VoiceCommandTrigger";
 import { useCaptureShortcut } from "@/hooks/useCaptureShortcut";
 import { useQuickRecordShortcut } from "@/hooks/useQuickRecordShortcut";
@@ -87,6 +89,7 @@ import BookedPage from "@/pages/talk/BookedPage";
 import DemoGenerator from "@/pages/DemoGenerator";
 import MeetingNotesPopout from "@/pages/MeetingNotesPopout";
 import MeetingStripPage from "@/pages/MeetingStripPage";
+import InkWritePage from "@/pages/InkWritePage";
 import { isMeetingStripRoute } from "@/lib/meetingStrip";
 import { isFeatureVisible } from "@/lib/features";
 import { useFeatureVisibility } from "@/hooks/useFeatureVisibility";
@@ -255,6 +258,7 @@ function Router() {
         <>
           <Route path="/meeting-notes-popout" component={MeetingNotesPopout} />
           <Route path="/meeting-strip" component={MeetingStripPage} />
+          <Route path="/write" component={InkWritePage} />
           <Route path="/" component={Dashboard} />
           <Route path="/capture" component={Capture} />
           <Route path="/new-note" component={() => <RedirectTo to="/capture" />} />
@@ -400,6 +404,13 @@ function AuthenticatedAppContent() {
         />
       )}
       {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && <LiveBotSessionIndicator />}
+      {/* The smartpen belongs to the app, so it stays connected from page to page. */}
+      {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && (
+        <>
+          <PenAccess />
+          <PenStripHost />
+        </>
+      )}
       {showAppChrome && <VoiceCommandTrigger />}
     </div>
   );

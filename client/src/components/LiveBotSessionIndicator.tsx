@@ -24,6 +24,7 @@ import {
   closeMeetingStrip,
   openMeetingStripOnTop,
   openMeetingStripWindow,
+  useMeetingStripOwner,
   useMeetingStripWindow,
 } from "@/lib/meetingStrip";
 import { alertLegalNoteAdmitted, alertLegalNoteWaiting } from "@/lib/meetingAlerts";
@@ -100,6 +101,8 @@ export function LiveBotSessionIndicator() {
   const [didToastEnd, setDidToastEnd] = useState(false);
   const flushedRef = useRef<string | null>(null);
   const stripWindow = useMeetingStripWindow();
+  // The strip may be showing the pen for an in-person meeting instead; leave that one alone.
+  const stripIsBot = useMeetingStripOwner() === "bot";
   const autoMinimizedRef = useRef<string | null>(null);
 
   const notesActive =
@@ -135,8 +138,8 @@ export function LiveBotSessionIndicator() {
 
   // Close the strip once the meeting is over.
   useEffect(() => {
-    if (!notesActive && stripWindow) closeMeetingStrip();
-  }, [notesActive, stripWindow]);
+    if (!notesActive && stripWindow && stripIsBot) closeMeetingStrip();
+  }, [notesActive, stripWindow, stripIsBot]);
 
   const showFloating =
     !!session &&
@@ -419,12 +422,12 @@ export function LiveBotSessionIndicator() {
             </p>
           )}
           {/* The strip beside the meeting: status, consent, and flags for the moments that matter. */}
-          {notesActive && stripWindow && (
+          {notesActive && stripWindow && stripIsBot && (
             <PipPortal pipWindow={stripWindow}>
               <MeetingStrip importId={session.importId} caseTitle={session.caseTitle} />
             </PipPortal>
           )}
-          {notesActive && stripWindow ? (
+          {notesActive && stripWindow && stripIsBot ? (
             <div className="space-y-2 px-4 pb-4" data-testid="live-bot-strip-open">
               <p className="text-xs leading-relaxed text-muted-foreground">
                 The LegalNote strip is beside your meeting, with the consent step and the flag buttons.

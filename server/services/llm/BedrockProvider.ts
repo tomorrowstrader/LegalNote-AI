@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-bedrock-runtime';
 import type {
   PrivilegedLLMGenerateOptions,
+  PrivilegedLLMImage,
   PrivilegedLLMProvider,
   PrivilegedLLMResult,
   PrivilegedLLMUsage,
@@ -93,8 +94,16 @@ function assertEuConfiguration(region: string, modelId: string): void {
 }
 
 /** Transcript-first so cachePoint marks a stable prefix reused across sequential calls. */
-function buildUserContentBlocks(userPrompt: string, cacheableBlock?: string): ContentBlock[] {
+export function buildUserContentBlocks(
+  userPrompt: string,
+  cacheableBlock?: string,
+  images?: PrivilegedLLMImage[],
+): ContentBlock[] {
   const blocks: ContentBlock[] = [];
+
+  for (const image of images ?? []) {
+    blocks.push({ image: { format: image.format, source: { bytes: image.bytes } } });
+  }
 
   if (cacheableBlock) {
     blocks.push({ text: cacheableBlock });
@@ -260,7 +269,7 @@ export class BedrockProvider implements PrivilegedLLMProvider {
       messages: [
         {
           role: 'user',
-          content: buildUserContentBlocks(options.userPrompt, options.cacheableBlock),
+          content: buildUserContentBlocks(options.userPrompt, options.cacheableBlock, options.images),
         },
       ],
       inferenceConfig: buildInferenceConfig(

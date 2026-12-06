@@ -119,6 +119,8 @@ import {
   type VerificationWarning,
 } from "@shared/verificationWarnings";
 import { stripRtfToPlainText } from "@shared/stripRtf";
+import { HandwrittenPanel, inkSessionKey } from "@/components/ink/HandwrittenPanel";
+import type { InkPageView } from "@/lib/ink";
 import {
   evidenceForGap,
   parseGapsWithEvidence,
@@ -594,7 +596,7 @@ interface DocumentViewerProps {
   matterReference?: string;
   createdAt: string;
   onTranscriptTimestampClick?: (timestampMs: number) => void;
-  initialTab?: 'attendance' | 'summary' | 'transcript';
+  initialTab?: 'attendance' | 'summary' | 'transcript' | 'handwritten';
   initialTimestamp?: number;
   sessions?: SessionInfo[];
   focusSessionId?: string | null;
@@ -3422,7 +3424,15 @@ export default function DocumentViewer({
   // Internal meetings and file notes never produce a client letter, so their view has no
   // Client Letter tab (they show meeting notes, not an attendance note).
   const showClientLetterTab = isClientMatter && !viewedSessionIsInternal;
-  const documentTabCount = 2 + (showClientLetterTab ? 1 : 0) + (isClientMatter && clientCareLetter ? 1 : 0);
+  // Handwritten pages for the meeting on screen (shared/ink.ts).
+  const { data: inkPagesData } = useQuery<InkPageView[]>({
+    queryKey: focusedSession ? inkSessionKey(caseId, focusedSession.id) : ["ink-none"],
+    enabled: !!focusedSession,
+  });
+  const inkPageCount = Array.isArray(inkPagesData) ? inkPagesData.length : 0;
+  const showHandwrittenTab = !!focusedSession && inkPageCount > 0;
+  const documentTabCount =
+    2 + (showClientLetterTab ? 1 : 0) + (isClientMatter && clientCareLetter ? 1 : 0) + (showHandwrittenTab ? 1 : 0);
   const focusedSessionDate = focusedSession?.startedAt
     ? new Date(focusedSession.startedAt).toLocaleDateString("en-GB", {
         day: "numeric",
@@ -4206,7 +4216,7 @@ export default function DocumentViewer({
           <TabsList className={cn(
             "grid w-full h-auto rounded-xl",
             // Four tabs on a phone sit two by two, so each keeps its full name.
-            documentTabCount === 4 ? 'grid-cols-2 sm:grid-cols-4' : documentTabCount === 3 ? 'grid-cols-3' : 'grid-cols-2',
+            documentTabCount === 5 ? 'grid-cols-3 sm:grid-cols-5' : documentTabCount === 4 ? 'grid-cols-2 sm:grid-cols-4' : documentTabCount === 3 ? 'grid-cols-3' : 'grid-cols-2',
             // Last, so it wins over the tab bar's own display class.
             hideDocumentTabs && "hidden",
           )}>
@@ -4243,6 +4253,11 @@ export default function DocumentViewer({
             <TabsTrigger value="transcript" data-testid="tab-transcript" disabled={!transcriptContent} className="text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg whitespace-normal leading-tight">
               Transcript
             </TabsTrigger>
+            {showHandwrittenTab && (
+              <TabsTrigger value="handwritten" data-testid="tab-handwritten" className="text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg whitespace-normal leading-tight">
+                Handwritten
+              </TabsTrigger>
+            )}
             {isClientMatter && clientCareLetter && (
               <TabsTrigger value="care_letter" data-testid="tab-care-letter" className="gap-1.5 text-xs sm:text-sm px-2 py-2.5 h-auto rounded-lg whitespace-normal leading-tight">
                 <ReviewStatusDot
@@ -4284,8 +4299,30 @@ export default function DocumentViewer({
                   Process this session
                 </Button>
               )}
+              {focusedSession.status !== "processing" && (
+                <Button asChild size="sm" variant="outline" className="gap-1.5 shrink-0">
+                  <a href={`/write?caseId=${caseId}&sessionId=${focusedSession.id}`} data-testid="link-session-write">Write handwritten notes</a>
+                </Button>
+              )}
             </CardContent>
           </Card>
+        )}
+
+        {focusedSession && hideDocumentTabs && inkPageCount > 0 && (
+          <div className="mt-6">
+            <HandwrittenPanel caseId={caseId} sessionId={focusedSession.id} hasNote={false} onSeek={onTranscriptTimestampClick} />
+          </div>
+        )}
+
+        {showHandwrittenTab && focusedSession && !hideDocumentTabs && (
+          <TabsContent value="handwritten" className="mt-6">
+            <HandwrittenPanel
+              caseId={caseId}
+              sessionId={focusedSession.id}
+              hasNote={!!attendanceNote || !!transcriptContent.trim()}
+              onSeek={onTranscriptTimestampClick}
+            />
+          </TabsContent>
         )}
 
         <TabsContent value="attendance" className={cn("mt-6", hideDocumentTabs && "hidden")}>

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, text, varchar, timestamp, boolean, integer, jsonb, unique, numeric } from "drizzle-orm/pg-core";
 import type { MarkedMoment } from "./markedMoments";
+import type { AudioClock, ClockCheck, InkLine, InkStroke, MeetingWindow, PenClockReading } from "./ink";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { verificationWarningSchema, type VerificationWarning } from "./verificationWarnings";
@@ -396,6 +397,8 @@ export const meetingSessions = pgTable("meeting_sessions", {
   createdBy: varchar("created_by").notNull().references(() => users.id),
   /** Flagged points placed on the kept audio, used when the attendance note is written. */
   markedMoments: jsonb("marked_moments").$type<MarkedMoment[]>().default([]),
+  /** Server time to kept-audio mapping, for placing handwritten lines (shared/ink.ts). */
+  audioClock: jsonb("audio_clock").$type<AudioClock | null>(),
 });
 
 export const transcripts = pgTable("transcripts", {
@@ -729,7 +732,80 @@ export const meetingImports = pgTable("meeting_imports", {
   holdForRejoinUntil: timestamp("hold_for_rejoin_until"),
   /** Points the solicitor flagged from the meeting strip (shared/markedMoments.ts). */
   markedMoments: jsonb("marked_moments").$type<MarkedMoment[]>().default([]),
+  /** Server time to kept-audio mapping, for placing handwritten lines (shared/ink.ts). */
+  audioClock: jsonb("audio_clock").$type<AudioClock | null>(),
 });
+
+/**
+ * Handwritten pages (shared/ink.ts): stylus, photographed page or smart pen.
+ * The strokes or photo are the record; recognised text is an index to them.
+ * caseId is null while a page waits in the fee earner's Unfiled pages tray.
+ */
+export const inkPages = pgTable("ink_pages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  caseId: varchar("case_id").references(() => cases.id),
+  meetingSessionId: varchar("meeting_session_id").references(() => meetingSessions.id),
+  /** A live bot meeting whose session is made when the recording is processed. */
+  meetingImportId: varchar("meeting_import_id"),
+  source: text("source").notNull(), // stylus | photo | neolab_live | neolab_offline
+  pageRef: text("page_ref"), // Ncode section.owner.note.page, or null
+  pageNumber: integer("page_number").notNull().default(1),
+  status: text("status").notNull().default("open"), // open | closed
+  strokes: jsonb("strokes").$type<InkStroke[]>().notNull().default([]),
+  strokeCount: integer("stroke_count").notNull().default(0),
+  dotCount: integer("dot_count").notNull().default(0),
+  firstWrittenAt: timestamp("first_written_at"),
+  lastWrittenAt: timestamp("last_written_at"),
+  closedAt: timestamp("closed_at"),
+  contentHash: text("content_hash"),
+  imageKey: text("image_key"),
+  imageMime: text("image_mime"),
+  clockCheck: jsonb("clock_check").$type<ClockCheck | null>(),
+  evidence: text("evidence"),
+  recognitionStatus: text("recognition_status").notNull().default("not_run"), // not_run | processing | done | failed
+  recognisedLines: jsonb("recognised_lines").$type<InkLine[]>(),
+  correctedLines: jsonb("corrected_lines").$type<InkLine[]>(),
+  verifiedAt: timestamp("verified_at"),
+  includeInNote: boolean("include_in_note").notNull().default(true),
+  deviceLabel: text("device_label"),
+  /** Pen writing synced later: the meeting it was written in, offered for the fee earner to confirm. */
+  suggestedTarget: jsonb("suggested_target").$type<(MeetingWindow & { afterEnd: boolean }) | null>(),
+  /** Filed to a calendar meeting: every page from that meeting goes into the same session. */
+  scheduledMeetingId: varchar("scheduled_meeting_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type InkPage = typeof inkPages.$inferSelect;
+
+/**
+ * The pen register: each smartpen belongs to one fee earner. Its clock readings are kept so a
+ * later sync can tell whether the clock moved between checks.
+ */
+export const pens = pgTable("pens", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  macAddress: text("mac_address").notNull().unique(),
+  deviceName: text("device_name"),
+  subName: text("sub_name"),
+  firmware: text("firmware"),
+  protocol: text("protocol"),
+  label: text("label"),
+  passwordSet: boolean("password_set").notNull().default(false),
+  status: text("status").notNull().default("active"), // active | lost
+  clockReadings: jsonb("clock_readings").$type<PenClockReading[]>().notNull().default([]),
+  registeredAt: timestamp("registered_at").notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at"),
+  /** The current connection. Writing must carry this id, so it is tied to a connection in which
+   *  the pen itself showed it is password protected. A new connection replaces it. */
+  connectionId: varchar("connection_id"),
+  /** How the pen showed protection on that connection: pen_asked (it demanded its password),
+   *  set_now / changed (a password was set on it just now), or none. */
+  connectionProof: text("connection_proof"),
+  connectedAt: timestamp("connected_at"),
+});
+
+export type Pen = typeof pens.$inferSelect;
 
 /** Fee-earner uploaded/pasted transcripts for derivation (no audio / AssemblyAI). */
 export const transcriptImports = pgTable("transcript_imports", {
