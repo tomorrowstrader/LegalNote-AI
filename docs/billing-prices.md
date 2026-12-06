@@ -2,6 +2,8 @@
 
 - £149 per fee earner a month (£1,490 a year), the same for every firm (Jazz, 6 Dec 2026).
 - The £99 founding offer for the first 50 firms (28 Nov to 6 Dec 2026) is withdrawn. No firm took it. The code no longer has a founding tier, and any `STRIPE_PRICE_FOUNDING_*` or `STRIPE_FOUNDING_*` variables are ignored (remove them from Railway). The £99 prices are archived in Stripe.
+- Founding member programme (Jazz, 6 Dec 2026): a Stripe coupon, not a price. Coupon "Founding member £99 for 6 months" = 33.56% off the Boutique product for 6 months (£149 becomes £99.00 a seat; a multi-seat invoice can differ by a penny or two). Promotion code `FOUNDING`, 50 uses, first-time orders only. The firm types it in the promotion code box at Stripe Checkout. It is given to a firm once it has agreed its route (filmed case study, or named quote and reference calls). The lasting discount from month seven (25% for a case study; Route B not yet decided) is not automated: apply a separate coupon to that firm's subscription when month six ends. Programme page: https://claude.ai/artifact/D7UAqwkv52DfkPNmJ54jek.
+- `PARTNER20` (created 3 Sept 2026, metadata `eval_conversion_discounts`): 20% off for 3 months, for converting evaluation firms. Not used by the code. A checkout takes one code, so it can't stack with `FOUNDING`.
 - No trials at checkout. Evaluations are granted by Jazz, not chosen by the browser.
 - First-month promise (wording still a placeholder, awaiting Jazz): cancel within 30 days of the first payment for a full refund of that payment. Firms do this themselves in Settings (see below).
 
