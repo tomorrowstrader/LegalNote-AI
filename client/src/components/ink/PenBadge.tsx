@@ -12,6 +12,14 @@ import { PenAttention, PenConnectButton, PenFactsList, PenInto, PenMessages, Pen
 export function PenAccess() {
   const { data } = useQuery<{ enabled: boolean }>({ queryKey: ["/api/pen/access"], retry: false, staleTime: 10 * 60_000 });
   useEffect(() => penSession.setAccess(!!data?.enabled), [data?.enabled]);
+  // Pen pages save as they are written and seal when the meeting ends. If a tab closed first,
+  // seal what it left open, now and every few minutes.
+  useEffect(() => {
+    if (!data?.enabled) return;
+    void penSession.sealLeftOpen();
+    const id = window.setInterval(() => void penSession.sealLeftOpen(), 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, [data?.enabled]);
   return null;
 }
 
@@ -69,14 +77,9 @@ export function PenBadge() {
             <>
               <PenInto />
               {pen.livePageCount > 0 && <PenInk mode="lines" className="lnw-lines" />}
-              <div className="lnw-row lnw-row-between">
-                <Link href="/write" className="lnw-link" data-testid="link-pen-full-page">
-                  Open full page
-                </Link>
-                <button type="button" className="lnw-btn lnw-btn-sm" onClick={() => void penSession.saveLive()} disabled={pen.livePageCount === 0} data-testid="button-pen-badge-save">
-                  Save pen pages
-                </button>
-              </div>
+              <Link href="/write" className="lnw-link" data-testid="link-pen-full-page">
+                Open full page
+              </Link>
               <PenSyncRow />
             </>
           )}

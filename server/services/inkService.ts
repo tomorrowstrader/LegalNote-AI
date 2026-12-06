@@ -534,6 +534,27 @@ export async function listSessionPages(storage: IStorage, userId: string, caseId
     .orderBy(asc(inkPages.pageNumber), asc(inkPages.createdAt));
 }
 
+/**
+ * Live pen pages this fee earner left open with no writing for idleMs: the tab closed before
+ * the meeting strip did. The client renders and seals them, so the note never misses a page.
+ */
+export async function listLeftOpenPenPages(userId: string, idleMs: number): Promise<InkPage[]> {
+  const before = new Date(Date.now() - idleMs);
+  return db
+    .select()
+    .from(inkPages)
+    .where(
+      and(
+        eq(inkPages.userId, userId),
+        eq(inkPages.status, "open"),
+        eq(inkPages.source, "neolab_live"),
+        sql`coalesce(${inkPages.lastWrittenAt}, ${inkPages.createdAt}) < ${before}`,
+      ),
+    )
+    .orderBy(asc(inkPages.createdAt))
+    .limit(50);
+}
+
 export async function listUnfiledPages(userId: string): Promise<InkPage[]> {
   return db
     .select()

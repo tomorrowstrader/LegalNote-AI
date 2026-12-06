@@ -233,7 +233,7 @@ export function PenInto() {
   const pen = usePen();
   return (
     <p className="lnw-sm" data-testid="pen-into">
-      Writing now goes into <strong>{pen.into.unfiled ? "Unfiled pages, for you to file" : pen.into.label || "this meeting"}</strong>.
+      Saving as you write, into <strong>{pen.into.unfiled ? "Unfiled pages, for you to file" : pen.into.label || "this meeting"}</strong>.
     </p>
   );
 }

@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import type { InkTarget } from "@/lib/ink";
-import { penIsConnected, penIsUsable, penSession, usePen, usePenTarget } from "@/lib/penSession";
+import { penIsConnected, penIsUsable, usePen, usePenTarget } from "@/lib/penSession";
 import { PenInk } from "./PenInk";
 import {
   PenAttention,
@@ -62,18 +62,7 @@ export function PenPanel({
         <>
           <PenInto />
           <PenInk mode="page" hint="Write in the notebook. It appears here as you write." />
-          <div className="lnw-row lnw-row-between">
-            <PenChangePassword />
-            <button
-              type="button"
-              className="lnw-btn"
-              onClick={() => void penSession.saveLive()}
-              disabled={pen.livePageCount === 0}
-              data-testid="button-pen-finish"
-            >
-              Save pen pages
-            </button>
-          </div>
+          <PenChangePassword />
           <PenSyncRow />
           <p className="lnw-sm">
             Pages written away from LegalNote come in to Unfiled pages, with the meeting suggested for you to confirm.

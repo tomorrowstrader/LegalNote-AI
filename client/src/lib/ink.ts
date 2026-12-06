@@ -49,6 +49,7 @@ export const inkApi = {
     apiRequest<InkPageView>("POST", "/api/ink/pages", { ...target, source, ...extra }),
   sendStrokes: (pageId: string, strokes: PendingStroke[]) =>
     apiRequest<{ strokeCount: number }>("POST", `/api/ink/pages/${pageId}/strokes`, { strokes, sentAt: Date.now() }),
+  leftOpen: () => apiRequest<InkPageView[]>("GET", "/api/ink/left-open"),
   close: (pageId: string, png: string | null) => apiRequest<InkPageView>("POST", `/api/ink/pages/${pageId}/close`, { png }),
   saveLines: (pageId: string, lines: InkLine[], includeInNote?: boolean) =>
     apiRequest<InkPageView>("PUT", `/api/ink/pages/${pageId}/lines`, { lines, includeInNote }),

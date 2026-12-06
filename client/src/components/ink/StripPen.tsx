@@ -56,14 +56,9 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
         <>
           {/* Your own handwriting, drawn as you write: the latest lines, large enough to read. */}
           <PenInk mode="lines" className="lnw-lines" fill minHeight={140} hint="Write in the notebook. Your handwriting appears here as you write." />
-          <div className="lnw-row lnw-row-between">
-            <p className="lnw-sm" style={{ flex: 1, minWidth: 0 }} data-testid="strip-pen-into">
-              Into <strong>{pen.into.unfiled ? "Unfiled pages" : pen.into.label || "this meeting"}</strong>
-            </p>
-            <button type="button" className="lnw-btn lnw-btn-sm" onClick={() => void penSession.saveLive()} disabled={pen.livePageCount === 0} data-testid="button-strip-pen-save">
-              Save pages
-            </button>
-          </div>
+          <p className="lnw-sm" data-testid="strip-pen-into">
+            Saving into <strong>{pen.into.unfiled ? "Unfiled pages" : pen.into.label || "this meeting"}</strong> as you write
+          </p>
         </>
       )}
       <PenMessages max={1} problemsOnly />

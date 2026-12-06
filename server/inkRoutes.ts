@@ -14,6 +14,7 @@ import {
   getOwnPage,
   InkError,
   listSessionPages,
+  listLeftOpenPenPages,
   listUnfiledPages,
   pageImage,
   saveCorrections,
@@ -54,6 +55,9 @@ function fail(res: Response, next: NextFunction, error: unknown) {
   if (error instanceof InkError) return res.status(error.statusCode).json({ message: error.message, code: error.code });
   next(error);
 }
+
+/** No pen writing for this long and the page counts as left open (the tab closed mid-meeting). */
+const LEFT_OPEN_IDLE_MS = 15 * 60_000;
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
@@ -180,6 +184,16 @@ export async function registerInkRoutes(app: Express): Promise<void> {
     try {
       const pages = await listSessionPages(storage, req.user.claims.sub, req.params.caseId, req.params.sessionId);
       res.json(pages.map((p) => view(p)));
+    } catch (error) {
+      fail(res, next, error);
+    }
+  });
+
+  /** Pen pages left open (the tab closed mid-meeting), for the client to seal. */
+  app.get("/api/ink/left-open", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const pages = await listLeftOpenPenPages(req.user.claims.sub, LEFT_OPEN_IDLE_MS);
+      res.json(pages.map((p) => view(p, true)));
     } catch (error) {
       fail(res, next, error);
     }

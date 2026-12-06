@@ -41,6 +41,8 @@ const PASSWORD_WAIT_MS = 15_000;
 const SAME_MEETING_CHECK_MS = 5 * 60_000;
 /** How often the battery is refreshed while connected. */
 const BATTERY_POLL_MS = 60_000;
+/** How soon a page that could not be sealed is tried again. */
+const SEAL_RETRY_MS = 30_000;
 
 export type PenPhase = "idle" | "loading" | "picking" | "connected" | "locked" | "ready";
 export type PenFacts = { name: string; battery: number | null; memory: number | null; passwordSet: boolean; maxTries: number | null };
@@ -221,7 +223,7 @@ class PenSession {
         this.set({ askSame: null });
         this.releaseHeld();
       }
-      if (this.pages.size) void this.sealPages((p) => p.gen < this.gen, true);
+      if (this.pages.size) this.sealEarlier(this.gen);
     }
     this.refreshInto();
   }
@@ -325,7 +327,7 @@ class PenSession {
         if (this.activeKey === page.key) this.activeKey = null;
         saved++;
       } catch (error) {
-        this.sayError(error, "A pen page could not be sealed. Your writing is kept; try Save pen pages again.");
+        this.sayError(error, "A page couldn't be saved yet. Your writing is kept and LegalNote keeps trying.");
         ok = false;
       }
     }
@@ -333,14 +335,49 @@ class PenSession {
     this.inkChanged();
     if (saved) {
       invalidateInk();
-      if (quiet) this.say(`${saved} page${saved === 1 ? "" : "s"} saved.`, "ok");
+      if (!quiet) this.say(`${saved} page${saved === 1 ? "" : "s"} saved.`, "ok");
     }
     return ok ? saved : false;
   }
 
+  /**
+   * Seal pen pages left open elsewhere (the tab closed before the meeting strip), so every page
+   * is in the note. Pages this tab is still writing are never touched.
+   */
+  private sealingLeftOpen = false;
+  async sealLeftOpen() {
+    if (this.sealingLeftOpen) return;
+    this.sealingLeftOpen = true;
+    try {
+      const mine = new Set(Array.from(this.pages.values()).map((p) => p.id));
+      const pages = await inkApi.leftOpen();
+      let sealed = 0;
+      for (const page of pages) {
+        if (mine.has(page.id)) continue;
+        try {
+          await inkApi.close(page.id, renderPagePng(page.strokes ?? []));
+          sealed++;
+        } catch {
+          // tried again next time
+        }
+      }
+      if (sealed) invalidateInk();
+    } catch {
+      // offline or not allowed: tried again next time
+    } finally {
+      this.sealingLeftOpen = false;
+    }
+  }
+
+  /** Seal pages written before generation gen; if any could not be sealed yet, keep trying. */
+  private sealEarlier(gen: number) {
+    void this.sealPages((p) => p.gen < gen, true).then((result) => {
+      if (result === false) window.setTimeout(() => this.sealEarlier(gen), SEAL_RETRY_MS);
+    });
+  }
+
   async saveLive() {
-    const saved = await this.sealPages(() => true);
-    if (saved) this.say(`${saved} page${saved === 1 ? "" : "s"} saved.`, "ok");
+    await this.sealPages(() => true);
   }
 
   private handleDot(dot: any, receivedAt: number) {
