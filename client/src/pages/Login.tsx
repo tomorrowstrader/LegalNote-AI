@@ -117,14 +117,21 @@ export default function Login() {
           />
         </div>
 
+        {/* Soft round light directly behind the words, as on the earlier panel */}
+        <div
+          className="absolute left-1/2 top-1/2 h-[640px] w-[640px] -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
+          style={{ background: "radial-gradient(circle, rgba(255,236,206,0.16) 0%, rgba(226,194,126,0.08) 35%, transparent 68%)" }}
+          aria-hidden="true"
+        />
+
         <div className="relative z-10 max-w-md px-12 space-y-8">
           <Logo variant="wordmark" size="lg" tone="dark" animate />
           <div className="space-y-4">
             <h1 className="ln-display text-[40px] leading-[1.1] text-[#FFF8EC]" data-testid="text-login-headline">
-              The defensible record for every client meeting.
+              The defensible record for every client appointment.
             </h1>
             <p className="text-[15px] leading-relaxed text-[#EEDFC8]" data-testid="text-login-description">
-              Meeting-to-Matter turns each client meeting into a contemporaneous attendance note, aligned with SRA expectations.
+              Meeting-to-Matter turns each client appointment into a contemporaneous attendance note, aligned with SRA expectations.
             </p>
           </div>
           <ul className="space-y-3 pt-6 border-t border-[rgba(217,184,112,.32)]">
@@ -151,7 +158,7 @@ export default function Login() {
           <div className="lg:hidden text-center mb-4">
             <Logo variant="wordmark" size="lg" animate />
             <p className="text-muted-foreground text-xs mt-2">
-              The defensible record for every client meeting.
+              The defensible record for every client appointment.
             </p>
           </div>
 
