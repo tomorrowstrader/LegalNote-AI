@@ -154,6 +154,7 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const notifiedEndRef = useRef(false);
+  const openedForResultRef = useRef(false);
   const liveBotModalOpenRef = useRef(false);
   liveBotModalOpenRef.current = liveBotModalOpen;
 
@@ -188,6 +189,7 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
     setCancelling(false);
     setStopping(false);
     notifiedEndRef.current = false;
+    openedForResultRef.current = false;
     if (pollRef.current) clearInterval(pollRef.current);
     if (timerRef.current) clearInterval(timerRef.current);
     pollRef.current = null;
@@ -209,6 +211,7 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
       setConsentConfirmed(next.consentMode === "pre_confirmed");
       setElapsedSeconds(0);
       notifiedEndRef.current = false;
+      openedForResultRef.current = false;
       setPanelOpen(false);
     },
     [],
@@ -259,7 +262,7 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
       setBotStatus("call_ended");
       setImportStatus((prev) => prev || "live");
       setErrorMessage(null);
-      setPanelOpen(true);
+      // The corner pill shows Meeting-to-Matter progress; the screen stays free.
       if (session.caseId) {
         queryClient.invalidateQueries({ queryKey: [`/api/cases/${session.caseId}`] });
         queryClient.invalidateQueries({ queryKey: [`/api/cases/${session.caseId}/live-import`] });
@@ -320,6 +323,15 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
 
         const nextPhase = phaseFromStatuses(data.botStatus, data.importStatus, data.errorMessage);
 
+        // While the note is being made the corner pill shows progress and the screen stays
+        // free. The panel opens only once there is something to act on.
+        if (
+          !openedForResultRef.current &&
+          (nextPhase === "complete" || nextPhase === "awaiting_assignment" || nextPhase === "error")
+        ) {
+          openedForResultRef.current = true;
+          if (!liveBotModalOpenRef.current) setPanelOpen(true);
+        }
         if (
           !notifiedEndRef.current &&
           (nextPhase === "ended" ||
@@ -329,9 +341,6 @@ export function LiveBotSessionProvider({ children }: { children: ReactNode }) {
             nextPhase === "error")
         ) {
           notifiedEndRef.current = true;
-          if (!liveBotModalOpenRef.current) {
-            setPanelOpen(true);
-          }
           if (session.caseId) {
             queryClient.invalidateQueries({ queryKey: [`/api/cases/${session.caseId}`] });
             queryClient.invalidateQueries({ queryKey: [`/api/cases/${session.caseId}/live-import`] });

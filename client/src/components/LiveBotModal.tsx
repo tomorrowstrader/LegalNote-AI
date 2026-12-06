@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { isServiceCreditMessage, supportEmailLink } from "@shared/botSendGuard";
+import { openMeetingStripOnTop } from "@/lib/meetingStrip";
 import {
   Select,
   SelectContent,
@@ -610,9 +611,14 @@ export function LiveBotModal({
       }
 
       // The meeting was opened on the Send click (see handleSendBot), before this async work,
-      // so pop-up blockers allow it. Nothing else opens here.
-      setStep("live");
-      setElapsed(0);
+      // so pop-up blockers allow it. From here the strip beside the meeting and the corner
+      // pill take over, so the screen stays free; this form closes itself.
+      toast({
+        title: "LegalNote is joining",
+        description: "Admit it from the waiting room if asked. The consent script appears beside the meeting once it's in.",
+      });
+      resetState();
+      onOpenChange(false);
     },
     onError: (error: Error) => {
       const raw = error.message || "";
@@ -706,6 +712,8 @@ export function LiveBotModal({
     }
     // Ask now (needs this click) so the "LegalNote is in" alert can show later.
     void askForMeetingAlerts();
+    // The strip beside the meeting carries consent and flags; open it in this click too.
+    void openMeetingStripOnTop();
     deployMutation.mutate();
   };
 

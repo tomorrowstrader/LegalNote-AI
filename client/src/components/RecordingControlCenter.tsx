@@ -61,6 +61,8 @@ export interface RecordingControlCenterProps {
   /** Allow collapse to a compact chip. Default true. */
   collapsible?: boolean;
   defaultCollapsed?: boolean;
+  /** Shrink to the chip a few seconds after this turns true (the user can open it again). */
+  collapseWhen?: boolean;
   className?: string;
   "data-testid"?: string;
 }
@@ -129,6 +131,7 @@ export default function RecordingControlCenter({
   forceExpanded = false,
   collapsible = true,
   defaultCollapsed = false,
+  collapseWhen = false,
   className,
   "data-testid": testId = "recording-control-center",
 }: RecordingControlCenterProps) {
@@ -163,6 +166,12 @@ export default function RecordingControlCenter({
   useEffect(() => {
     if (forceExpanded) setCollapsed(false);
   }, [forceExpanded]);
+
+  useEffect(() => {
+    if (!collapseWhen || !collapsible) return;
+    const id = window.setTimeout(() => setCollapsed(true), 4000);
+    return () => window.clearTimeout(id);
+  }, [collapseWhen, collapsible]);
 
   const chip = (
     <div

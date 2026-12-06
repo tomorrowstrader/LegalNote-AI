@@ -359,6 +359,11 @@ export function LiveBotSessionIndicator() {
             protected:
               phase === "recording" || phase === "joining" || phase === "waiting",
           }}
+          // Mid-call the solicitor needs the screen: shrink to the chip once consent is
+          // settled, or once the strip beside the meeting is carrying it.
+          collapseWhen={
+            phase === "recording" && (consentConfirmed || !consentInMeeting || (!!stripWindow && stripIsBot))
+          }
           data-testid="live-bot-session-indicator"
           actions={
             notesActive ? (

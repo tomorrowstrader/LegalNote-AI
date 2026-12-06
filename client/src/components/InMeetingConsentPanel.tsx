@@ -114,8 +114,28 @@ export function InMeetingConsentPanel({
   const scriptStartMutation = useMutation({
     mutationFn: async () =>
       apiRequest("POST", `/api/recall/import/${importId}/consent-script-started`),
-    onSuccess: () => setScriptStarted(true),
+    onSettled: () => setScriptStarted(true),
   });
+
+  // The script shows the moment LegalNote is in, with no extra press. Its start is marked
+  // then, so the consent clip begins no later than the reading.
+  const scriptMarkedRef = useRef(false);
+  useEffect(() => {
+    if (!showPanel || scriptStarted || scriptMarkedRef.current) return;
+    scriptMarkedRef.current = true;
+    scriptStartMutation.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPanel, scriptStarted]);
+
+  // After an answer, show it briefly, then get out of the way.
+  const [declined, setDeclined] = useState(false);
+  const [answerShown, setAnswerShown] = useState(true);
+  const settled = consentDone || declined;
+  useEffect(() => {
+    if (!settled) return;
+    const id = window.setTimeout(() => setAnswerShown(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [settled]);
 
   const consentMutation = useMutation({
     mutationFn: async (consented: boolean) => {
@@ -131,6 +151,7 @@ export function InMeetingConsentPanel({
       });
     },
     onSuccess: (_data, consented) => {
+      if (!consented) setDeclined(true);
       if (consented) {
         setConsentObtained(true);
         setConsentRecordedElapsed(recordingElapsed);
@@ -171,6 +192,19 @@ export function InMeetingConsentPanel({
     : consentRecordedElapsed != null
       ? `Verbal consent confirmed ${formatElapsed(consentRecordedElapsed)} into the recording.`
       : "Verbal consent confirmed.";
+
+  if (settled && !answerShown) return null;
+
+  if (declined && !consentDone) {
+    return (
+      <div className={branded ? "lns-wg lns-done" : "flex items-center gap-2 p-3 bg-muted/40 border rounded-md"} data-testid="alert-consent-declined">
+        <div>
+          {branded ? <b>Consent declined</b> : <p className="text-sm font-medium">Consent declined</p>}
+          <p className={branded ? "lns-sm" : "text-xs text-muted-foreground"}>The refusal is logged and LegalNote is leaving the call.</p>
+        </div>
+      </div>
+    );
+  }
 
   if ((consentObtained || importData?.consentConfirmed) && branded) {
     return (
@@ -228,31 +262,6 @@ export function InMeetingConsentPanel({
 
   const who = isParticipant ? "participant" : "client";
 
-  if (branded && !scriptStarted) {
-    return (
-      <div className="lns-paper lns-consent" data-testid="card-in-meeting-consent">
-        <p className="lns-cap">Consent first</p>
-        <p className="lns-disp">
-          LegalNote is in. <span className="lns-gilt">{isParticipant ? "Give the notice" : "Ask for consent"}</span>
-        </p>
-        <p className="lns-sm">Press as you start reading, so LegalNote knows where consent begins.</p>
-        <button
-          type="button"
-          className="lns-btn lns-btn-esp lns-btn-block"
-          disabled={scriptStartMutation.isPending}
-          onClick={() => scriptStartMutation.mutate()}
-          data-testid="button-start-consent-script"
-        >
-          {scriptStartMutation.isPending ? <Loader2 className="lns-spin" /> : <Mic />}
-          {isParticipant ? "Start participant notice" : "Start consent script"}
-        </button>
-        {scriptStartMutation.isError && (
-          <p className="lns-msg" data-error="1">Couldn&apos;t mark the start. Read the script anyway, then confirm below.</p>
-        )}
-      </div>
-    );
-  }
-
   if (branded) {
     return (
       <div className="lns-paper lns-consent" data-testid="card-in-meeting-consent">
@@ -284,43 +293,6 @@ export function InMeetingConsentPanel({
             {isParticipant ? "Everyone agreed" : "Consented"}
           </button>
         </div>
-      </div>
-    );
-  }
-
-  if (!scriptStarted) {
-    return (
-      <div
-        className={`border-2 border-amber-500/50 bg-amber-500/5 rounded-md space-y-3 ${
-          compact ? "p-3" : "p-4"
-        }`}
-        data-testid="card-in-meeting-consent"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-amber-600 shrink-0" />
-            <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
-              LegalNote is in. {isParticipant ? "Give the participant notice" : "Ask for consent"} first.
-            </p>
-          </div>
-          {keepOnTopButton}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Press this as you start reading, so LegalNote knows where consent begins.
-        </p>
-        <Button
-          className="w-full gap-2"
-          size={compact ? "sm" : "default"}
-          disabled={scriptStartMutation.isPending}
-          onClick={() => scriptStartMutation.mutate()}
-          data-testid="button-start-consent-script"
-        >
-          {scriptStartMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
-          {isParticipant ? "Start participant notice" : "Start consent script"}
-        </Button>
-        {scriptStartMutation.isError && (
-          <p className="text-xs text-destructive">Couldn&apos;t mark the start. Read the script anyway, then confirm below.</p>
-        )}
       </div>
     );
   }
