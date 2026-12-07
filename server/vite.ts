@@ -5,6 +5,7 @@ import { createServer as createViteServer, createLogger } from "vite";
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { nanoid } from "nanoid";
+import { applyPageHead, isIndexableHost, resolvePage, robotsTxt, sitemapXml } from "./seo/pageHead";
 
 const viteLogger = createLogger();
 
@@ -41,6 +42,7 @@ export async function setupVite(app: Express, server: Server) {
   });
 
   app.use(vite.middlewares);
+  registerSeoFiles(app);
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
 
@@ -58,8 +60,12 @@ export async function setupVite(app: Express, server: Server) {
         `src="/src/main.tsx"`,
         `src="/src/main.tsx?v=${nanoid()}"`,
       );
-      const page = await vite.transformIndexHtml(url, template);
-      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+      const html = await vite.transformIndexHtml(url, template);
+      const page = resolvePage(url);
+      res
+        .status(page.status)
+        .set({ "Content-Type": "text/html" })
+        .end(applyPageHead(html, page, { indexableHost: isIndexableHost(req.hostname) }));
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
       next(e);
@@ -76,10 +82,26 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
+  registerSeoFiles(app);
+  app.use(express.static(distPath, { index: false }));
 
-  // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+  // Fall through to index.html, with this page's own head tags and status.
+  const template = fs.readFileSync(path.resolve(distPath, "index.html"), "utf-8");
+  app.use("*", (req, res) => {
+    const page = resolvePage(req.originalUrl);
+    res
+      .status(page.status)
+      .set({ "Content-Type": "text/html; charset=UTF-8", "Cache-Control": "public, max-age=0" })
+      .send(applyPageHead(template, page, { indexableHost: isIndexableHost(req.hostname) }));
+  });
+}
+
+/** robots.txt and sitemap.xml, built from the public page list. */
+function registerSeoFiles(app: Express) {
+  app.get("/robots.txt", (req, res) => {
+    res.type("text/plain").send(robotsTxt({ indexableHost: isIndexableHost(req.hostname) }));
+  });
+  app.get("/sitemap.xml", (_req, res) => {
+    res.type("application/xml").send(sitemapXml());
   });
 }
