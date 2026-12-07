@@ -332,7 +332,7 @@ function renderVals(s: S, m: Motion) {
 
   return {
     ...rsv,
-    rgo: rs === 4 ? 1 : 0,
+    rgo: rs === 5 ? 1 : 0, // step 06: the note is written
     rso: rs === 7 ? 1 : 0,
     rsFill: ((Math.min(6, rs) / 6) * 100).toFixed(1) + "%",
     rsy: rs === 7 ? "0px" : "8px",

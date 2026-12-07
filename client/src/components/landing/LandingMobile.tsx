@@ -66,8 +66,9 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
         </div>
       </header>
       <nav className="lm-links" aria-label="Sections">
+        <a href="#for-solicitors" data-nav="solicitors" className="lv-navpill">For Solicitors</a>
+        <a href="#for-colps" data-nav="colps" className="lv-navpill">For COLPs</a>
         <a href="#how" data-nav="how">How It Works</a>
-        <a href="#features" data-nav="features">Features</a>
         <a href="#pricing" data-nav="pricing">Pricing</a>
         <a href="#security" data-nav="security">Security</a>
       </nav>
@@ -118,8 +119,8 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
       <section className="lm-sec" id="m-security">
         <span className="cap">For COLPs and data protection leads</span>
         <h2 className="hd lm-h2">Your firm answers for client data. <em className="gilt">So here is exactly where it goes.</em></h2>
-        <p className="lm-p">Where client data is held is one of the first questions a careful firm asks of anything new, and it is in every DPA and supplier questionnaire. So we answer it before you ask. Follow one client meeting through LegalNote, city by city: who holds each copy, for how long, and when it is deleted.</p>
-        <div className="wg lm-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written within the UK and EU">
+        <p className="lm-p">Where client data is held is one of the first questions a careful firm asks of new tech, and every DPA asks it too. So we answer it first: follow one client meeting city by city, see where it is processed, by whom, for how long, and when it is deleted.</p>
+        <div className="wg lm-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written by Claude within the UK and EU">
           <svg viewBox="40 120 620 340" aria-hidden="true">
             <defs>
               <linearGradient id="lmLand" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stopColor="#F1E6D3" /><stop offset="1" stopColor="#E7D6BA" /></linearGradient>

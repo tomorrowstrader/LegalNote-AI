@@ -30,7 +30,8 @@ function Desktop({ extra }: { extra: Record<string, unknown> }) {
 function navTarget(name: string, desktop: boolean): number | null {
   const top = (el: Element | null) => (el ? el.getBoundingClientRect().top + window.scrollY : null);
   if (!desktop) {
-    const el = document.getElementById("m-" + name);
+    const id = name === "solicitors" ? "how" : name === "colps" ? "security" : name;
+    const el = document.getElementById("m-" + id);
     return el ? Math.max(0, (top(el) ?? 0) - 72) : null;
   }
   const pz = document.documentElement.clientWidth / 1440;
@@ -42,6 +43,13 @@ function navTarget(name: string, desktop: boolean): number | null {
       if (!m) return null;
       return reduce ? top(document.getElementById("ev-stage"))! - 140 * pz : top(m)! + 3400 * pz;
     }
+    // For Solicitors: the attendance note screen in the hero sequence
+    case "solicitors": {
+      if (!document.getElementById("morph")) return null;
+      return reduce ? top(document.getElementById("ev-stage"))! - 140 * pz : 2850 * pz;
+    }
+    // For COLPs: the data residency map
+    case "colps": { const t = top(document.getElementById("res-sec")); return t === null ? null : t - 72 * pz; }
     case "features": return top(document.getElementById("cmp-sec"));
     case "security": return top(document.getElementById("res-sec"));
     case "pricing": { const t = top(document.getElementById("pricing")); return t === null ? null : t - 40 * pz; }

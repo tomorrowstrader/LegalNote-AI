@@ -130,8 +130,8 @@
 .lnv2 .glassb.dk{background:radial-gradient(circle at 35% 28%,rgba(98,76,60,0.96),rgba(46,34,27,0.94) 52%,rgba(22,15,11,0.96)) padding-box,conic-gradient(from 200deg,#8A6328,#F4DFA6,#B08A45,#FFF3D0,#9A7230,#E6C987,#8A6328) border-box;box-shadow:inset 0 1.5px 0 rgba(255,235,210,0.3),inset 0 -8px 16px rgba(0,0,0,0.45),0 1px 1px rgba(0,0,0,0.5),0 6px 12px -3px rgba(0,0,0,0.5),0 22px 36px -14px rgba(0,0,0,0.75),0 0 44px -8px rgba(230,201,135,0.22)}
 .lnv2 .coinsheen{position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse 62% 46% at 32% 18%,rgba(255,255,255,0.5),rgba(255,255,255,0) 72%);pointer-events:none}
 .lnv2 .glassb.dk .coinsheen{background:radial-gradient(ellipse 62% 46% at 32% 18%,rgba(255,236,206,0.16),rgba(255,236,206,0) 72%)}
-.lnv2 #pg{--rsx:2000px} /* 1950px of held scroll plus 50px for the two-line heading; the section keeps 70px clear below the panel */
-.lnv2 #pg:has(#res-sec[data-rs=still]){--rsx:120px}
+.lnv2 #pg{--rsx:1980px} /* 1950px of held scroll plus 30px for the two-line heading; the section keeps 70px clear below the panel */
+.lnv2 #pg:has(#res-sec[data-rs=still]){--rsx:100px}
 .lnv2 #pg{--cmx:1500px}
 .lnv2 #pg:has(#cmp-sec[data-cm=still]){--cmx:0px}
 .lnv2 .cmpc{clip-path:inset(-4px -4px -4px calc((1 - clamp(0, var(--cmp-p, 1) * 5 - (4 - var(--i)), 1)) * 100%))}
@@ -451,3 +451,17 @@
   .lnv2 .cta::before,.lnv2 .lv-pill::after{animation:none}
   .lnv2 .cta,.lnv2 .cta:hover{transition:none;transform:none}
 }
+
+/* nav pills: For Solicitors, For COLPs (board v108), in the same glass as the other pills */
+.lnv2 .lv-navpill{position:relative;overflow:hidden;isolation:isolate;padding:7px 14px;border-radius:999px;border:1px solid rgba(176,138,69,0.45);background:rgba(255,253,248,0.6);font-weight:500;color:var(--lv-2E221B,#2E221B);backdrop-filter:blur(12px) saturate(160%);-webkit-backdrop-filter:blur(12px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.95),0 3px 10px -6px rgba(74,52,36,0.25);transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s ease}
+.lnv2 .lv-navpill::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(180deg,rgba(255,255,255,0.75) 0%,rgba(255,255,255,0.25) 46%,rgba(255,255,255,0) 54%)}
+.lnv2 .lv-navpill::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(102deg,rgba(255,255,255,0) 42%,rgba(255,255,255,0.85) 50%,rgba(255,255,255,0) 58%) no-repeat;background-size:320% 100%;background-position:100% 0;animation:lnv2-pillsheen 9s cubic-bezier(.45,0,.2,1) infinite 4s}
+.lnv2 .lv-navpill+.lv-navpill::after{animation-delay:4.6s}
+.lnv2 .lv-navpill:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 #FFFFFF,0 6px 14px -6px rgba(74,52,36,0.32)}
+.lnv2 .lm-links{align-items:center}
+.lnv2 .lm-links>a{flex:none}
+.lnv2 .lm-links .lv-navpill{padding:5px 12px}
+.lnv2[data-ln=dark] .lv-navpill{background:rgba(62,46,35,0.6);border-color:rgba(230,201,135,0.4);color:#FBF8F3;box-shadow:inset 0 1px 0 rgba(255,236,200,0.25),0 3px 10px -6px rgba(0,0,0,0.5)}
+.lnv2[data-ln=dark] .lv-navpill::before{background:linear-gradient(180deg,rgba(255,240,215,0.16) 0%,rgba(255,240,215,0.04) 46%,rgba(255,240,215,0) 54%)}
+.lnv2[data-ln=dark] .lv-navpill::after{background-image:linear-gradient(102deg,rgba(255,236,200,0) 42%,rgba(255,236,200,0.28) 50%,rgba(255,236,200,0) 58%)}
+@media (prefers-reduced-motion:reduce){.lnv2 .lv-navpill::after{animation:none}.lnv2 .lv-navpill,.lnv2 .lv-navpill:hover{transition:none;transform:none}}

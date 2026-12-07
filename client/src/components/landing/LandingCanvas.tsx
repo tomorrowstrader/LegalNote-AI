@@ -38,9 +38,10 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
           <div className="gloss">
           </div>
           <img src="/assets/landing/logo.png" alt="LegalNote" style={{ position: "relative", height: "28px", width: "auto", mixBlendMode: "multiply", opacity: "0.9" }} />
-          <div style={{ position: "relative", display: "flex", gap: "38px", fontSize: "14px", letterSpacing: "0.03em" }}>
+          <div style={{ position: "relative", display: "flex", gap: "28px", alignItems: "center", fontSize: "14px", letterSpacing: "0.03em" }}>
+            <a href="#for-solicitors" data-nav="solicitors" className="lv-navpill">For Solicitors</a>
+            <a href="#for-colps" data-nav="colps" className="lv-navpill">For COLPs</a>
             <a href="#how" data-nav="how">How It Works</a>
-            <a href="#features" data-nav="features">Features</a>
             <a href="#pricing" data-nav="pricing">Pricing</a>
             <a href="#security" data-nav="security">Security</a>
           </div>
@@ -596,7 +597,7 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", textAlign: "center" }}>
             <span className="cap">For COLPs and data protection leads</span>
             <h2 className="hd" style={{ fontSize: "54px", lineHeight: "1.04", maxWidth: "1100px" }}>Your firm answers for client data. <em className="gilt">So here is exactly where it goes.</em></h2>
-            <p style={{ margin: "0", maxWidth: "820px", fontSize: "17px", lineHeight: "1.55", color: "var(--lv-5E4C3E,#5E4C3E)" }}>Where client data is held is one of the first questions a careful firm asks of anything new, and it is in every DPA and supplier questionnaire. So we answer it before you ask. Follow one client meeting through LegalNote, city by city: who holds each copy, for how long, and when it is deleted.</p>
+            <p style={{ margin: "0", maxWidth: "1060px", fontSize: "17px", lineHeight: "1.55", color: "var(--lv-5E4C3E,#5E4C3E)" }}>Where client data is held is one of the first questions a careful firm asks of new tech, and every DPA asks it too. So we answer it first: follow one client meeting city by city, see where it is processed, by whom, for how long, and when it is deleted.</p>
           </div>
           <div id="res-wrap" style={{ position: "relative", margin: "30px -20px 0", height: "520px" }}>
             <div id="res-stage" style={{ position: "relative", height: "520px" }}>
@@ -675,10 +676,10 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
                     <span className="rs-node">06</span>
                     <div>
                       <span className="rs-num">UK and EU</span>
-                      <span className="rs-t">Your attendance note is written.</span>
+                      <span className="rs-t">Claude writes your note.</span>
                       <div className="rs-bw" style={{ gridTemplateRows: v.rb5h }}>
                         <div className="rs-b">
-                          <p>Within the UK and EU, with nothing kept where it is written. The note joins the transcript in London.</p>
+                          <p>Claude, Anthropic’s AI, writes your attendance note within the UK and EU and keeps nothing. It joins the transcript in London.</p>
                         </div>
                       </div>
                     </div>
@@ -700,11 +701,11 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
                 </ol>
                 <a href="/sub-processors" className="mono" style={{ alignSelf: "flex-start", margin: "14px 0 0 46px", fontSize: "11.5px", letterSpacing: "0.02em", color: "var(--lv-8A6A4E,#8A6A4E)", borderBottom: "1px solid rgba(176,138,69,0.45)", paddingBottom: "2px" }}>Each provider has a US parent: see our sub-processor list →</a>
               </div>
-              <div id="rs-map" className="wg rs-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written within the UK and EU" style={{ left: "628px", top: "0", width: "660px", height: "570px", transform: "scale(0.912)", transformOrigin: "100% 0" }}>
+              <div id="rs-map" className="wg rs-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written by Claude within the UK and EU" style={{ left: "628px", top: "0", width: "660px", height: "570px", transform: "scale(0.912)", transformOrigin: "100% 0" }}>
                 <div aria-hidden="true" style={{ position: "absolute", inset: "0", borderRadius: "30px", overflow: "hidden" }}>
                   <div style={{ position: "absolute", left: "-50px", top: "-35px", width: "760px", height: "640px", borderRadius: "50%", background: "radial-gradient(closest-side,rgba(230,201,135,0.42),rgba(230,201,135,0.16) 62%,rgba(230,201,135,0))", opacity: v.rgo, transition: "opacity .9s ease" }}>
                   </div>
-                  <span className="mono" style={{ position: "absolute", left: "0", right: "0", top: "30px", textAlign: "center", fontSize: "11px", letterSpacing: "0.2em", color: "var(--lv-8A6A4E,#8A6A4E)", zIndex: "4", opacity: v.rgo, transition: "opacity .9s ease" }}>NOTE WRITING · WITHIN THE UK AND EU</span>
+                  <span className="mono" style={{ position: "absolute", left: "0", right: "0", top: "30px", textAlign: "center", fontSize: "11px", letterSpacing: "0.2em", color: "var(--lv-8A6A4E,#8A6A4E)", zIndex: "4", opacity: v.rgo, transition: "opacity .9s ease" }}>NOTE WRITTEN BY CLAUDE · WITHIN THE UK AND EU</span>
                   <div aria-hidden="true" style={{ position: "absolute", inset: "0", WebkitMaskImage: "radial-gradient(ellipse 80% 76% at 50% 48%,#000 66%,transparent 100%)", maskImage: "radial-gradient(ellipse 80% 76% at 50% 48%,#000 66%,transparent 100%)" }}>
                     <div className="rs-cam">
                       <svg width="660" height="570" viewBox="0 0 660 570" style={{ position: "absolute", left: "0", top: "0", overflow: "visible" }}>
