@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import "@/styles/glass-pill.css";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/Logo";
@@ -140,7 +141,7 @@ export default function SecurityPage() {
             className="text-center max-w-3xl mx-auto"
           >
             <div 
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[hsl(18,50%,92%)] text-[hsl(18,60%,35%)] text-sm font-medium mb-6"
+              className="ln-gloss ln-gloss-soft inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[hsl(18,50%,92%)] text-[hsl(18,60%,35%)] text-sm font-medium mb-6"
               data-testid="badge-security-enterprise"
             >
               <Shield className="w-4 h-4" />
@@ -159,7 +160,7 @@ export default function SecurityPage() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <Button 
                 size="lg"
-                className="bg-[hsl(18,70%,42%)] text-white font-medium"
+                className="ln-gloss bg-[hsl(18,70%,42%)] text-white font-medium px-8 rounded-full"
                 data-testid="button-security-request-access"
                 onClick={handleRequestAccess}
               >
@@ -168,7 +169,7 @@ export default function SecurityPage() {
               <Button 
                 variant="outline"
                 size="lg"
-                className="border-[hsl(30,20%,80%)] dark:border-border text-[hsl(25,25%,25%)] dark:text-foreground"
+                className="ln-gloss ln-gloss-soft border-[hsl(30,20%,80%)] dark:border-border text-[hsl(25,25%,25%)] dark:text-foreground px-8 rounded-full"
                 data-testid="button-security-contact"
                 asChild
               >
@@ -436,7 +437,7 @@ export default function SecurityPage() {
             viewport={{ once: true }}
             className="text-center mb-16"
           >
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[hsl(0,50%,95%)] text-[hsl(0,60%,40%)] text-sm font-medium mb-6">
+            <div className="ln-gloss ln-gloss-soft inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[hsl(0,50%,95%)] text-[hsl(0,60%,40%)] text-sm font-medium mb-6">
               <Trash2 className="w-4 h-4" />
               Data Minimisation
             </div>
@@ -522,7 +523,7 @@ export default function SecurityPage() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <Button 
                 size="lg"
-                className="bg-white text-[hsl(20,30%,10%)] font-medium"
+                className="ln-gloss ln-gloss-soft bg-white text-[hsl(20,30%,10%)] font-medium px-8 rounded-full"
                 data-testid="button-contact-security"
                 asChild
               >
@@ -533,7 +534,7 @@ export default function SecurityPage() {
               </Button>
               <Button 
                 size="lg"
-                className="bg-[hsl(18,70%,42%)] text-white font-medium"
+                className="ln-gloss bg-[hsl(18,70%,42%)] text-white font-medium px-8 rounded-full"
                 data-testid="button-security-cta"
                 onClick={() => setShowLeadMagnetForm(true)}
               >
@@ -663,7 +664,7 @@ export default function SecurityPage() {
         <Button 
           onClick={handleRequestAccess}
           size="lg"
-          className="bg-[hsl(18,70%,42%)] text-white rounded-full shadow-2xl"
+          className="ln-gloss bg-[hsl(18,70%,42%)] text-white rounded-full shadow-2xl"
           data-testid="button-security-floating-cta"
         >
           Request Early Access

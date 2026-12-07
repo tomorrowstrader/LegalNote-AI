@@ -591,7 +591,7 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
           </section>
         </div>
       </div>
-      <section id="res-sec" className="sec" data-rs={v.rsMode} style={{ height: "calc(760px + var(--rsx))" }}>
+      <section id="res-sec" className="sec" data-rs={v.rsMode} style={{ height: "calc(760px + var(--rsx))", paddingBottom: "70px" }}>
         <div id="res-pin" style={{ position: "sticky", top: v.rsTop, height: "810px", paddingTop: "22px", boxSizing: "border-box", transform: `scale(${v.rsSc})`, transformOrigin: "50% 0" }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", textAlign: "center" }}>
             <span className="cap">For COLPs and data protection leads</span>

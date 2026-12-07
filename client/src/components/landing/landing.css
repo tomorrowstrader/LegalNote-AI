@@ -130,8 +130,8 @@
 .lnv2 .glassb.dk{background:radial-gradient(circle at 35% 28%,rgba(98,76,60,0.96),rgba(46,34,27,0.94) 52%,rgba(22,15,11,0.96)) padding-box,conic-gradient(from 200deg,#8A6328,#F4DFA6,#B08A45,#FFF3D0,#9A7230,#E6C987,#8A6328) border-box;box-shadow:inset 0 1.5px 0 rgba(255,235,210,0.3),inset 0 -8px 16px rgba(0,0,0,0.45),0 1px 1px rgba(0,0,0,0.5),0 6px 12px -3px rgba(0,0,0,0.5),0 22px 36px -14px rgba(0,0,0,0.75),0 0 44px -8px rgba(230,201,135,0.22)}
 .lnv2 .coinsheen{position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse 62% 46% at 32% 18%,rgba(255,255,255,0.5),rgba(255,255,255,0) 72%);pointer-events:none}
 .lnv2 .glassb.dk .coinsheen{background:radial-gradient(ellipse 62% 46% at 32% 18%,rgba(255,236,206,0.16),rgba(255,236,206,0) 72%)}
-.lnv2 #pg{--rsx:2000px} /* 1950px of held scroll plus 50px for the two-line heading */
-.lnv2 #pg:has(#res-sec[data-rs=still]){--rsx:50px}
+.lnv2 #pg{--rsx:2000px} /* 1950px of held scroll plus 50px for the two-line heading; the section keeps 70px clear below the panel */
+.lnv2 #pg:has(#res-sec[data-rs=still]){--rsx:120px}
 .lnv2 #pg{--cmx:1500px}
 .lnv2 #pg:has(#cmp-sec[data-cm=still]){--cmx:0px}
 .lnv2 .cmpc{clip-path:inset(-4px -4px -4px calc((1 - clamp(0, var(--cmp-p, 1) * 5 - (4 - var(--i)), 1)) * 100%))}
@@ -325,7 +325,7 @@
 .lnv2 .lm-links{display:flex;gap:22px;overflow-x:auto;padding:14px 24px 0;font-size:13.5px;letter-spacing:0.03em;white-space:nowrap;scrollbar-width:none}
 .lnv2 .lm-links::-webkit-scrollbar{display:none}
 .lnv2 .lm-hero{padding:44px 24px 20px;display:flex;flex-direction:column;gap:18px}
-.lnv2 .lm-hero h1{margin:0;font-size:clamp(40px,10.5vw,64px);line-height:1.02;color:var(--lv-2E221B,#2E221B)}
+.lnv2 .lm-hero h1{margin:0;font-size:clamp(28px,calc(10.7vw - 5.5px),64px);line-height:1.02;color:var(--lv-2E221B,#2E221B)}
 .lnv2 .lm-lead{margin:0;font-size:17px;line-height:1.55;color:var(--lv-5E4C3E,#5E4C3E);max-width:560px}
 .lnv2 .lm-ctas{display:flex;flex-wrap:wrap;align-items:center;gap:14px 18px}
 .lnv2 .lm .cta{height:54px;font-size:15px;padding:0 6px 0 22px;gap:14px}
@@ -401,3 +401,53 @@
 .lnv2 .lm .cta.lm-float .orb{width:38px;height:38px}
 .lnv2 .lm-float[data-on="0"]{opacity:0;transform:translateY(16px);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.lnv2 .lm .cta.lm-float{transition:none}}
+
+/* ---- Glossy glass pills: a glass top half, a crisp rim light and a slow light sweep ---- */
+@keyframes lnv2-sheen{0%,64%{background-position:100% 0,0 0,0 0}86%,100%{background-position:0% 0,0 0,0 0}}
+.lnv2 .cta{overflow:visible}
+.lnv2 .cta::before{
+  background:
+    linear-gradient(102deg,rgba(255,246,228,0) 42%,rgba(255,246,228,0.32) 49%,rgba(255,252,244,0.5) 50%,rgba(255,246,228,0.32) 51%,rgba(255,246,228,0) 58%),
+    linear-gradient(180deg,rgba(255,248,236,0.2) 0%,rgba(255,248,236,0.08) 47%,rgba(255,248,236,0) 52%),
+    radial-gradient(130% 115% at 38% -38%,rgba(255,244,226,0.17) 0%,rgba(255,244,226,0.1) 30%,rgba(255,244,226,0.04) 52%,rgba(255,244,226,0) 70%);
+  background-size:320% 100%,100% 100%,100% 100%;background-repeat:no-repeat;background-position:100% 0,0 0,0 0;
+  box-shadow:inset 0 1px 0 rgba(255,246,228,0.42),inset 0 -1px 0 rgba(230,201,135,0.22);
+  animation:lnv2-sheen 7.5s cubic-bezier(.45,0,.2,1) infinite}
+.lnv2 .cta.cream::before{
+  background:
+    linear-gradient(102deg,rgba(255,255,255,0) 42%,rgba(255,255,255,0.75) 49%,#FFFFFF 50%,rgba(255,255,255,0.75) 51%,rgba(255,255,255,0) 58%),
+    linear-gradient(180deg,rgba(255,255,255,0.7) 0%,rgba(255,255,255,0.25) 47%,rgba(255,255,255,0) 53%),
+    radial-gradient(130% 115% at 38% -38%,rgba(255,255,255,0.85) 0%,rgba(255,255,255,0.45) 32%,rgba(255,255,255,0.12) 55%,rgba(255,255,255,0) 72%);
+  background-size:320% 100%,100% 100%,100% 100%;background-repeat:no-repeat;
+  box-shadow:inset 0 1px 0 #FFFFFF,inset 0 -1px 0 rgba(176,138,69,0.28);animation-delay:1.2s}
+.lnv2 .cta.cog::before{animation-delay:2.4s}
+.lnv2 .cta.sm::before{animation-delay:3.6s}
+.lnv2 .cta>*{position:relative;z-index:1}
+.lnv2 .cta{transition:transform .25s cubic-bezier(.2,.7,.2,1),filter .25s ease}
+.lnv2 .cta:hover{transform:translateY(-1px);filter:brightness(1.06) saturate(1.05)}
+.lnv2 .cta:active{transform:translateY(0);filter:brightness(.98)}
+
+/* glass pills and chips: frosted body, glass top half, rim light */
+.lnv2 .lv-pill,.lnv2 .rs-chip{position:relative;overflow:hidden;isolation:isolate}
+.lnv2 .lv-pill{backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%)}
+.lnv2 .lv-pill::before,.lnv2 .rs-chip::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:linear-gradient(180deg,rgba(255,255,255,0.75) 0%,rgba(255,255,255,0.28) 46%,rgba(255,255,255,0) 54%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.95)}
+.lnv2 .lv-pill::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:linear-gradient(102deg,rgba(255,255,255,0) 42%,rgba(255,255,255,0.8) 50%,rgba(255,255,255,0) 58%) no-repeat;
+  background-size:320% 100%;background-position:100% 0;animation:lnv2-pillsheen 9s cubic-bezier(.45,0,.2,1) infinite 2s}
+@keyframes lnv2-pillsheen{0%,70%{background-position:100% 0}90%,100%{background-position:0% 0}}
+.lnv2 .rs-chip[data-k=kept]{background:linear-gradient(180deg,#4A372B,#2E221B 60%,#241A14);box-shadow:inset 0 0 0 1px rgba(230,201,135,0.35),0 3px 8px -3px rgba(46,34,27,0.5)}
+.lnv2 .rs-chip[data-k=kept]::before{background:linear-gradient(180deg,rgba(255,240,215,0.24) 0%,rgba(255,240,215,0.06) 46%,rgba(255,240,215,0) 54%);box-shadow:inset 0 1px 0 rgba(255,236,200,0.4)}
+.lnv2 .rs-chip[data-k=del],.lnv2 .rs-chip[data-k=time]{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.lnv2 .rs-chip[data-k=del]{background:rgba(255,252,246,0.55)}
+.lnv2[data-ln=dark] .lv-pill::before,.lnv2[data-ln=dark] .rs-chip::before{background:linear-gradient(180deg,rgba(255,240,215,0.16) 0%,rgba(255,240,215,0.04) 46%,rgba(255,240,215,0) 54%);box-shadow:inset 0 1px 0 rgba(255,236,200,0.28)}
+.lnv2[data-ln=dark] .lv-pill::after{background-image:linear-gradient(102deg,rgba(255,236,200,0) 42%,rgba(255,236,200,0.28) 50%,rgba(255,236,200,0) 58%)}
+.lnv2[data-ln=dark] .rs-chip[data-k=kept]{background:linear-gradient(180deg,#F1DCA6,#E6C987 55%,#D2AF68)}
+.lnv2[data-ln=dark] .rs-chip[data-k=kept]::before{background:linear-gradient(180deg,rgba(255,255,255,0.55) 0%,rgba(255,255,255,0.15) 46%,rgba(255,255,255,0) 54%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.7)}
+.lnv2[data-ln=dark] .rs-chip[data-k=del]{background:rgba(60,44,34,0.5)}
+
+@media (prefers-reduced-motion:reduce){
+  .lnv2 .cta::before,.lnv2 .lv-pill::after{animation:none}
+  .lnv2 .cta,.lnv2 .cta:hover{transition:none;transform:none}
+}
