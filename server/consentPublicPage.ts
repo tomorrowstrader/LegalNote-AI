@@ -26,7 +26,7 @@ function pageShell(opts: { title: string; body: string; script?: boolean }): str
   <meta name="robots" content="noindex">
   <title>${escapeHtml(opts.title)}</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/fonts/consent.css">
   <link rel="stylesheet" href="/assets/consent/consent-page.css?v=${ASSET_VERSION}">
 </head>
 <body>

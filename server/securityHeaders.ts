@@ -64,13 +64,12 @@ export function configureSecurityHeaders(app: Express) {
     scriptSrc: isDevelopment 
       ? ["'self'", "'unsafe-inline'", "'unsafe-eval'"] // Vite requires these in dev
       : ["'self'"], // Production: strict
+    // Fonts are self-hosted (client/public/fonts, from scripts/fetch-fonts.mjs) so no
+    // visitor IP goes to Google. Do not add fonts.googleapis.com / fonts.gstatic.com back.
     styleSrc: isDevelopment
-      ? ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"] // Dev allows inline
-      : ["'self'", "https://fonts.googleapis.com"], // Production: no unsafe-inline
-    fontSrc: [
-      "'self'",
-      "https://fonts.gstatic.com",
-    ],
+      ? ["'self'", "'unsafe-inline'"] // Dev allows inline
+      : ["'self'"], // Production: no unsafe-inline
+    fontSrc: ["'self'"],
     imgSrc: [
       "'self'",
       "data:",
