@@ -1645,7 +1645,6 @@ export default function Landing() {
   const showProfessionalServices = false;
   const [showFloatingCTA, setShowFloatingCTA] = useState(false);
   const [showDarkModeHint, setShowDarkModeHint] = useState(false);
-  const [visitorCity, setVisitorCity] = useState<string | null>(null);
   const { scrollY } = useScroll();
   const prefersReducedMotion = useReducedMotion();
   const pricingRef = useRef<HTMLDivElement>(null);
@@ -1670,24 +1669,6 @@ export default function Landing() {
       };
     }
   }, [theme]);
-  
-  // Geo-location - detect visitor's city via IP
-  useEffect(() => {
-    const fetchLocation = async () => {
-      try {
-        const response = await fetch("https://ipapi.co/json/");
-        if (response.ok) {
-          const data = await response.json();
-          if (data.city && data.country_code === "GB") {
-            setVisitorCity(data.city);
-          }
-        }
-      } catch {
-        // Silently fail - geo-location is a nice-to-have
-      }
-    };
-    fetchLocation();
-  }, []);
   
   // Track scroll for sticky nav blur effect, pricing section visibility, and floating CTA
   useEffect(() => {
@@ -2103,22 +2084,6 @@ export default function Landing() {
               >
                 A complaint arrives about advice you gave two years ago. Your notes are sparse, the client remembers differently. With LegalNote, every meeting is captured, consent documented, timestamped and audit-ready.
               </motion.p>
-              
-              {/* Geo-location personalized message */}
-              <AnimatePresence>
-                {visitorCity && (
-                  <motion.p
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.4, delay: 0.5 }}
-                    className="text-sm text-[hsl(18,60%,45%)] mb-4"
-                    data-testid="text-geo-personalized"
-                  >
-                    Be among the first practices in <span className="font-medium">{visitorCity}</span> to give your team relief from documentation fatigue.
-                  </motion.p>
-                )}
-              </AnimatePresence>
               
               {/* CTA Button */}
               <motion.div 
