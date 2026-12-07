@@ -45,6 +45,7 @@ import SupportPage from "@/pages/SupportPage";
 import FirmOverview from "@/pages/FirmOverview";
 import SecurityFeatures from "@/pages/SecurityFeatures";
 import Landing from "@/pages/Landing";
+import Home from "@/pages/Home";
 import CampaignFunnel from "@/pages/CampaignFunnel";
 import SubscribePage from "@/pages/SubscribePage";
 import ShareLinkView from "@/pages/ShareLinkView";
@@ -204,7 +205,9 @@ function Router() {
       <Route path="/invite/accept/:token" component={InviteAccept} />
       <Route path="/oauth/callback" component={OAuthCallback} />
       <Route path="/calendar-sync-confirmation" component={CalendarSyncConfirmation} />
-      <Route path="/landing-preview" component={Landing} />
+      {/* New home page (MainV2 board), viewable while signed in; the previous landing page stays at /landing-old. */}
+      <Route path="/landing-preview" component={Home} />
+      <Route path="/landing-old" component={Landing} />
       <Route path="/start" component={CampaignFunnel} />
       {/* Old public price list retired 29 Nov 2026 (it showed plans that no longer exist); prices are shared after a conversation. */}
       <Route path="/pricing" component={PricingRedirect} />
@@ -236,7 +239,7 @@ function Router() {
       <Route path="/admin" component={AdminDashboard} />
       
       {isLoading || !isAuthenticated ? (
-        <Route path="/" component={Landing} />
+        <Route path="/" component={Home} />
       ) : isAccessPending ? (
         <>
           <Route path="/access-pending" component={AccessPending} />

@@ -1,0 +1,94 @@
+/* Public home page (legalnote.ai, signed out). Built from the MainV2 board on the Claude Design canvas.
+ * The previous landing page is kept at /landing-old. */
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
+import { LandingCanvas } from "@/components/landing/LandingCanvas";
+import { LandingMobile } from "@/components/landing/LandingMobile";
+import { useLandingMotion } from "@/components/landing/useLandingMotion";
+import "@/components/landing/landing.css";
+
+const DESKTOP = "(min-width: 1024px)";
+
+function useIsDesktop() {
+  const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia(DESKTOP).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(DESKTOP);
+    const fn = () => setOn(mq.matches);
+    mq.addEventListener("change", fn);
+    return () => mq.removeEventListener("change", fn);
+  }, []);
+  return on;
+}
+
+function Desktop({ extra }: { extra: Record<string, unknown> }) {
+  const v = useLandingMotion();
+  return <LandingCanvas v={{ ...v, ...extra }} />;
+}
+
+/** Where a nav anchor scrolls to, in document pixels. */
+function navTarget(name: string, desktop: boolean): number | null {
+  const top = (el: Element | null) => (el ? el.getBoundingClientRect().top + window.scrollY : null);
+  if (!desktop) {
+    const el = document.getElementById("m-" + name);
+    return el ? Math.max(0, (top(el) ?? 0) - 72) : null;
+  }
+  const pz = document.documentElement.clientWidth / 1440;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  switch (name) {
+    // the end of the hero sequence, where the screens loop starts
+    case "how": {
+      const m = document.getElementById("morph");
+      if (!m) return null;
+      return reduce ? top(document.getElementById("ev-stage"))! - 140 * pz : top(m)! + 3400 * pz;
+    }
+    case "features": return top(document.getElementById("cmp-sec"));
+    case "security": return top(document.getElementById("res-sec"));
+    case "pricing": { const t = top(document.getElementById("pricing")); return t === null ? null : t - 40 * pz; }
+    default: return null;
+  }
+}
+
+export default function Home() {
+  const [, setLocation] = useLocation();
+  const desktop = useIsDesktop();
+  const [dark, setDark] = useState(false);
+  const { data: offer } = useQuery<{ enabled: boolean }>({ queryKey: ["/api/signup/offer"] });
+  const startHref = offer?.enabled ? "/get-started" : "/talk";
+  const toggleDark = useCallback(() => setDark((d) => !d), []);
+
+  useEffect(() => {
+    const prev = document.title;
+    document.title = "LegalNote | Attendance notes for UK solicitors";
+    return () => { document.title = prev; };
+  }, []);
+
+  // In-page anchors scroll; links to other pages stay inside the app.
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element).closest("a");
+    if (!a) return;
+    const nav = a.getAttribute("data-nav");
+    if (nav && nav !== "start") {
+      const y = navTarget(nav, desktop);
+      if (y === null) return;
+      e.preventDefault();
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: y, behavior: reduce ? "auto" : "smooth" });
+      return;
+    }
+    const href = a.getAttribute("href");
+    if (href && href.startsWith("/") && !a.target) {
+      e.preventDefault();
+      setLocation(href);
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const extra = { startHref, dark, toggleDark };
+  return (
+    <div className="lnv2" data-ln={dark ? "dark" : "light"} onClick={onClick}>
+      {desktop ? <Desktop extra={extra} /> : <LandingMobile v={extra} />}
+    </div>
+  );
+}
