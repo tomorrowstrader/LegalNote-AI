@@ -1,4 +1,4 @@
-/* Glossy glass pills for public pages: a glass top half, a crisp rim light and a slow light sweep.
+/* Glossy glass pills for public pages: a glass top half, a crisp rim light and a slow, soft ripple of light.
    Add .ln-gloss to a pill or button; it keeps the element's own colour underneath.
    .ln-gloss-soft is for light pills and badges, .ln-gloss-still turns the sweep off. */
 .ln-gloss{position:relative;overflow:hidden;isolation:isolate;border-radius:9999px;
@@ -7,20 +7,20 @@
 .ln-gloss::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
   background:linear-gradient(180deg,rgba(255,255,255,0.26) 0%,rgba(255,255,255,0.08) 47%,rgba(255,255,255,0) 53%,rgba(0,0,0,0.04) 100%)}
 .ln-gloss::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
-  background:linear-gradient(102deg,rgba(255,255,255,0) 42%,rgba(255,255,255,0.32) 49%,rgba(255,255,255,0.55) 50%,rgba(255,255,255,0.32) 51%,rgba(255,255,255,0) 58%) no-repeat;
-  background-size:320% 100%;background-position:100% 0;animation:ln-gloss-sheen 7.5s cubic-bezier(.45,0,.2,1) infinite}
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0.029) 26%,rgba(255,255,255,0.088) 38%,rgba(255,255,255,0.16) 50%,rgba(255,255,255,0.088) 62%,rgba(255,255,255,0.029) 74%,rgba(255,255,255,0) 86%,rgba(255,255,255,0) 100%) repeat-x;
+  background-size:200% 100%;background-position:0% 0;animation:ln-gloss-sheen 11s linear infinite}
 .ln-gloss>*{position:relative;z-index:2}
 .ln-gloss:hover{transform:translateY(-1px);filter:brightness(1.06) saturate(1.05)}
 .ln-gloss:active{transform:translateY(0);filter:brightness(.98)}
 .ln-gloss-soft{backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,0.95),inset 0 0 0 1px rgba(176,138,69,0.28),0 4px 14px -6px rgba(74,52,36,0.18)}
 .ln-gloss-soft::before{background:linear-gradient(180deg,rgba(255,255,255,0.75) 0%,rgba(255,255,255,0.28) 46%,rgba(255,255,255,0) 54%)}
-.ln-gloss-soft::after{background-image:linear-gradient(102deg,rgba(255,255,255,0) 42%,rgba(255,255,255,0.85) 50%,rgba(255,255,255,0) 58%);animation-duration:9s;animation-delay:1.5s}
+.ln-gloss-soft::after{background-image:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0.076) 26%,rgba(255,255,255,0.231) 38%,rgba(255,255,255,0.42) 50%,rgba(255,255,255,0.231) 62%,rgba(255,255,255,0.076) 74%,rgba(255,255,255,0) 86%,rgba(255,255,255,0) 100%);animation-duration:14s;animation-delay:-4s}
 .dark .ln-gloss-soft{box-shadow:inset 0 1px 0 rgba(255,236,200,0.3),inset 0 0 0 1px rgba(230,201,135,0.25),0 4px 14px -6px rgba(0,0,0,0.5)}
 .dark .ln-gloss-soft::before{background:linear-gradient(180deg,rgba(255,240,215,0.16) 0%,rgba(255,240,215,0.04) 46%,rgba(255,240,215,0) 54%)}
-.dark .ln-gloss-soft::after{background-image:linear-gradient(102deg,rgba(255,236,200,0) 42%,rgba(255,236,200,0.3) 50%,rgba(255,236,200,0) 58%)}
+.dark .ln-gloss-soft::after{background-image:linear-gradient(100deg,rgba(255,236,200,0) 0%,rgba(255,236,200,0) 14%,rgba(255,236,200,0.018) 26%,rgba(255,236,200,0.055) 38%,rgba(255,236,200,0.1) 50%,rgba(255,236,200,0.055) 62%,rgba(255,236,200,0.018) 74%,rgba(255,236,200,0) 86%,rgba(255,236,200,0) 100%)}
 .ln-gloss-still::after{animation:none;display:none}
-@keyframes ln-gloss-sheen{0%,64%{background-position:100% 0}86%,100%{background-position:0% 0}}
+@keyframes ln-gloss-sheen{from{background-position:200% 0}to{background-position:0% 0}}
 @media (prefers-reduced-motion:reduce){
   .ln-gloss::after{animation:none;display:none}
   .ln-gloss,.ln-gloss:hover{transition:none;transform:none}
