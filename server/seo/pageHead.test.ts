@@ -81,7 +81,9 @@ describe("applyPageHead", () => {
 describe("site copy rules", () => {
   const all = JSON.stringify([PUBLIC_PAGES, resolvePage("/").jsonLd, robotsTxt({ indexableHost: true })]);
   it("never mentions legal advice products, the supplier or a bot", () => {
-    expect(all).not.toMatch(/legal opinion|legal advice|\bbot\b|recall|frankfurt|founding/i);
+    expect(all).not.toMatch(/legal opinion|\bbot\b|recall|frankfurt|founding/i);
+    // "legal advice" may appear only in the disclaimer that LegalNote does not provide it.
+    expect(all.replace(/does not provide legal advice/g, "")).not.toMatch(/legal advice/i);
   });
   it("uses no em dashes or en dashes", () => {
     expect(all).not.toMatch(/[–—]/);
