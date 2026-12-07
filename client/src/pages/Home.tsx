@@ -57,7 +57,45 @@ function navTarget(name: string, desktop: boolean): number | null {
   }
 }
 
+/* What the top of the page needs before it looks finished: its two typefaces and the hero picture. */
+const ARRIVAL_FACES = ["400 1em 'Gilda Display'", "400 1em 'Inter Tight'", "500 1em 'Inter Tight'", "600 1em 'Inter Tight'"];
+const ARRIVAL_PICTURE = "/assets/landing/screen-note-gap.jpg";
+const ARRIVAL_WAIT_MS = 900; // never hold a slow connection back longer than this
+const ARRIVAL_FADE_MS = 550; // matches .lnv2-veil in landing.css
+
+/** A cream veil covers the page until the typefaces and hero picture are in, then lifts in a short soft fade,
+ *  so a visitor sees the finished page arrive once and not the pieces snapping into place. */
+function useArrivalVeil(): "on" | "lifting" | "gone" {
+  const [veil, setVeil] = useState<"on" | "lifting" | "gone">("on");
+  useEffect(() => {
+    let live = true;
+    let gone = 0;
+    let started = false;
+    const lift = () => {
+      if (!live || started) return;
+      started = true;
+      // two frames, so the veil has been painted solid before it starts to fade
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!live) return;
+        setVeil("lifting");
+        gone = window.setTimeout(() => live && setVeil("gone"), ARRIVAL_FADE_MS + 80);
+      }));
+    };
+    const cap = window.setTimeout(lift, ARRIVAL_WAIT_MS);
+    const faces = document.fonts?.load ? ARRIVAL_FACES.map((f) => document.fonts.load(f)) : [];
+    const picture = new Promise<void>((done) => {
+      const img = new Image();
+      img.onload = img.onerror = () => done();
+      img.src = ARRIVAL_PICTURE;
+    });
+    Promise.all([...faces, picture]).then(lift, lift);
+    return () => { live = false; window.clearTimeout(cap); window.clearTimeout(gone); };
+  }, []);
+  return veil;
+}
+
 export default function Home() {
+  const veil = useArrivalVeil();
   const [, setLocation] = useLocation();
   const desktop = useIsDesktop();
   const [dark, setDark] = useState(false);
@@ -97,6 +135,7 @@ export default function Home() {
   return (
     <div className="lnv2" data-ln={dark ? "dark" : "light"} onClick={onClick}>
       {desktop ? <Desktop extra={extra} /> : <LandingMobile v={extra} />}
+      {veil !== "gone" && <div className="lnv2-veil" data-off={veil === "lifting"} aria-hidden="true" />}
     </div>
   );
 }
