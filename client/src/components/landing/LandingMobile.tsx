@@ -120,7 +120,7 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
         <span className="cap">For COLPs and data protection leads</span>
         <h2 className="hd lm-h2">Your firm answers for client data. <em className="gilt">So here is exactly where it goes.</em></h2>
         <p className="lm-p">Where client data is held is one of the first questions a careful firm asks of new tech, and every DPA asks it too. So we answer it first: follow one client meeting city by city, see where it is processed, by whom, for how long, and when it is deleted.</p>
-        <div className="wg lm-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written by Claude within the UK and EU">
+        <div className="wg lm-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written within the UK and EU">
           <svg viewBox="40 120 620 340" aria-hidden="true">
             <defs>
               <linearGradient id="lmLand" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stopColor="#F1E6D3" /><stop offset="1" stopColor="#E7D6BA" /></linearGradient>
@@ -162,7 +162,7 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
               <tr>
                 <th scope="col">What a regulated firm needs</th>
                 <th scope="col" className="lm-cmp-ln">LegalNote</th>
-                {RIVALS.map((k) => <th scope="col" key={k}>{RIVAL_LOGO[k] ? <img src={RIVAL_LOGO[k]} alt={RIVAL_NAMES[k]} className="lm-cmp-logo" /> : RIVAL_NAMES[k]}</th>)}
+                {RIVALS.map((k) => <th scope="col" key={k}>{RIVAL_LOGO[k] ? <img src={RIVAL_LOGO[k]} alt={RIVAL_NAMES[k]} className="lm-cmp-logo" /> : k === "e" ? <span className="lm-cmp-name">{RIVAL_NAMES[k]}<span className="lm-cmp-sub">Now with Claude</span></span> : RIVAL_NAMES[k]}</th>)}
               </tr>
             </thead>
             <tbody>

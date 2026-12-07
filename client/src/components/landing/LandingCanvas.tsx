@@ -676,10 +676,10 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
                     <span className="rs-node">06</span>
                     <div>
                       <span className="rs-num">UK and EU</span>
-                      <span className="rs-t">Claude writes your note.</span>
+                      <span className="rs-t">Your attendance note is written.</span>
                       <div className="rs-bw" style={{ gridTemplateRows: v.rb5h }}>
                         <div className="rs-b">
-                          <p>Claude, Anthropic’s AI, writes your attendance note within the UK and EU and keeps nothing. It joins the transcript in London.</p>
+                          <p>Within the UK and EU, with nothing kept where it is written. The note joins the transcript in London.</p>
                         </div>
                       </div>
                     </div>
@@ -701,11 +701,11 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
                 </ol>
                 <a href="/sub-processors" className="mono" style={{ alignSelf: "flex-start", margin: "14px 0 0 46px", fontSize: "11.5px", letterSpacing: "0.02em", color: "var(--lv-8A6A4E,#8A6A4E)", borderBottom: "1px solid rgba(176,138,69,0.45)", paddingBottom: "2px" }}>Each provider has a US parent: see our sub-processor list →</a>
               </div>
-              <div id="rs-map" className="wg rs-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written by Claude within the UK and EU" style={{ left: "628px", top: "0", width: "660px", height: "570px", transform: "scale(0.912)", transformOrigin: "100% 0" }}>
+              <div id="rs-map" className="wg rs-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written within the UK and EU" style={{ left: "628px", top: "0", width: "660px", height: "570px", transform: "scale(0.912)", transformOrigin: "100% 0" }}>
                 <div aria-hidden="true" style={{ position: "absolute", inset: "0", borderRadius: "30px", overflow: "hidden" }}>
                   <div style={{ position: "absolute", left: "-50px", top: "-35px", width: "760px", height: "640px", borderRadius: "50%", background: "radial-gradient(closest-side,rgba(230,201,135,0.42),rgba(230,201,135,0.16) 62%,rgba(230,201,135,0))", opacity: v.rgo, transition: "opacity .9s ease" }}>
                   </div>
-                  <span className="mono" style={{ position: "absolute", left: "0", right: "0", top: "30px", textAlign: "center", fontSize: "11px", letterSpacing: "0.2em", color: "var(--lv-8A6A4E,#8A6A4E)", zIndex: "4", opacity: v.rgo, transition: "opacity .9s ease" }}>NOTE WRITTEN BY CLAUDE · WITHIN THE UK AND EU</span>
+                  <span className="mono" style={{ position: "absolute", left: "0", right: "0", top: "30px", textAlign: "center", fontSize: "11px", letterSpacing: "0.2em", color: "var(--lv-8A6A4E,#8A6A4E)", zIndex: "4", opacity: v.rgo, transition: "opacity .9s ease" }}>NOTE WRITING · WITHIN THE UK AND EU</span>
                   <div aria-hidden="true" style={{ position: "absolute", inset: "0", WebkitMaskImage: "radial-gradient(ellipse 80% 76% at 50% 48%,#000 66%,transparent 100%)", maskImage: "radial-gradient(ellipse 80% 76% at 50% 48%,#000 66%,transparent 100%)" }}>
                     <div className="rs-cam">
                       <svg width="660" height="570" viewBox="0 0 660 570" style={{ position: "absolute", left: "0", top: "0", overflow: "visible" }}>
@@ -824,7 +824,10 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
               <img src="/assets/landing/logo.png" alt="LegalNote" style={{ height: "27px", width: "auto", justifySelf: "center", mixBlendMode: "multiply", opacity: "0.9" }} />
               <span className="cmpc" style={{ "--i": "0", justifySelf: "stretch", display: "flex", justifyContent: "center", alignItems: "center" } as CSSProperties}>
                 <span style={{ display: "flex", alignItems: "center", gap: "7px" }}>
-                  <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--lv-2E221B,#2E221B)", whiteSpace: "nowrap" }}>Teams Copilot</span>
+                  <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px", lineHeight: "1.2" }}>
+                    <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--lv-2E221B,#2E221B)", whiteSpace: "nowrap" }}>Teams Copilot</span>
+                    <span className="lv-subline" style={{ fontSize: "11px", fontWeight: "500", color: "var(--lv-9C6B43,#9C6B43)", whiteSpace: "nowrap" }}>Now with Claude</span>
+                  </span>
                 </span>
               </span>
               <span className="cmpc" style={{ "--i": "1", justifySelf: "stretch", display: "flex", justifyContent: "center", alignItems: "center" } as CSSProperties}>
