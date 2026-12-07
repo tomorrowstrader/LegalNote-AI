@@ -16,7 +16,11 @@ export const SITE_ORIGIN = "https://legalnote.ai";
 export const INDEXABLE_HOSTS = new Set(["legalnote.ai"]);
 
 const DEFAULT_DESCRIPTION =
-  "LegalNote records client meetings in person and on Teams, Zoom or Google Meet, with consent, and drafts the attendance note for the fee earner to review and adopt.";
+  "For back-to-back client appointments. LegalNote records with consent, in the room or on Teams, Zoom and Google Meet, and has the attendance note ready to adopt.";
+
+/** Plain factual description for structured data, which AI assistants quote. */
+const ABOUT_DESCRIPTION =
+  "LegalNote records client meetings with consent, in the room or on Teams, Zoom and Google Meet, and drafts the attendance note in legal register for the fee earner to review and adopt. It does not provide legal advice.";
 
 export interface PublicPage {
   path: string;
@@ -29,7 +33,7 @@ export interface PublicPage {
 export const PUBLIC_PAGES: PublicPage[] = [
   {
     path: "/",
-    title: "LegalNote | Attendance notes from client meetings, for UK solicitors",
+    title: "LegalNote | Attendance notes from client meetings for UK solicitors",
     description: DEFAULT_DESCRIPTION,
     sitemap: true,
   },
@@ -37,14 +41,14 @@ export const PUBLIC_PAGES: PublicPage[] = [
     path: "/features",
     title: "Features | LegalNote",
     description:
-      "How LegalNote captures a client meeting with consent, transcribes it and drafts the attendance note in your firm's style, ready for the fee earner to review and adopt.",
+      "In the room or on Teams, Zoom and Google Meet: consent comes first, the attendance note is written in legal register, and advice recorded without its reasoning is flagged.",
     sitemap: true,
   },
   {
     path: "/security",
     title: "Security | LegalNote",
     description:
-      "How LegalNote protects client meetings: data stored and processed in UK and EU data centres, encryption, access controls and a tamper-evident audit trail.",
+      "Where client data goes: stored and processed in UK and EU data centres, consent sealed to the file, a tamper-evident audit trail and audio deleted after 7 days.",
     sitemap: true,
   },
   {
@@ -80,13 +84,13 @@ export const PUBLIC_PAGES: PublicPage[] = [
   {
     path: "/talk",
     title: "Book a call | LegalNote",
-    description: "Book a short call to see a LegalNote attendance note made from a role-played client meeting.",
+    description: "Book a short call and see an attendance note made from a role-played client appointment.",
     sitemap: true,
   },
   {
     path: "/get-started",
     title: "Get started | LegalNote",
-    description: "Set up LegalNote for your firm. £149 per fee earner a month.",
+    description: "One price for every firm: £149 per fee earner a month. Cancel in your first month for a full refund.",
     sitemap: true,
   },
 ];
@@ -176,7 +180,7 @@ export function organizationJsonLd() {
     legalName: "LegalNote Technologies Ltd",
     url: `${SITE_ORIGIN}/`,
     logo: `${SITE_ORIGIN}/legalnote-icon.png`,
-    description: DEFAULT_DESCRIPTION,
+    description: ABOUT_DESCRIPTION,
     areaServed: "GB",
   };
 }
@@ -190,7 +194,7 @@ export function softwareJsonLd() {
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: `${SITE_ORIGIN}/`,
-    description: DEFAULT_DESCRIPTION,
+    description: ABOUT_DESCRIPTION,
     audience: { "@type": "BusinessAudience", audienceType: "Solicitors and law firms in the United Kingdom" },
     publisher: { "@id": `${SITE_ORIGIN}/#organization` },
     offers: {
