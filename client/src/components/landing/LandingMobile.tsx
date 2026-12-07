@@ -150,7 +150,7 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
             </li>
           ))}
         </ol>
-        <a href="/sub-processors" className="mono lm-sub">Each provider has a US parent: see our sub-processor list →</a>
+        <a href="/sub-processors" className="mono lm-sub">See our full sub-processor list →</a>
       </section>
 
       <section className="lm-sec" id="m-features">

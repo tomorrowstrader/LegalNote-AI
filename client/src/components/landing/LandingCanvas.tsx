@@ -699,7 +699,7 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
                     <span className="rs-chip" data-k="del">Deleted</span>
                   </li>
                 </ol>
-                <a href="/sub-processors" className="mono" style={{ alignSelf: "flex-start", margin: "14px 0 0 46px", fontSize: "11.5px", letterSpacing: "0.02em", color: "var(--lv-8A6A4E,#8A6A4E)", borderBottom: "1px solid rgba(176,138,69,0.45)", paddingBottom: "2px" }}>Each provider has a US parent: see our sub-processor list →</a>
+                <a href="/sub-processors" className="mono" style={{ alignSelf: "flex-start", margin: "12px 0 0 46px", fontSize: "11.5px", letterSpacing: "0.02em", color: "var(--lv-8A6A4E,#8A6A4E)", borderBottom: "1px solid rgba(176,138,69,0.45)", paddingBottom: "2px" }}>See our full sub-processor list →</a>
               </div>
               <div id="rs-map" className="wg rs-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written within the UK and EU" style={{ left: "628px", top: "0", width: "660px", height: "570px", transform: "scale(0.912)", transformOrigin: "100% 0" }}>
                 <div aria-hidden="true" style={{ position: "absolute", inset: "0", borderRadius: "30px", overflow: "hidden" }}>

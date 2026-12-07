@@ -7,18 +7,18 @@
 .ln-gloss::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
   background:linear-gradient(180deg,rgba(255,255,255,0.26) 0%,rgba(255,255,255,0.08) 47%,rgba(255,255,255,0) 53%,rgba(0,0,0,0.04) 100%)}
 .ln-gloss::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
-  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0.029) 26%,rgba(255,255,255,0.088) 38%,rgba(255,255,255,0.16) 50%,rgba(255,255,255,0.088) 62%,rgba(255,255,255,0.029) 74%,rgba(255,255,255,0) 86%,rgba(255,255,255,0) 100%) repeat-x;
-  background-size:200% 100%;background-position:0% 0;animation:ln-gloss-sheen 11s linear infinite}
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0.064) 36%,rgba(255,255,255,0.192) 43%,rgba(255,255,255,0.32) 50%,rgba(255,255,255,0.192) 57%,rgba(255,255,255,0.064) 64%,rgba(255,255,255,0) 72%,rgba(255,255,255,0) 100%) repeat-x;
+  background-size:200% 100%;background-position:0% 0;animation:ln-gloss-sheen 8s linear infinite}
 .ln-gloss>*{position:relative;z-index:2}
 .ln-gloss:hover{transform:translateY(-1px);filter:brightness(1.06) saturate(1.05)}
 .ln-gloss:active{transform:translateY(0);filter:brightness(.98)}
 .ln-gloss-soft{backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,0.95),inset 0 0 0 1px rgba(176,138,69,0.28),0 4px 14px -6px rgba(74,52,36,0.18)}
 .ln-gloss-soft::before{background:linear-gradient(180deg,rgba(255,255,255,0.75) 0%,rgba(255,255,255,0.28) 46%,rgba(255,255,255,0) 54%)}
-.ln-gloss-soft::after{background-image:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0.076) 26%,rgba(255,255,255,0.231) 38%,rgba(255,255,255,0.42) 50%,rgba(255,255,255,0.231) 62%,rgba(255,255,255,0.076) 74%,rgba(255,255,255,0) 86%,rgba(255,255,255,0) 100%);animation-duration:14s;animation-delay:-4s}
+.ln-gloss-soft::after{background-image:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0.144) 36%,rgba(255,255,255,0.432) 43%,rgba(255,255,255,0.72) 50%,rgba(255,255,255,0.432) 57%,rgba(255,255,255,0.144) 64%,rgba(255,255,255,0) 72%,rgba(255,255,255,0) 100%);animation-duration:10s;animation-delay:-4s}
 .dark .ln-gloss-soft{box-shadow:inset 0 1px 0 rgba(255,236,200,0.3),inset 0 0 0 1px rgba(230,201,135,0.25),0 4px 14px -6px rgba(0,0,0,0.5)}
 .dark .ln-gloss-soft::before{background:linear-gradient(180deg,rgba(255,240,215,0.16) 0%,rgba(255,240,215,0.04) 46%,rgba(255,240,215,0) 54%)}
-.dark .ln-gloss-soft::after{background-image:linear-gradient(100deg,rgba(255,236,200,0) 0%,rgba(255,236,200,0) 14%,rgba(255,236,200,0.018) 26%,rgba(255,236,200,0.055) 38%,rgba(255,236,200,0.1) 50%,rgba(255,236,200,0.055) 62%,rgba(255,236,200,0.018) 74%,rgba(255,236,200,0) 86%,rgba(255,236,200,0) 100%)}
+.dark .ln-gloss-soft::after{background-image:linear-gradient(100deg,rgba(255,236,200,0) 0%,rgba(255,236,200,0) 28%,rgba(255,236,200,0.044) 36%,rgba(255,236,200,0.132) 43%,rgba(255,236,200,0.22) 50%,rgba(255,236,200,0.132) 57%,rgba(255,236,200,0.044) 64%,rgba(255,236,200,0) 72%,rgba(255,236,200,0) 100%)}
 .ln-gloss-still::after{animation:none;display:none}
 @keyframes ln-gloss-sheen{from{background-position:200% 0}to{background-position:0% 0}}
 @media (prefers-reduced-motion:reduce){

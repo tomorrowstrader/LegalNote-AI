@@ -137,11 +137,11 @@
 .lnv2 .cmpc{clip-path:inset(-4px -4px -4px calc((1 - clamp(0, var(--cmp-p, 1) * 5 - (4 - var(--i)), 1)) * 100%))}
 @keyframes lnv2-cmpnudge{0%,100%{transform:translateX(0)}50%{transform:translateX(-5px)}}
 .lnv2 .sec{position:relative;box-sizing:border-box;padding:0 96px}
-.lnv2 .rs-card{position:absolute;left:0;top:0;width:600px;height:520px;border-radius:28px;box-sizing:border-box;padding:24px 30px 22px 28px;display:flex;flex-direction:column;justify-content:center}
+.lnv2 .rs-card{position:absolute;left:0;top:0;width:600px;height:520px;border-radius:28px;box-sizing:border-box;padding:14px 30px 14px 28px;display:flex;flex-direction:column;justify-content:center}
 .lnv2 .rs-ol{position:relative;list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .lnv2 .rs-rail{position:absolute;left:13px;top:22px;bottom:22px;width:2px;border-radius:2px;background:rgba(176,138,69,0.2)}
 .lnv2 .rs-fill{width:100%;border-radius:2px;background:linear-gradient(180deg,#E6C987,#9C6B43);transition:height .6s cubic-bezier(.4,0,.2,1)}
-.lnv2 .rs-li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:18px;align-items:start;padding:5px 0}
+.lnv2 .rs-li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:18px;align-items:start;padding:3px 0}
 .lnv2 .rs-node{position:relative;z-index:1;width:28px;height:28px;margin-top:3px;border-radius:50%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:500;background:#FBF6EC;border:1px solid rgba(176,138,69,0.55);color:#9C6B43;transition:background .45s ease,color .45s ease,box-shadow .45s ease,transform .45s ease,border-color .45s ease}
 .lnv2 .rs-li[data-a=past] .rs-node{background:#2E221B;border-color:#2E221B;color:#E6C987}
 .lnv2 .rs-li[data-a=on] .rs-node{background:radial-gradient(130% 160% at 30% 0%,#FFF6DA 0%,#EBCB82 34%,#C29A52 70%,#9A7230 100%);border-color:rgba(255,246,218,0.9);color:#2E221B;transform:scale(1.14);box-shadow:0 0 0 5px rgba(230,201,135,0.25),0 4px 10px -3px rgba(70,45,25,0.45)}
@@ -157,7 +157,7 @@
 .lnv2 .rs-li[data-a=next] .rs-chip{opacity:0;transform:translateX(6px)}
 .lnv2 .rs-bw{display:grid;transition:grid-template-rows .55s cubic-bezier(.4,0,.2,1)}
 .lnv2 .rs-b{overflow:hidden;min-height:0}
-.lnv2 .rs-b p{margin:7px 0 4px;font-family:'Inter Tight',sans-serif;font-size:15px;line-height:1.55;color:#5E4C3E;max-width:400px}
+.lnv2 .rs-b p{margin:5px 0 2px;font-family:'Inter Tight',sans-serif;font-size:15px;line-height:1.55;color:#5E4C3E;max-width:470px}
 .lnv2 .rs-map{position:absolute;border-radius:30px}
 .lnv2 .rs-cam{position:absolute;left:0;top:0;width:660px;height:570px;transform-origin:0 0;transform:translate(calc(330px - var(--rmx,330) * var(--rmz,1) * 1px),calc(285px - var(--rmy,285) * var(--rmz,1) * 1px)) scale(var(--rmz,1))}
 .lnv2 .rpin{position:absolute;width:0;height:0;z-index:3}
@@ -407,15 +407,15 @@
 .lnv2 .cta{overflow:visible}
 .lnv2 .cta::before{
   background:
-    linear-gradient(100deg,rgba(255,246,228,0) 0%,rgba(255,246,228,0) 14%,rgba(255,246,228,0.023) 26%,rgba(255,246,228,0.072) 38%,rgba(255,246,228,0.13) 50%,rgba(255,246,228,0.072) 62%,rgba(255,246,228,0.023) 74%,rgba(255,246,228,0) 86%,rgba(255,246,228,0) 100%),
+    linear-gradient(100deg,rgba(255,246,228,0) 0%,rgba(255,246,228,0) 28%,rgba(255,246,228,0.06) 36%,rgba(255,246,228,0.18) 43%,rgba(255,246,228,0.3) 50%,rgba(255,246,228,0.18) 57%,rgba(255,246,228,0.06) 64%,rgba(255,246,228,0) 72%,rgba(255,246,228,0) 100%),
     linear-gradient(180deg,rgba(255,248,236,0.2) 0%,rgba(255,248,236,0.08) 47%,rgba(255,248,236,0) 52%),
     radial-gradient(130% 115% at 38% -38%,rgba(255,244,226,0.17) 0%,rgba(255,244,226,0.1) 30%,rgba(255,244,226,0.04) 52%,rgba(255,244,226,0) 70%);
   background-size:200% 100%,100% 100%,100% 100%;background-repeat:repeat-x,no-repeat,no-repeat;background-position:200% 0,0 0,0 0;
   box-shadow:inset 0 1px 0 rgba(255,246,228,0.42),inset 0 -1px 0 rgba(230,201,135,0.22);
-  animation:lnv2-sheen 11s linear infinite}
+  animation:lnv2-sheen 8s linear infinite}
 .lnv2 .cta.cream::before{
   background:
-    linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0.09) 26%,rgba(255,255,255,0.275) 38%,rgba(255,255,255,0.5) 50%,rgba(255,255,255,0.275) 62%,rgba(255,255,255,0.09) 74%,rgba(255,255,255,0) 86%,rgba(255,255,255,0) 100%),
+    linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0.16) 36%,rgba(255,255,255,0.48) 43%,rgba(255,255,255,0.8) 50%,rgba(255,255,255,0.48) 57%,rgba(255,255,255,0.16) 64%,rgba(255,255,255,0) 72%,rgba(255,255,255,0) 100%),
     linear-gradient(180deg,rgba(255,255,255,0.7) 0%,rgba(255,255,255,0.25) 47%,rgba(255,255,255,0) 53%),
     radial-gradient(130% 115% at 38% -38%,rgba(255,255,255,0.85) 0%,rgba(255,255,255,0.45) 32%,rgba(255,255,255,0.12) 55%,rgba(255,255,255,0) 72%);
   background-size:200% 100%,100% 100%,100% 100%;background-repeat:repeat-x,no-repeat,no-repeat;
@@ -434,15 +434,15 @@
   background:linear-gradient(180deg,rgba(255,255,255,0.75) 0%,rgba(255,255,255,0.28) 46%,rgba(255,255,255,0) 54%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,0.95)}
 .lnv2 .lv-pill::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
-  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0.076) 26%,rgba(255,255,255,0.231) 38%,rgba(255,255,255,0.42) 50%,rgba(255,255,255,0.231) 62%,rgba(255,255,255,0.076) 74%,rgba(255,255,255,0) 86%,rgba(255,255,255,0) 100%) repeat-x;
-  background-size:200% 100%;background-position:0% 0;animation:lnv2-pillsheen 14s linear infinite -3s}
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0.144) 36%,rgba(255,255,255,0.432) 43%,rgba(255,255,255,0.72) 50%,rgba(255,255,255,0.432) 57%,rgba(255,255,255,0.144) 64%,rgba(255,255,255,0) 72%,rgba(255,255,255,0) 100%) repeat-x;
+  background-size:200% 100%;background-position:0% 0;animation:lnv2-pillsheen 10s linear infinite -3s}
 @keyframes lnv2-pillsheen{from{background-position:200% 0}to{background-position:0% 0}}
 .lnv2 .rs-chip[data-k=kept]{background:linear-gradient(180deg,#4A372B,#2E221B 60%,#241A14);box-shadow:inset 0 0 0 1px rgba(230,201,135,0.35),0 3px 8px -3px rgba(46,34,27,0.5)}
 .lnv2 .rs-chip[data-k=kept]::before{background:linear-gradient(180deg,rgba(255,240,215,0.24) 0%,rgba(255,240,215,0.06) 46%,rgba(255,240,215,0) 54%);box-shadow:inset 0 1px 0 rgba(255,236,200,0.4)}
 .lnv2 .rs-chip[data-k=del],.lnv2 .rs-chip[data-k=time]{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .lnv2 .rs-chip[data-k=del]{background:rgba(255,252,246,0.55)}
 .lnv2[data-ln=dark] .lv-pill::before,.lnv2[data-ln=dark] .rs-chip::before{background:linear-gradient(180deg,rgba(255,240,215,0.16) 0%,rgba(255,240,215,0.04) 46%,rgba(255,240,215,0) 54%);box-shadow:inset 0 1px 0 rgba(255,236,200,0.28)}
-.lnv2[data-ln=dark] .lv-pill::after{background-image:linear-gradient(100deg,rgba(255,236,200,0) 0%,rgba(255,236,200,0) 14%,rgba(255,236,200,0.018) 26%,rgba(255,236,200,0.055) 38%,rgba(255,236,200,0.1) 50%,rgba(255,236,200,0.055) 62%,rgba(255,236,200,0.018) 74%,rgba(255,236,200,0) 86%,rgba(255,236,200,0) 100%)}
+.lnv2[data-ln=dark] .lv-pill::after{background-image:linear-gradient(100deg,rgba(255,236,200,0) 0%,rgba(255,236,200,0) 28%,rgba(255,236,200,0.044) 36%,rgba(255,236,200,0.132) 43%,rgba(255,236,200,0.22) 50%,rgba(255,236,200,0.132) 57%,rgba(255,236,200,0.044) 64%,rgba(255,236,200,0) 72%,rgba(255,236,200,0) 100%)}
 .lnv2[data-ln=dark] .rs-chip[data-k=kept]{background:linear-gradient(180deg,#F1DCA6,#E6C987 55%,#D2AF68)}
 .lnv2[data-ln=dark] .rs-chip[data-k=kept]::before{background:linear-gradient(180deg,rgba(255,255,255,0.55) 0%,rgba(255,255,255,0.15) 46%,rgba(255,255,255,0) 54%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.7)}
 .lnv2[data-ln=dark] .rs-chip[data-k=del]{background:rgba(60,44,34,0.5)}
@@ -455,7 +455,7 @@
 /* nav pills: For Solicitors, For COLPs (board v108), in the same glass as the other pills */
 .lnv2 .lv-navpill{position:relative;overflow:hidden;isolation:isolate;padding:7px 14px;border-radius:999px;border:1px solid rgba(176,138,69,0.45);background:rgba(255,253,248,0.6);font-weight:500;color:var(--lv-2E221B,#2E221B);backdrop-filter:blur(12px) saturate(160%);-webkit-backdrop-filter:blur(12px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.95),0 3px 10px -6px rgba(74,52,36,0.25);transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s ease}
 .lnv2 .lv-navpill::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(180deg,rgba(255,255,255,0.75) 0%,rgba(255,255,255,0.25) 46%,rgba(255,255,255,0) 54%)}
-.lnv2 .lv-navpill::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0.076) 26%,rgba(255,255,255,0.231) 38%,rgba(255,255,255,0.42) 50%,rgba(255,255,255,0.231) 62%,rgba(255,255,255,0.076) 74%,rgba(255,255,255,0) 86%,rgba(255,255,255,0) 100%) repeat-x;background-size:200% 100%;background-position:0% 0;animation:lnv2-pillsheen 14s linear infinite -6s}
+.lnv2 .lv-navpill::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0.144) 36%,rgba(255,255,255,0.432) 43%,rgba(255,255,255,0.72) 50%,rgba(255,255,255,0.432) 57%,rgba(255,255,255,0.144) 64%,rgba(255,255,255,0) 72%,rgba(255,255,255,0) 100%) repeat-x;background-size:200% 100%;background-position:0% 0;animation:lnv2-pillsheen 10s linear infinite -6s}
 .lnv2 .lv-navpill+.lv-navpill::after{animation-delay:-10s}
 .lnv2 .lv-navpill:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 #FFFFFF,0 6px 14px -6px rgba(74,52,36,0.32)}
 .lnv2 .lm-links{align-items:center}
@@ -463,7 +463,10 @@
 .lnv2 .lm-links .lv-navpill{padding:5px 12px}
 .lnv2[data-ln=dark] .lv-navpill{background:rgba(62,46,35,0.6);border-color:rgba(230,201,135,0.4);color:#FBF8F3;box-shadow:inset 0 1px 0 rgba(255,236,200,0.25),0 3px 10px -6px rgba(0,0,0,0.5)}
 .lnv2[data-ln=dark] .lv-navpill::before{background:linear-gradient(180deg,rgba(255,240,215,0.16) 0%,rgba(255,240,215,0.04) 46%,rgba(255,240,215,0) 54%)}
-.lnv2[data-ln=dark] .lv-navpill::after{background-image:linear-gradient(100deg,rgba(255,236,200,0) 0%,rgba(255,236,200,0) 14%,rgba(255,236,200,0.018) 26%,rgba(255,236,200,0.055) 38%,rgba(255,236,200,0.1) 50%,rgba(255,236,200,0.055) 62%,rgba(255,236,200,0.018) 74%,rgba(255,236,200,0) 86%,rgba(255,236,200,0) 100%)}
+.lnv2[data-ln=dark] .lv-navpill::after{background-image:linear-gradient(100deg,rgba(255,236,200,0) 0%,rgba(255,236,200,0) 28%,rgba(255,236,200,0.044) 36%,rgba(255,236,200,0.132) 43%,rgba(255,236,200,0.22) 50%,rgba(255,236,200,0.132) 57%,rgba(255,236,200,0.044) 64%,rgba(255,236,200,0) 72%,rgba(255,236,200,0) 100%)}
 @media (prefers-reduced-motion:reduce){.lnv2 .lv-navpill::after{animation:none}.lnv2 .lv-navpill,.lnv2 .lv-navpill:hover{transition:none;transform:none}}
 .lnv2 .lm-cmp-name{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.2;white-space:nowrap}
 .lnv2 .lm-cmp-sub{font-size:11px;font-weight:500;color:var(--lv-9C6B43,#9C6B43)}
+/* the chip sits beside the title only, so an open step's text can use the full width and stay within the card */
+.lnv2 #res-pin .rs-li{grid-template-columns:28px minmax(0,1fr)}
+.lnv2 #res-pin .rs-li>.rs-chip{position:absolute;right:0;top:9px;margin-top:0}
