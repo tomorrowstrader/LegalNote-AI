@@ -70,7 +70,7 @@ export const COMPARE: { f: string; l: string; e: Cell; a: Cell; b: Cell; c: Cell
   { f: "Note in legal register", l: "Every note", e: ["n"], a: ["n"], b: ["n"], c: ["n"], d: ["n"] },
   { f: "Flags advice without reasoning", l: "Before filing", e: ["n"], a: ["n"], b: ["n"], c: ["n"], d: ["n"] },
   { f: "Tamper-evident audit trail", l: "Chained, signed", e: ["p", "Admin logs"], a: ["n"], b: ["p", "Enterprise logs"], c: ["n"], d: ["n"] },
-  { f: "Stored and processed in UK and EU data centres", l: "Yes*", e: ["p", "EU boundary"], a: ["n", "US provider"], b: ["p", "EU, Enterprise"], c: ["n", "US"], d: ["n", "No UK/EU"] },
+  { f: "Stays in the UK and EU", l: "Yes*", e: ["p", "EU boundary"], a: ["n", "US provider"], b: ["p", "EU, Enterprise"], c: ["n", "US"], d: ["n", "No UK/EU"] },
   { f: "Court, police station, undertakings", l: "Built in", e: ["n"], a: ["n"], b: ["n"], c: ["n"], d: ["n"] },
 ];
 export const RIVAL_NAMES = { e: "Teams Copilot", a: "Otter", b: "Fireflies", c: "Fathom", d: "Granola" } as const;

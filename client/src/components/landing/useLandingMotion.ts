@@ -84,7 +84,7 @@ class Motion {
     // below the nav (70px), centred in what is left, scaled so the heading, list and map all show
     const room = vh / pz - 70;
     const rsc = Math.min(1, Math.max(0.6, (room - 12) / RS_PIN));
-    const rst = Math.round(70 + Math.max(0, (room - RS_PIN * rsc) / 2));
+    const rst = Math.round(70 + Math.max(0, (room - RS_PIN * rsc) / 2 - 24)); // 24px above centre, never under the nav
     this.setState({ rst, rsc });
     const held = -wrap.getBoundingClientRect().top / pz + rst;
     const s = Math.min(7, Math.max(0, Math.floor((held / RS_HOLD) * 8)));
