@@ -592,11 +592,11 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
         </div>
       </div>
       <section id="res-sec" className="sec" data-rs={v.rsMode} style={{ height: "calc(760px + var(--rsx))" }}>
-        <div id="res-pin" style={{ position: "sticky", top: v.rsTop, height: "760px", paddingTop: "22px", boxSizing: "border-box", transform: `scale(${v.rsSc})`, transformOrigin: "50% 0" }}>
+        <div id="res-pin" style={{ position: "sticky", top: v.rsTop, height: "810px", paddingTop: "22px", boxSizing: "border-box", transform: `scale(${v.rsSc})`, transformOrigin: "50% 0" }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", textAlign: "center" }}>
             <span className="cap">For COLPs and data protection leads</span>
-            <h2 className="hd" style={{ fontSize: "54px", lineHeight: "1.04", maxWidth: "1100px" }}>Every copy of the meeting, <em className="gilt">accounted for.</em></h2>
-            <p style={{ margin: "0", maxWidth: "820px", fontSize: "17px", lineHeight: "1.55", color: "var(--lv-5E4C3E,#5E4C3E)" }}>Where each part of a client meeting is held, for how long, and when it is deleted: the answers your supplier checks need.</p>
+            <h2 className="hd" style={{ fontSize: "54px", lineHeight: "1.04", maxWidth: "1100px" }}>Your firm answers for client data. <em className="gilt">So here is exactly where it goes.</em></h2>
+            <p style={{ margin: "0", maxWidth: "820px", fontSize: "17px", lineHeight: "1.55", color: "var(--lv-5E4C3E,#5E4C3E)" }}>Where client data is held is one of the first questions a careful firm asks of anything new, and it is in every DPA and supplier questionnaire. So we answer it before you ask. Follow one client meeting through LegalNote, city by city: who holds each copy, for how long, and when it is deleted.</p>
           </div>
           <div id="res-wrap" style={{ position: "relative", margin: "30px -20px 0", height: "520px" }}>
             <div id="res-stage" style={{ position: "relative", height: "520px" }}>

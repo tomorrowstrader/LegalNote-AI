@@ -107,7 +107,7 @@ export const RS_STEP_TEXT = [
   { city: "UK and EU", t: "Your attendance note is written.", d: "Within the UK and EU, with nothing kept where it is written. The note joins the transcript in London.", chip: "del", chipT: "Nothing kept" },
   { city: "Day 7", t: "The audio is deleted.", d: "Unless a litigation hold applies. The transcript and note stay on the file.", chip: "del", chipT: "Deleted" },
 ];
-export const RS_HOLD = 1950, RS_PIN = 760, CMP_HOLD = 1500, CMP_PIN = 700;
+export const RS_HOLD = 1950, RS_PIN = 810, CMP_HOLD = 1500, CMP_PIN = 700;
 
 type Pt = [number, number];
 const RS_PT: Record<"F" | "A" | "D" | "L", Pt> = { F: [594, 387.9], A: [476.3, 271], D: [128.9, 220.3], L: [319.7, 315.5] };

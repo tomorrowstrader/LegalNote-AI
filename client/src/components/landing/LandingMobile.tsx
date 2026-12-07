@@ -117,8 +117,8 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
 
       <section className="lm-sec" id="m-security">
         <span className="cap">For COLPs and data protection leads</span>
-        <h2 className="hd lm-h2">Every copy of the meeting, <em className="gilt">accounted for.</em></h2>
-        <p className="lm-p">Where each part of a client meeting is held, for how long, and when it is deleted: the answers your supplier checks need.</p>
+        <h2 className="hd lm-h2">Your firm answers for client data. <em className="gilt">So here is exactly where it goes.</em></h2>
+        <p className="lm-p">Where client data is held is one of the first questions a careful firm asks of anything new, and it is in every DPA and supplier questionnaire. So we answer it before you ask. Follow one client meeting through LegalNote, city by city: who holds each copy, for how long, and when it is deleted.</p>
         <div className="wg lm-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written within the UK and EU">
           <svg viewBox="40 120 620 340" aria-hidden="true">
             <defs>
