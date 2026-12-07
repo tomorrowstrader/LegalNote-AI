@@ -35,6 +35,11 @@
     <meta property="og:image" content="https://legalnote.ai/legalnote-icon.png">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:image" content="https://legalnote.ai/legalnote-icon.png">
+    <!-- The two typefaces every first screen uses (Gilda Display and Inter Tight, Latin), fetched alongside the app
+         so text does not change face after it appears. File names come from scripts/fetch-fonts.mjs: update these
+         two lines if that script is run again. -->
+    <link rel="preload" href="/fonts/f65c1ccd9034f577.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/83d548cd73ef2e03.woff2" as="font" type="font/woff2" crossorigin>
     <link href="/fonts/app.css" rel="stylesheet">
   </head>
   <body>

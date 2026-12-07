@@ -1,7 +1,7 @@
 /* Scroll and timing logic for the desktop home page, ported from the MainV2 board's script.
  * The page is a 1440px canvas scaled to the window (CSS zoom). Scroll drives CSS custom properties
  * directly on the DOM (no re-render per frame); React state only changes at step boundaries. */
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   STEPS, NARR, MOMENTS, COMPARE, compareRow, RS_STEPS, RS_HOLD, RS_PIN, CMP_HOLD, CMP_PIN, rsCam,
   CONV, CONV_TURNS, CONV_W, CONV_END, convY, convSpeak,
@@ -26,7 +26,14 @@ class Motion {
   moCur: number | null = null; moTgt: number | null = 0; moStill: boolean | undefined;
   audio: HTMLAudioElement | null = null;
 
-  constructor(push: (s: S) => void) { this.push = push; }
+  constructor(push: (s: S) => void) {
+    this.push = push;
+    // Size the canvas to the window before the first paint, so it never shows at the wrong scale and then snaps.
+    if (typeof document !== "undefined") {
+      const w = document.documentElement.clientWidth;
+      this.state.pz = w >= 320 ? w / 1440 : 1;
+    }
+  }
   setState(p: Partial<S>) {
     let changed = false;
     for (const k in p) if ((this.state as any)[k] !== (p as any)[k]) { changed = true; break; }
@@ -385,7 +392,8 @@ export function useLandingMotion() {
   const ref = useRef<Motion | null>(null);
   if (!ref.current) ref.current = new Motion(() => force((n) => n + 1));
   const m = ref.current;
-  useEffect(() => {
+  // Layout effect: scroll position and scale are read before the first paint, not one frame after it.
+  useLayoutEffect(() => {
     m.mount();
     return () => m.unmount();
   }, [m]);

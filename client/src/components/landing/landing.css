@@ -470,3 +470,7 @@
 /* the chip sits beside the title only, so an open step's text can use the full width and stay within the card */
 .lnv2 #res-pin .rs-li{grid-template-columns:28px minmax(0,1fr)}
 .lnv2 #res-pin .rs-li>.rs-chip{position:absolute;right:0;top:9px;margin-top:0}
+/* First arrival: a veil the colour of the page lifts once the typefaces and hero picture are in (see useArrivalVeil in Home.tsx). */
+.lnv2-veil{position:fixed;inset:0;z-index:9999;background:#FBF8F3;opacity:1;pointer-events:none;transition:opacity .55s ease}
+.lnv2-veil[data-off="true"]{opacity:0}
+@media (prefers-reduced-motion:reduce){.lnv2-veil{transition:none}}
