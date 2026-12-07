@@ -1,7 +1,7 @@
 {
   "name": "LegalNote",
   "short_name": "LegalNote",
-  "description": "Professional attendance notes and legal opinions from meeting recordings. Secure, GDPR-aligned documentation for solicitors.",
+  "description": "LegalNote records client meetings in person and on Teams, Zoom or Google Meet, with consent, and drafts the attendance note for the fee earner to review and adopt.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
