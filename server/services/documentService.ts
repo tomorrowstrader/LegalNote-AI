@@ -29,6 +29,7 @@ import { normalizeAttendanceSectionLabels } from '@shared/attendanceNoteFormat';
 import { enrichContentWithGapEvidence, suppressStatedReasoningGaps } from '@shared/reasoningGapEvidence';
 import { insertPaymentSafetySection, resolvePaymentSafetyNotice } from '@shared/paymentSafety';
 import { findReleaseBlockers } from "./documentGovernanceGate";
+import { withholdSecurityDetails } from "@shared/securityDetails";
 
 /**
  * Post-process document content to ensure known section headings are bold.
@@ -1423,6 +1424,20 @@ List each distinct defect once. Never repeat a statement. Never restate the same
    * too, the note is held by failing the job, so no broken version is ever shown.
    */
   private async generateDocument(
+    systemPrompt: string,
+    userPrompt: string,
+    revision?: DocumentRevisionContext,
+  ): Promise<DocumentGenerationResult> {
+    const result = await this.generateReleasableDocument(systemPrompt, userPrompt, revision);
+    // Security details (PINs, card and account numbers, passwords) never belong in a
+    // note. Deterministic and instant; content without them is returned untouched.
+    const guarded = withholdSecurityDetails(result.content);
+    if (guarded.withheld.length === 0) return result;
+    console.warn(`[DOCUMENT_GOVERNANCE] Security details withheld from document: ${Array.from(new Set(guarded.withheld)).join(', ')}`);
+    return { ...result, content: guarded.content };
+  }
+
+  private async generateReleasableDocument(
     systemPrompt: string,
     userPrompt: string,
     revision?: DocumentRevisionContext,

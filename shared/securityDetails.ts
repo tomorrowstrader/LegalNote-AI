@@ -120,3 +120,34 @@ export function findSecurityDetails(
   });
   return out;
 }
+
+const WITHHELD_TEXT: Record<SecurityDetailKind, string> = {
+  card: "[card number not recorded]",
+  sort_code: "[sort code not recorded]",
+  account_number: "[account number not recorded]",
+  pin_or_code: "[code not recorded]",
+  password: "[password not recorded]",
+  ni_number: "[National Insurance number not recorded]",
+};
+
+/**
+ * Last line of defence for generated documents (attendance notes, letters): any
+ * security detail that reaches the output is replaced by a short marker saying it
+ * was not recorded, so the solicitor sees that something was withheld.
+ *
+ * Deterministic and fast (a few regular expressions, no AI call), and it changes
+ * nothing when no security detail is present, so normal notes are untouched.
+ */
+export function withholdSecurityDetails(content: string): { content: string; withheld: SecurityDetailKind[] } {
+  if (!content) return { content, withheld: [] };
+  const found = findInText(content);
+  if (found.length === 0) return { content, withheld: [] };
+  let out = "";
+  let cursor = 0;
+  for (const f of found) {
+    out += content.slice(cursor, f.textStart) + WITHHELD_TEXT[f.kind];
+    cursor = f.textEnd;
+  }
+  out += content.slice(cursor);
+  return { content: out, withheld: found.map((f) => f.kind) };
+}
