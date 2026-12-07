@@ -90,7 +90,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   {
     path: "/get-started",
     title: "Get started | LegalNote",
-    description: "One price for every firm: £149 per fee earner a month. Cancel in your first month for a full refund.",
+    description: "One price for every firm: £149 per fee earner a month.",
     sitemap: true,
   },
 ];
