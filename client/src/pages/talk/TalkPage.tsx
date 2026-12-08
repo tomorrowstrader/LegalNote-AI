@@ -119,7 +119,7 @@ export default function TalkPage() {
           <HostCard>
             <p className="lnb-sm">
               I've spent my career in technology inside law firms and regulated institutions, including Clifford Chance,
-              Coutts and Lloyd's of London. I'm not a solicitor, so I'll ask how your process works rather than tell you
+              Charles Russell Speechlys, Coutts and Lloyd's of London. I'm not a solicitor, so I'll ask how your process works rather than tell you
               how to run it.
             </p>
           </HostCard>
