@@ -24,7 +24,7 @@ import DisplayNameOnboarding from "@/components/DisplayNameOnboarding";
 import IntegrationsOnboarding from "@/components/IntegrationsOnboarding";
 import OnboardingTour from "@/components/OnboardingTour";
 import { UpcomingMeetingPrompt } from "@/components/UpcomingMeetingPrompt";
-import { RecordingRecoveryModal, useRecordingRecovery } from "@/components/RecordingRecoveryModal";
+import { RecordingRescue } from "@/components/RecordingRescue";
 import { VideoBotRecoveryModal, useVideoBotRecovery } from "@/components/VideoBotRecoveryModal";
 import Dashboard from "@/pages/Dashboard";
 import Capture from "@/pages/Capture";
@@ -296,11 +296,8 @@ function AuthenticatedAppContent() {
   const { isFocusMode } = useFocusMode();
   const [restartTourTrigger, setRestartTourTrigger] = useState(0);
   const [location] = useLocation();
-  const { showRecoveryModal, setShowRecoveryModal } = useRecordingRecovery(
-    !isLoading && hasAppAccess,
-  );
   const { showVideoBotRecovery, setShowVideoBotRecovery } = useVideoBotRecovery(
-    !isLoading && hasAppAccess && !showRecoveryModal,
+    !isLoading && hasAppAccess,
   );
   useCaptureShortcut();
   useQuickRecordShortcut();
@@ -323,7 +320,7 @@ function AuthenticatedAppContent() {
   const isNotesPopout = isMeetingNotesPopoutRoute(location) || isMeetingStripRoute(location);
   const isOAuthPopup = isCalendarOAuthPopupWindow();
   const hideAppChrome = isChromelessPublicRoute || isNotesPopout || isFocusMode || isOAuthPopup;
-  const recoveryBlocking = showRecoveryModal || showVideoBotRecovery;
+  const recoveryBlocking = showVideoBotRecovery;
   const showAppChrome = !isLoading && hasAppAccess && !hideAppChrome;
 
   // Stray OAuth popup that landed on a full app route (e.g. Settings after
@@ -398,10 +395,7 @@ function AuthenticatedAppContent() {
         <UpcomingMeetingPrompt blocked={recoveryBlocking} />
       )}
       {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && (
-        <RecordingRecoveryModal
-          open={showRecoveryModal}
-          onOpenChange={setShowRecoveryModal}
-        />
+        <RecordingRescue enabled={!isOAuthPopup} />
       )}
       {!isLoading && hasAppAccess && !isChromelessPublicRoute && !isNotesPopout && (
         <VideoBotRecoveryModal

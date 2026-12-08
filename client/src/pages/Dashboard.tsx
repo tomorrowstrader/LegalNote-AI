@@ -1,4 +1,6 @@
 import { ParkedRecordingsCard } from "@/components/ParkedRecordingsCard";
+import { InterruptedRecordingsCard, INTERRUPTED_RECORDINGS_CARD_ID } from "@/components/InterruptedRecordingsCard";
+import { useInterruptedRecordings } from "@/hooks/useInterruptedRecordings";
 import { DashboardPenLink } from "@/components/ink/PenBadge";
 import { UnfiledPagesCard } from "@/components/ink/UnfiledPagesCard";
 import { FirstRunChecklist } from "@/components/FirstRunChecklist";
@@ -195,6 +197,9 @@ export default function Dashboard() {
     }
     return "All caught up today";
   }, [productivityStats, attentionStats]);
+
+  const { data: interruptedRecordings } = useInterruptedRecordings();
+  const interruptedCount = Array.isArray(interruptedRecordings) ? interruptedRecordings.length : 0;
 
   const needsAttention = useMemo(() => {
     if (!cases) return { overdue: [], awaitingReviewLong: [], allClear: true };
@@ -557,12 +562,24 @@ export default function Dashboard() {
         </div>
 
         {/* Needs Attention Notification Bar */}
-        {!needsAttention.allClear && (
+        {(!needsAttention.allClear || interruptedCount > 0) && (
           <div className="mb-6 flex items-center gap-2 flex-wrap text-sm">
             <span className="ln-cap flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
               Needs attention
             </span>
+            {interruptedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => document.getElementById(INTERRUPTED_RECORDINGS_CARD_ID)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 hover-elevate"
+                aria-label={`Show ${interruptedCount} interrupted ${interruptedCount === 1 ? "recording" : "recordings"} to recover`}
+                data-testid="attention-interrupted-recordings"
+              >
+                <Mic className="w-3.5 h-3.5" />
+                <span className="font-medium">{interruptedCount} interrupted {interruptedCount === 1 ? "recording" : "recordings"}</span>
+              </button>
+            )}
             {needsAttention.overdue.length > 0 && (
               <button
                 type="button"
@@ -650,6 +667,9 @@ export default function Dashboard() {
             )}
           </div>
         )}
+
+        {/* Recordings cut off and not recovered automatically */}
+        <InterruptedRecordingsCard />
 
         {/* Quick Records set aside with "File later" */}
         <ParkedRecordingsCard />

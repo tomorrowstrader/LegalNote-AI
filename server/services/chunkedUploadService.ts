@@ -5,6 +5,7 @@ import { applyObjectLegalHoldForNewRecording } from "./litigationHoldObjectLockS
 import { preserveConsentSegmentFromBuffer } from "./consentSegmentService";
 import { db } from "../db";
 import { recordingSessions } from "@shared/schema";
+import { EMPTY_SERVER_SESSION_CANCEL_MS, serverSessionHasAudio } from "@shared/recordingRecovery";
 import { eq, and, lt, or } from "drizzle-orm";
 
 interface ChunkMetadata {
@@ -504,6 +505,22 @@ export class ChunkedUploadService {
     durationSeconds: number;
   }[]> {
     try {
+      // Close sessions that never received audio and have sat empty for a week.
+      // Not sooner: another device may still hold the audio and upload it.
+      await db.update(recordingSessions)
+        .set({ status: "cancelled" })
+        .where(
+          and(
+            eq(recordingSessions.userId, userId),
+            eq(recordingSessions.chunksReceived, 0),
+            lt(recordingSessions.lastActivityAt, new Date(Date.now() - EMPTY_SERVER_SESSION_CANCEL_MS)),
+            or(
+              eq(recordingSessions.status, "active"),
+              eq(recordingSessions.status, "interrupted")
+            )
+          )
+        );
+
       const sessions = await db.select()
         .from(recordingSessions)
         .where(
@@ -516,7 +533,8 @@ export class ChunkedUploadService {
           )
         );
 
-      return sessions.map(session => ({
+      // A session with no audio holds nothing to recover, so it is never listed.
+      return sessions.filter(serverSessionHasAudio).map(session => ({
         id: session.id,
         caseId: session.caseId,
         status: session.status,

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { indexedDBBackup } from "@/lib/indexedDBBackup";
+import { beatLiveRecording, endLiveRecording } from "@/lib/recordingRescue";
 import { useBeforeUnloadWarning } from "@/hooks/useBeforeUnloadWarning";
 
 const CHUNK_INTERVAL_MS = 10000;
@@ -761,6 +762,19 @@ export function useChunkedRecording(options: UseChunkedRecordingOptions = {}): U
     },
     [duration, clearLocalSession, onError, ensureCloudSynced],
   );
+
+  // Tell other tabs this recording is still in hand (recording, paused, or stopped
+  // but not yet saved), so the interrupted-recording pass leaves it alone.
+  useEffect(() => {
+    if (!localBackupSessionId) return;
+    const ids = [localBackupSessionId, chunkSessionId];
+    beatLiveRecording(ids);
+    const timer = window.setInterval(() => beatLiveRecording(ids), 20_000);
+    return () => {
+      window.clearInterval(timer);
+      endLiveRecording(ids);
+    };
+  }, [localBackupSessionId, chunkSessionId]);
 
   useEffect(() => {
     return () => {

@@ -22,6 +22,8 @@ interface StoredSession {
   lastActivityAt: Date;
   chunksStored: number;
   status: 'active' | 'interrupted' | 'completed' | 'recovered';
+  /** The server session this device copy was uploaded to, when it had none of its own. */
+  cloudSessionId?: string;
 }
 
 class IndexedDBBackup {
@@ -202,6 +204,27 @@ class IndexedDBBackup {
         resolve(interrupted);
       };
       request.onerror = () => reject(request.error);
+    });
+  }
+
+  async setCloudSessionId(sessionId: string, cloudSessionId: string): Promise<void> {
+    await this.dbReady;
+    if (!this.db) return;
+
+    return new Promise((resolve, reject) => {
+      const transaction = this.db!.transaction([SESSIONS_STORE], 'readwrite');
+      const store = transaction.objectStore(SESSIONS_STORE);
+
+      const request = store.get(sessionId);
+      request.onsuccess = () => {
+        const session = request.result as StoredSession | undefined;
+        if (session) {
+          session.cloudSessionId = cloudSessionId;
+          store.put(session);
+        }
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
     });
   }
 
