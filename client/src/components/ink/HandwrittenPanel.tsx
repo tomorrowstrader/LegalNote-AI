@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatAudioSecond, inkApi, type InkPageView } from "@/lib/ink";
-import { INK_EVIDENCE_LABELS, INK_SOURCE_LABELS, struckParts, type InkLine } from "@shared/ink";
+import { INK_EVIDENCE_LABELS, INK_EVIDENCE_SHORT, INK_SOURCE_LABELS, struckParts, type InkLine } from "@shared/ink";
 
 export function inkSessionKey(caseId: string, sessionId: string) {
   return [`/api/cases/${caseId}/sessions/${sessionId}/ink`];
@@ -117,8 +117,8 @@ function PageCard({
         )}
         <p className="text-xs text-muted-foreground mt-2 flex items-start gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-          <span>
-            {INK_SOURCE_LABELS[page.source]}. {page.evidence ? INK_EVIDENCE_LABELS[page.evidence] : ""}
+          <span title={page.evidence ? INK_EVIDENCE_LABELS[page.evidence] : undefined}>
+            {INK_SOURCE_LABELS[page.source]}. {page.evidence ? `${INK_EVIDENCE_SHORT[page.evidence]}.` : ""}
             {page.contentHash ? ` Sealed (${page.contentHash.slice(0, 10)}…).` : ""}
           </span>
         </p>

@@ -118,6 +118,14 @@ export const INK_EVIDENCE_LABELS: Record<InkEvidence, string> = {
   untimed: "Photographed page. No writing times.",
 };
 
+/** The short line shown on a page in lists and panels. The full wording above is the hover text. */
+export const INK_EVIDENCE_SHORT: Record<InkEvidence, string> = {
+  received_live: "Received by LegalNote as it was written",
+  pen_clock_checked: "Written away from LegalNote",
+  pen_clock_unverified: "Written away from LegalNote. Pen time not checked",
+  untimed: "Photographed page",
+};
+
 export const INK_SOURCE_LABELS: Record<InkSource, string> = {
   stylus: "Stylus",
   photo: "Photographed page",

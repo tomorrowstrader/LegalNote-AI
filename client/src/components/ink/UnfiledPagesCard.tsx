@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { inkApi, type InkPageView } from "@/lib/ink";
-import { INK_EVIDENCE_LABELS, INK_SOURCE_LABELS, struckParts } from "@shared/ink";
+import { INK_EVIDENCE_LABELS, INK_EVIDENCE_SHORT, INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { RECORDING_TYPE_LABELS, type Case, type RecordingType } from "@shared/schema";
 
 const UNFILED_KEY = ["/api/ink/unfiled"];
@@ -165,9 +165,9 @@ export function UnfiledPagesCard() {
             )}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium truncate">{plainFirstLine(page) || INK_SOURCE_LABELS[page.source]}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5" title={page.evidence ? INK_EVIDENCE_LABELS[page.evidence] : undefined}>
                 {page.firstWrittenAt ? `Written ${format(new Date(page.firstWrittenAt), "d MMM yyyy, HH:mm")} · ` : `Added ${format(new Date(page.createdAt), "d MMM yyyy, HH:mm")} · `}
-                {page.evidence ? INK_EVIDENCE_LABELS[page.evidence] : ""}
+                {page.evidence ? INK_EVIDENCE_SHORT[page.evidence] : ""}
               </p>
               {suggestionText(page) && (
                 <p className="text-xs text-foreground/80 mt-0.5" data-testid={`text-ink-suggestion-${page.id}`}>
