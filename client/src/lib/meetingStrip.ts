@@ -110,7 +110,7 @@ export function openMeetingStripOnTop(owner: "bot" | "pen" = "bot"): Promise<boo
       wait.setAttribute("data-testid", "meeting-strip-waiting");
       wait.innerHTML =
         "<strong>LegalNote</strong><p>Catching up with your meeting. LegalNote is still in the call.</p>" +
-        "<p>If this stays blank, close this window and press <em>Keep LegalNote beside meeting</em> in LegalNote.</p>";
+        "<p>If this stays blank, close this window and press <em>Write or type notes beside the meeting</em> in LegalNote.</p>";
       win.document.body.appendChild(wait);
       win.addEventListener("pagehide", () => setStripWindow(null), { once: true });
       setStripWindow(win);

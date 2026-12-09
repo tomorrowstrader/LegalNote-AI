@@ -20,7 +20,7 @@ export function PenConnectButton({ small }: { small?: boolean }) {
     <button
       type="button"
       className={`lnw-btn${small ? " lnw-btn-sm" : ""}`}
-      onClick={() => void penSession.connect()}
+      onClick={(e) => void penSession.connect(e.view as unknown as Window | null)}
       disabled={!pen.supported || pen.phase === "loading" || pen.phase === "picking"}
       data-testid="button-pen-connect"
     >

@@ -131,7 +131,7 @@ export function DashboardPenLink() {
   return (
     <button
       type="button"
-      onClick={() => void penSession.connect()}
+      onClick={(e) => void penSession.connect(e.view as unknown as Window | null)}
       disabled={pen.phase === "loading" || pen.phase === "picking"}
       className="text-xs text-muted-foreground flex items-center gap-1"
       data-testid="button-connect-pen-dashboard"

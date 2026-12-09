@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLiveBotSessionOptional } from "@/contexts/LiveBotSessionContext";
 import { useJoinWithLegalNote } from "@/hooks/useJoinWithLegalNote";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -54,14 +55,24 @@ interface ActivePrompt {
   offset: PromptOffset;
 }
 
+const BOT_DONE = new Set(["done", "failed", "call_ended", "recording_done", "fatal", "left_user_cancelled", "left_consent_declined"]);
+
+/** LegalNote is already on its way in, waiting or in this meeting: no reminder needed. */
+function legalNoteAlreadyIn(meeting: ScheduledMeeting, liveMeetingUrl: string | null): boolean {
+  const status = (meeting.botStatus ?? "").trim();
+  if (status && !BOT_DONE.has(status)) return true;
+  return !!liveMeetingUrl && !!meeting.meetingUrl && meeting.meetingUrl === liveMeetingUrl;
+}
+
 /** Exported for unit tests. */
 export function pickActivePrompt(
   meetings: ScheduledMeeting[] | undefined,
   now: number,
+  liveMeetingUrl: string | null = null,
 ): ActivePrompt | null {
   if (!meetings?.length) return null;
 
-  const scheduled = meetings.filter((m) => m.status === "scheduled");
+  const scheduled = meetings.filter((m) => m.status === "scheduled" && !legalNoteAlreadyIn(m, liveMeetingUrl));
 
   for (const meeting of scheduled) {
     const msUntil = new Date(meeting.startTime).getTime() - now;
@@ -124,7 +135,14 @@ export function UpcomingMeetingPrompt({ blocked = false }: { blocked?: boolean }
     return () => evtSource.close();
   }, []);
 
-  const active = useMemo(() => pickActivePrompt(meetings, now), [meetings, now]);
+  // A meeting LegalNote is already in (joined from the card, say) gets no "Meeting starting".
+  const liveBot = useLiveBotSessionOptional();
+  const livePhase = liveBot?.phase;
+  const liveMeetingUrl =
+    liveBot?.session && (livePhase === "joining" || livePhase === "waiting" || livePhase === "recording")
+      ? liveBot.session.meetingUrl ?? null
+      : null;
+  const active = useMemo(() => pickActivePrompt(meetings, now, liveMeetingUrl), [meetings, now, liveMeetingUrl]);
 
   useEffect(() => {
     setSuppressed(false);

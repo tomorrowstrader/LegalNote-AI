@@ -444,7 +444,7 @@ export function LiveBotSessionIndicator() {
           {notesActive && stripWindow && stripIsBot ? (
             <div className="space-y-2 px-4 pb-4" data-testid="live-bot-strip-open">
               <p className="text-xs leading-relaxed text-muted-foreground">
-                The LegalNote strip is beside your meeting, with the consent step and the flag buttons.
+                Your notes window is open over the call: pen, typed notes, consent and flags.
               </p>
               <ControlCenterActionButton variant="outline" onClick={closeMeetingStrip} data-testid="button-close-meeting-strip">
                 Bring it back here
@@ -458,8 +458,11 @@ export function LiveBotSessionIndicator() {
                   onClick={handleOpenStrip}
                   data-testid="button-open-meeting-strip"
                 >
-                  Keep LegalNote beside meeting
+                  Write or type notes beside the meeting
                 </ControlCenterActionButton>
+                <p className="-mt-1 text-xs leading-relaxed text-muted-foreground" data-testid="text-open-strip-hint">
+                  Opens a small window over your call: handwrite with your pen, type a quick note, or both.
+                </p>
                 {/* The consent script and buttons, wherever the solicitor is in the app. */}
                 {consentInMeeting && (
                   <div data-testid="live-bot-consent-step">

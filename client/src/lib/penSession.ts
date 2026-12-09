@@ -16,6 +16,9 @@ import {
 } from "@/lib/pen";
 import { MAX_STROKES_PER_BATCH, ncodeToPage } from "@shared/ink";
 
+/** The pen's Bluetooth services, as the NeoLAB library's own chooser filters on them. */
+const PEN_CHOOSER_FILTERS = [{ services: [0x19f1] }, { services: ["4f99f138-9d53-5bfa-9e50-b147491afe68"] }];
+
 /**
  * The smartpen for the whole app, not one page: connected once, it stays connected while the
  * fee earner moves around LegalNote (the header badge, the meeting strip and the write page all
@@ -807,8 +810,11 @@ class PenSession {
   };
 
   // ---- actions ----
-  async connect() {
+  /** `from` is the window that was clicked: the meeting strip is a window of its own. */
+  async connect(from?: Window | null) {
     if (!bluetoothAvailable() || this.state.phase === "loading" || this.state.phase === "picking") return;
+    const fromStrip = !!from && from !== window;
+    const bluetooth = fromStrip ? ((from as Window & { navigator: Navigator }).navigator as Navigator & { bluetooth?: unknown }).bluetooth : undefined;
     this.set({ phase: "loading" });
     try {
       const s = await loadPenSdk();
@@ -828,11 +834,28 @@ class PenSession {
         }
       }, BATTERY_POLL_MS);
       this.set({ phase: "picking" });
-      await s.PenHelper.scanPen();
-      // scanPen returns once the chooser closes; if no pen connected, go back to the start.
+      // The chooser is opened here rather than by the pen library's scanPen (kept unmodified),
+      // so it can use the clicked window's Bluetooth and a refusal is reported, not swallowed.
+      type Bt = { getAvailability(): Promise<boolean>; requestDevice(o: unknown): Promise<unknown> };
+      const bt = (bluetooth ?? (navigator as Navigator & { bluetooth?: unknown }).bluetooth) as Bt | undefined;
+      if (!bt || !(await bt.getAvailability())) {
+        throw Object.assign(new Error("Bluetooth is not available"), { name: "NotFoundError" });
+      }
+      const device = await bt.requestDevice({ filters: PEN_CHOOSER_FILTERS });
+      try {
+        await s.PenHelper.connectDevice(device);
+      } catch {
+        // As the library does: the pen's own messages report what went wrong.
+      }
+      // Returns once connecting has been tried; if no pen connected, go back to the start.
       if ((this.state.phase as PenPhase) === "picking") this.set({ phase: "idle" });
     } catch (error) {
       this.set({ phase: "idle" });
+      const name = (error as { name?: string } | null)?.name;
+      if (fromStrip && (name === "SecurityError" || name === "NotAllowedError" || name === "TypeError")) {
+        this.say("Connect the pen from the LegalNote tab: press Pen at the top. It then shows here.", "bad");
+        return;
+      }
       const message = penErrorMessage(error);
       if (message) this.say(message, "bad");
     }
