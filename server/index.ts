@@ -25,6 +25,7 @@ import { ensureMarkedMomentsColumns } from "./markedMomentsMigration";
 import { ensureInkPagesTable } from "./inkPagesMigration";
 import { ensureScheduledMeetingRecordingTypeColumn } from "./scheduledMeetingRecordingTypeMigration";
 import { ensureInstructionStatusColumns } from "./instructionStatusMigration";
+import { clearMisreadObligationDeadlines } from "./misreadDeadlineCleanup";
 import { ensureMatterKindColumn } from "./matterKindMigration";
 import { ensureEvaluationStartsAtColumn } from "./evaluationStartsAtMigration";
 import { ensurePaymentSafetyColumns } from "./paymentSafetyMigration";
@@ -316,6 +317,8 @@ app.use((req, res, next) => {
   await ensureInkPagesTable();
   await ensureScheduledMeetingRecordingTypeColumn();
   await ensureInstructionStatusColumns();
+  // Obligation deadlines the AI read in the wrong year, before it was given the meeting date.
+  await clearMisreadObligationDeadlines();
 
   // Ensure cases.matter_kind for internal / firm meetings (idempotent)
   await ensureMatterKindColumn();

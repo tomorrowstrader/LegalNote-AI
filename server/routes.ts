@@ -8900,6 +8900,8 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         clientName: caseData.clientName,
         matterReference: caseData.matterReference || undefined,
         recordingDate: new Date().toISOString().split('T')[0],
+        // Spoken deadlines are worked out from when the meeting was transcribed, not today.
+        recordingDateIso: new Date(transcript.createdAt).toISOString().split('T')[0],
         feeEarnerTitle: feeEarner ? noteRoleTitle(feeEarner) ?? undefined : undefined,
         feeEarnerName: [feeEarner?.firstName, feeEarner?.lastName].filter(Boolean).join(" ").trim() || undefined,
       };

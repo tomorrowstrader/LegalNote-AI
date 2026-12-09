@@ -3,6 +3,7 @@ import { formatMarkedMomentsForNote, type MarkedMoment } from "@shared/markedMom
 import { formatHandwrittenNotesForNote, HANDWRITTEN_SPEAKER, type HandwrittenPageForNote } from "@shared/ink";
 import { privilegedComplete } from './llm/privilegedComplete';
 import { ALL_RECORDING_TYPES } from '@shared/recordingTypes';
+import { believableDeadline, deadlinePromptLine } from '@shared/extractedDueDate';
 import {
   attendanceFeeEarnerLead,
   attendanceSpeakerAttribution,
@@ -753,6 +754,13 @@ function actionSideLabel(metadata: CaseMetadata): string {
 
 function preparedByLine(metadata: CaseMetadata): string {
   return metadata.feeEarnerDisplayName ?? metadata.feeEarnerName ?? "Not recorded";
+}
+
+/** The meeting date as YYYY-MM-DD, for working out spoken deadlines. Falls back to today. */
+function meetingIsoFor(metadata: { recordingDate?: string; recordingDateIso?: string }): string {
+  if (metadata.recordingDateIso && /^\d{4}-\d{2}-\d{2}$/.test(metadata.recordingDateIso)) return metadata.recordingDateIso;
+  if (metadata.recordingDate && /^\d{4}-\d{2}-\d{2}$/.test(metadata.recordingDate)) return metadata.recordingDate;
+  return new Date().toISOString().split("T")[0];
 }
 
 export interface CaseMetadata {
@@ -2056,7 +2064,10 @@ OUTPUT FORMAT: Return a JSON object with an "items" array:
 
 If no clear action items are found, return: {"items": []}`;
 
+    const meetingIso = meetingIsoFor(metadata);
     const userPrompt = `Extract action items from this legal meeting transcript:
+
+${deadlinePromptLine(meetingIso)}
 
 Matter: ${metadata.title}
 Client: ${metadata.clientName}
@@ -2091,6 +2102,8 @@ Return the action items as a JSON object with an "items" array:`;
         console.error('Failed to parse action items JSON:', parseError);
         items = [];
       }
+      // A deadline before the meeting (or years after it) is a misread date: keep the item, drop the date.
+      items = items.map((item) => ({ ...item, dueDate: believableDeadline(item.dueDate, meetingIso) }));
 
       console.log(`Extracted ${items.length} action items. Cost: $${cost.toFixed(4)}`);
 
@@ -2242,7 +2255,10 @@ OUTPUT FORMAT: Return a JSON object with an "items" array:
 
 If no undertakings are found, return: {"items": []}`;
 
+    const meetingIso = meetingIsoFor(metadata);
     const userPrompt = `Identify all undertakings in this legal meeting transcript:
+
+${deadlinePromptLine(meetingIso)}
 
 Matter: ${metadata.title}
 Client: ${metadata.clientName}
@@ -2277,6 +2293,7 @@ Return the undertakings as a JSON object with an "items" array:`;
         console.error('Failed to parse undertakings JSON:', parseError);
         items = [];
       }
+      items = items.map((item) => ({ ...item, deadline: believableDeadline(item.deadline, meetingIso) }));
 
       console.log(`Extracted ${items.length} undertaking(s). Cost: $${cost.toFixed(4)}`);
 

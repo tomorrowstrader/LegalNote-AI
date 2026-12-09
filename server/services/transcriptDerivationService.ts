@@ -662,6 +662,7 @@ export async function deriveDocumentsFromTranscript(
           clientName: caseData.clientName,
           matterReference: caseData.matterReference || undefined,
           recordingDate: new Date().toISOString().split("T")[0],
+          recordingDateIso: metadata.recordingDateIso,
           feeEarnerName: metadata.feeEarnerName,
           feeEarnerTitle: metadata.feeEarnerTitle,
         }, { internalMeeting: recordingType === "internal_meeting" });
