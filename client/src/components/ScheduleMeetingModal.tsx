@@ -2,10 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarPlus,
   Loader2,
-  Search,
-  Briefcase,
   X,
-  Video,
   ChevronDown,
   ChevronUp,
   UserPlus,
@@ -24,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MatterSearchPicker } from "@/components/MatterSearchPicker";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -116,14 +114,6 @@ function collectAttendees(
 const DURATION_OPTIONS = [15, 20, 25, 30, 45, 60, 90, 120] as const;
 const DEFAULT_DURATION_MINUTES = 30;
 
-function formatDurationLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} mins`;
-  if (minutes === 60) return "60 mins (1 hour)";
-  if (minutes % 60 === 0) return `${minutes} mins (${minutes / 60} hours)`;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return `${minutes} mins (${hours}h ${mins}m)`;
-}
 
 function addMinutesToTime(timeHHMM: string, minutes: number): string | null {
   if (!timeHHMM) return null;
@@ -183,7 +173,6 @@ export default function ScheduleMeetingModal({
   const [attendees, setAttendees] = useState<AttendeeDraft[]>(() => [newAttendeeDraft()]);
   const [description, setDescription] = useState("");
   const [caseId, setCaseId] = useState<string | null>(null);
-  const [caseSearch, setCaseSearch] = useState("");
   const [provider, setProvider] = useState<"google" | "outlook">("google");
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [clientName, setClientName] = useState("");
@@ -191,6 +180,9 @@ export default function ScheduleMeetingModal({
   const [showClientDropdown, setShowClientDropdown] = useState(false);
   const [matterKind, setMatterKind] = useState<MatterKind>("client");
   const [shareLink, setShareLink] = useState<{ url: string; detail: string } | null>(null);
+  /** Matter first: pick the matter, or say there is none yet and enter the client by hand. */
+  const [withoutMatter, setWithoutMatter] = useState(false);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
   const clientSearchRef = useRef<HTMLDivElement>(null);
   const isClientMeeting = isClientMatterKind(matterKind);
   const isProposeMode = scheduleMode === "propose";
@@ -240,7 +232,6 @@ export default function ScheduleMeetingModal({
     setAttendees([newAttendeeDraft()]);
     setDescription("");
     setCaseId(null);
-    setCaseSearch("");
     providerTouched.current = false;
     setProvider(defaultProvider);
     setSelectedClient(null);
@@ -249,6 +240,8 @@ export default function ScheduleMeetingModal({
     setShowClientDropdown(false);
     setMatterKind("client");
     setShareLink(null);
+    setWithoutMatter(false);
+    setShowMoreOptions(false);
     // Reset only when the dialog opens. Calendar connection arriving later must not wipe the time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -326,20 +319,35 @@ export default function ScheduleMeetingModal({
     },
   });
 
-  const filteredCases = useMemo(() => {
-    if (!caseSearch.trim()) return cases.slice(0, 8);
-    const q = caseSearch.toLowerCase();
-    return cases
-      .filter(
-        (c) =>
-          c.title.toLowerCase().includes(q) ||
-          c.clientName.toLowerCase().includes(q) ||
-          (c.matterReference && c.matterReference.toLowerCase().includes(q)),
-      )
-      .slice(0, 8);
-  }, [cases, caseSearch]);
-
   const selectedCase = cases.find((c) => c.id === caseId);
+
+  /** Choosing the matter fills in what it already knows: meeting type, client, invitee and title. */
+  const chooseMatter = async (id: string) => {
+    if (!id) {
+      setCaseId(null);
+      handleClearClient();
+      setAttendees([newAttendeeDraft()]);
+      setTitle("");
+      return;
+    }
+    const matter = cases.find((c) => c.id === id);
+    if (!matter) return;
+    setCaseId(id);
+    const kind = (matter.matterKind as MatterKind | null) ?? "client";
+    setMatterKind(isClientMatterKind(kind) ? "client" : kind);
+    setTitle((prev) => prev.trim() || `Meeting: ${matter.title}`);
+    if (!isClientMatterKind(kind) || !matter.clientName) return;
+    let client: Client = { id: matter.clientId, name: matter.clientName, amlRiskLevel: null } as Client;
+    if (matter.clientId) {
+      try {
+        client = await apiRequest<Client>("GET", `/api/clients/${matter.clientId}`);
+      } catch {
+        // The matter's client name is enough to book; the email can be typed in.
+      }
+    }
+    setAttendees([newAttendeeDraft()]);
+    handleClientSelect(client);
+  };
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -567,12 +575,12 @@ export default function ScheduleMeetingModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CalendarPlus className="w-4 h-4" />
-            {isProposeMode ? "Propose meeting times" : "Schedule Meeting"}
+            {isProposeMode ? "Propose meeting times" : "Schedule meeting"}
           </DialogTitle>
           <DialogDescription>
             {isProposeMode
               ? "Offer a few times. They can open a link, enter their email if you do not have it, and the chosen time is added to your calendar."
-              : `Create the meeting on your calendar with a ${autoConferenceName} link. Add an email to invite them, or leave it blank and send a link they use to join and add their own email.`}
+              : `Creates the meeting on your calendar with a ${autoConferenceName} link.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -605,52 +613,168 @@ export default function ScheduleMeetingModal({
           </div>
         ) : (
         <div className="space-y-4 pt-1">
-          <div className="space-y-2">
-            <Label>How do you want to book?</Label>
-            <RadioGroup
-              value={scheduleMode}
-              onValueChange={(v) => {
-                const next = v as ScheduleMode;
-                setScheduleMode(next);
-                if (next === "propose") {
-                  setAttendees((prev) => [prev[0] ?? newAttendeeDraft()]);
-                }
+          {!withoutMatter ? (
+            <MatterSearchPicker
+              matters={cases}
+              value={caseId ?? ""}
+              onChange={(id) => void chooseMatter(id)}
+              idPrefix="schedule"
+              label="Who is it with?"
+              createLabel="No matter yet"
+              createForLabel={(query) => `No matter yet: book with "${query}"`}
+              autoFocus
+              onCreateNew={(query) => {
+                setWithoutMatter(true);
+                setCaseId(null);
+                if (query) handleClientInputChange(query);
               }}
-              className="grid grid-cols-2 gap-2"
-            >
-              <div className="flex items-center gap-2 rounded-md border px-3 py-2">
-                <RadioGroupItem value="fixed" id="schedule-mode-fixed" data-testid="radio-schedule-mode-fixed" />
-                <Label htmlFor="schedule-mode-fixed" className="cursor-pointer font-normal text-sm">
-                  Fixed time
-                </Label>
-              </div>
-              <div className="flex items-center gap-2 rounded-md border px-3 py-2">
-                <RadioGroupItem value="propose" id="schedule-mode-propose" data-testid="radio-schedule-mode-propose" />
-                <Label htmlFor="schedule-mode-propose" className="cursor-pointer font-normal text-sm">
-                  Propose times
-                </Label>
-              </div>
-            </RadioGroup>
-          </div>
+            />
+          ) : (
+            <div className="space-y-4">
+              <button
+                type="button"
+                className="text-xs font-medium text-accent hover:underline"
+                onClick={() => {
+                  setWithoutMatter(false);
+                  handleClearClient();
+                }}
+                data-testid="button-schedule-back-to-matters"
+              >
+                Back to existing matters
+              </button>
+            <div className="space-y-2">
+              <Label>Meeting type</Label>
+              <RadioGroup
+                value={matterKind}
+                onValueChange={(v) => {
+                  const next = v as MatterKind;
+                  setMatterKind(next);
+                  if (!isClientMatterKind(next)) {
+                    handleClearClient();
+                  }
+                }}
+                className="flex flex-col gap-2"
+              >
+                {(Object.entries(MATTER_KIND_LABELS) as [MatterKind, string][]).map(([value, label]) => (
+                  <div key={value} className="flex items-center gap-2">
+                    <RadioGroupItem value={value} id={`schedule-kind-${value}`} data-testid={`radio-schedule-kind-${value}`} />
+                    <Label htmlFor={`schedule-kind-${value}`} className="cursor-pointer font-normal">
+                      {label}
+                    </Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            </div>
 
-          {!isProposeMode && (
-          <div className="flex items-start gap-2 rounded-md border bg-muted/40 px-3 py-2.5 text-sm">
-            <Video className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            <p className="text-muted-foreground">
-              A <span className="font-medium text-foreground">{autoConferenceName}</span> join
-              link will be created with the calendar event. No need to set one up first.
-            </p>
-          </div>
-          )}
-
-          {isProposeMode && (
-          <div className="flex items-start gap-2 rounded-md border bg-muted/40 px-3 py-2.5 text-sm">
-            <Video className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            <p className="text-muted-foreground">
-              The client picks one slot. We then create the calendar event and{" "}
-              <span className="font-medium text-foreground">{autoConferenceName}</span> link.
-            </p>
-          </div>
+            {isClientMeeting && (
+            <div className="space-y-2">
+              <Label htmlFor="schedule-client-name">
+                Client name <span className="text-accent">*</span>
+              </Label>
+              <div ref={clientSearchRef} className="relative">
+                {selectedClient ? (
+                  <div className="flex items-center gap-2 p-2 border rounded-md bg-muted/30">
+                    <span
+                      className="text-sm font-medium flex-1 truncate"
+                      data-testid="text-schedule-selected-client"
+                    >
+                      {selectedClient.name}
+                    </span>
+                    {selectedClient.amlRiskLevel && (
+                      <Badge
+                        variant={
+                          selectedClient.amlRiskLevel === "high"
+                            ? "destructive"
+                            : selectedClient.amlRiskLevel === "medium"
+                              ? "secondary"
+                              : "outline"
+                        }
+                        className="text-xs shrink-0"
+                      >
+                        <Shield className="w-3 h-3 mr-1" />
+                        {selectedClient.amlRiskLevel.toUpperCase()}
+                      </Badge>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={handleClearClient}
+                      data-testid="button-schedule-clear-client"
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <Input
+                    id="schedule-client-name"
+                    placeholder="Search existing clients or type a new name..."
+                    value={clientName}
+                    onChange={(e) => handleClientInputChange(e.target.value)}
+                    onFocus={() => {
+                      if (clientSearchQuery.trim().length >= 2) setShowClientDropdown(true);
+                    }}
+                    data-testid="input-schedule-client-name"
+                  />
+                )}
+                {showClientDropdown && !selectedClient && (
+                  <div
+                    className="absolute z-50 top-full left-0 right-0 mt-1 border rounded-md bg-popover shadow-md max-h-48 overflow-y-auto"
+                    data-testid="dropdown-schedule-client-search"
+                  >
+                    {clientSearchResults.length > 0 ? (
+                      clientSearchResults.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="w-full text-left px-3 py-2 text-sm hover-elevate flex items-center justify-between gap-2"
+                          onClick={() => handleClientSelect(c)}
+                          data-testid={`option-schedule-client-${c.id}`}
+                        >
+                          <span className="truncate">{c.name}</span>
+                          {c.amlRiskLevel && (
+                            <Badge
+                              variant={
+                                c.amlRiskLevel === "high"
+                                  ? "destructive"
+                                  : c.amlRiskLevel === "medium"
+                                    ? "secondary"
+                                    : "outline"
+                              }
+                              className="text-xs shrink-0"
+                            >
+                              {c.amlRiskLevel.toUpperCase()}
+                            </Badge>
+                          )}
+                        </button>
+                      ))
+                    ) : (
+                      <div className="px-3 py-2 text-sm text-muted-foreground">
+                        No matching clients
+                      </div>
+                    )}
+                    {clientName.trim().length >= 2 && (
+                      <button
+                        type="button"
+                        className="w-full text-left px-3 py-2 text-sm hover-elevate flex items-center gap-2 border-t"
+                        onClick={() => createClientMutation.mutate(clientName.trim())}
+                        disabled={createClientMutation.isPending}
+                        data-testid="button-schedule-create-client-inline"
+                      >
+                        <UserPlus className="w-4 h-4" />
+                        <span>
+                          {createClientMutation.isPending
+                            ? "Creating..."
+                            : `Create "${clientName.trim()}" as new client`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            )}
+            </div>
           )}
 
           <div className="space-y-2">
@@ -663,139 +787,6 @@ export default function ScheduleMeetingModal({
               data-testid="input-schedule-title"
             />
           </div>
-
-          <div className="space-y-2">
-            <Label>Meeting type</Label>
-            <RadioGroup
-              value={matterKind}
-              onValueChange={(v) => {
-                const next = v as MatterKind;
-                setMatterKind(next);
-                if (!isClientMatterKind(next)) {
-                  handleClearClient();
-                }
-              }}
-              className="flex flex-col gap-2"
-            >
-              {(Object.entries(MATTER_KIND_LABELS) as [MatterKind, string][]).map(([value, label]) => (
-                <div key={value} className="flex items-center gap-2">
-                  <RadioGroupItem value={value} id={`schedule-kind-${value}`} data-testid={`radio-schedule-kind-${value}`} />
-                  <Label htmlFor={`schedule-kind-${value}`} className="cursor-pointer font-normal">
-                    {label}
-                  </Label>
-                </div>
-              ))}
-            </RadioGroup>
-          </div>
-
-          {isClientMeeting && (
-          <div className="space-y-2">
-            <Label htmlFor="schedule-client-name">
-              Client Name <span className="text-accent">*</span>
-            </Label>
-            <div ref={clientSearchRef} className="relative">
-              {selectedClient ? (
-                <div className="flex items-center gap-2 p-2 border rounded-md bg-muted/30">
-                  <span
-                    className="text-sm font-medium flex-1 truncate"
-                    data-testid="text-schedule-selected-client"
-                  >
-                    {selectedClient.name}
-                  </span>
-                  {selectedClient.amlRiskLevel && (
-                    <Badge
-                      variant={
-                        selectedClient.amlRiskLevel === "high"
-                          ? "destructive"
-                          : selectedClient.amlRiskLevel === "medium"
-                            ? "secondary"
-                            : "outline"
-                      }
-                      className="text-xs shrink-0"
-                    >
-                      <Shield className="w-3 h-3 mr-1" />
-                      {selectedClient.amlRiskLevel.toUpperCase()}
-                    </Badge>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={handleClearClient}
-                    data-testid="button-schedule-clear-client"
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
-                </div>
-              ) : (
-                <Input
-                  id="schedule-client-name"
-                  placeholder="Search existing clients or type a new name..."
-                  value={clientName}
-                  onChange={(e) => handleClientInputChange(e.target.value)}
-                  onFocus={() => {
-                    if (clientSearchQuery.trim().length >= 2) setShowClientDropdown(true);
-                  }}
-                  data-testid="input-schedule-client-name"
-                />
-              )}
-              {showClientDropdown && !selectedClient && (
-                <div
-                  className="absolute z-50 top-full left-0 right-0 mt-1 border rounded-md bg-popover shadow-md max-h-48 overflow-y-auto"
-                  data-testid="dropdown-schedule-client-search"
-                >
-                  {clientSearchResults.length > 0 ? (
-                    clientSearchResults.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className="w-full text-left px-3 py-2 text-sm hover-elevate flex items-center justify-between gap-2"
-                        onClick={() => handleClientSelect(c)}
-                        data-testid={`option-schedule-client-${c.id}`}
-                      >
-                        <span className="truncate">{c.name}</span>
-                        {c.amlRiskLevel && (
-                          <Badge
-                            variant={
-                              c.amlRiskLevel === "high"
-                                ? "destructive"
-                                : c.amlRiskLevel === "medium"
-                                  ? "secondary"
-                                  : "outline"
-                            }
-                            className="text-xs shrink-0"
-                          >
-                            {c.amlRiskLevel.toUpperCase()}
-                          </Badge>
-                        )}
-                      </button>
-                    ))
-                  ) : (
-                    <div className="px-3 py-2 text-sm text-muted-foreground">
-                      No matching clients
-                    </div>
-                  )}
-                  {clientName.trim().length >= 2 && (
-                    <button
-                      type="button"
-                      className="w-full text-left px-3 py-2 text-sm hover-elevate flex items-center gap-2 border-t"
-                      onClick={() => createClientMutation.mutate(clientName.trim())}
-                      disabled={createClientMutation.isPending}
-                      data-testid="button-schedule-create-client-inline"
-                    >
-                      <UserPlus className="w-4 h-4" />
-                      <span>
-                        {createClientMutation.isPending
-                          ? "Creating..."
-                          : `Create "${clientName.trim()}" as new client`}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-          )}
 
           <div className="grid grid-cols-2 gap-3">
             {!isProposeMode && (
@@ -823,36 +814,41 @@ export default function ScheduleMeetingModal({
               />
             </div>
             )}
-            <div className={`space-y-2 ${isProposeMode ? "col-span-2" : ""}`}>
-              <Label htmlFor="schedule-duration">Duration</Label>
-              <Select
-                value={String(durationMinutes)}
-                onValueChange={(v) => setDurationMinutes(Number(v))}
-              >
-                <SelectTrigger id="schedule-duration" data-testid="select-schedule-duration">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DURATION_OPTIONS.map((mins) => (
-                    <SelectItem key={mins} value={String(mins)}>
-                      {formatDurationLabel(mins)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            {!isProposeMode && (
+              <div className="flex items-end pb-2">
+                <button
+                  type="button"
+                  className="text-xs font-medium text-accent hover:underline text-left"
+                  onClick={() => {
+                    setScheduleMode("propose");
+                    setAttendees((prev) => [prev[0] ?? newAttendeeDraft()]);
+                  }}
+                  data-testid="radio-schedule-mode-propose"
+                >
+                  Not sure when? Propose times instead
+                </button>
+              </div>
+            )}
+            <div className="space-y-2 col-span-2">
+              <Label id="schedule-duration-label">Duration</Label>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="schedule-duration-label" data-testid="select-schedule-duration">
+                {DURATION_OPTIONS.map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    role="radio"
+                    aria-checked={durationMinutes === mins}
+                    onClick={() => setDurationMinutes(mins)}
+                    className={`rounded-md border px-2.5 py-1 text-xs ${durationMinutes === mins ? "border-accent bg-accent/10 font-medium text-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
+                    data-testid={`chip-schedule-duration-${mins}`}
+                  >
+                    {mins < 60 ? `${mins} min` : mins % 60 === 0 ? `${mins / 60} hr` : `${Math.floor(mins / 60)} hr ${mins % 60}`}
+                  </button>
+                ))}
+              </div>
             </div>
             {!isProposeMode && startTime && computedEndTime && (
               <div className="col-span-2 space-y-1">
-                <p className="text-xs text-muted-foreground" data-testid="text-schedule-end-preview">
-                  {fixedStart
-                    ? `${format(fixedStart, "EEE d MMM yyyy")}, ${format(fixedStart, "HH:mm")}–${computedEndTime}`
-                    : `Ends at ${computedEndTime}`}
-                  {(() => {
-                    const [h, m] = startTime.split(":").map(Number);
-                    const crossesMidnight = h * 60 + m + durationMinutes >= 24 * 60;
-                    return crossesMidnight ? " (next day)" : "";
-                  })()}
-                </p>
                 {!date && (
                   <p className="text-xs text-destructive" role="alert">
                     Choose a date. A start time on its own cannot be scheduled.
@@ -870,7 +866,17 @@ export default function ScheduleMeetingModal({
           {isProposeMode && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <Label>Proposed times (2–5)</Label>
+                <div className="space-y-0.5">
+                  <Label>Proposed times (2 to 5)</Label>
+                  <button
+                    type="button"
+                    className="block text-xs font-medium text-accent hover:underline"
+                    onClick={() => setScheduleMode("fixed")}
+                    data-testid="radio-schedule-mode-fixed"
+                  >
+                    Pick one time instead
+                  </button>
+                </div>
                 <Button
                   type="button"
                   variant="outline"
@@ -1047,6 +1053,19 @@ export default function ScheduleMeetingModal({
             )}
           </div>
 
+          <div className="border-t pt-3 space-y-4">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between text-left text-sm text-muted-foreground hover:text-foreground"
+              onClick={() => setShowMoreOptions((v) => !v)}
+              aria-expanded={showMoreOptions}
+              data-testid="button-schedule-more-options"
+            >
+              <span>More options{description.trim() || meetingUrl.trim() ? " (in use)" : ""}</span>
+              {showMoreOptions ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+            {showMoreOptions && (
+              <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="schedule-description">Notes (optional)</Label>
             <Textarea
@@ -1080,78 +1099,8 @@ export default function ScheduleMeetingModal({
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label className="flex items-center gap-1.5">
-              <Briefcase className="w-3.5 h-3.5" />
-              Link case (optional)
-            </Label>
-            {selectedCase ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{selectedCase.title}</p>
-                  <p className="text-xs text-muted-foreground truncate">{selectedCase.clientName}</p>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setCaseId(null)}
-                  data-testid="button-clear-schedule-case"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            ) : (
-              <>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search cases…"
-                    value={caseSearch}
-                    onChange={(e) => setCaseSearch(e.target.value)}
-                    className="pl-9"
-                    data-testid="input-schedule-case-search"
-                  />
-                </div>
-                {caseSearch.trim() && (
-                  <div className="max-h-36 overflow-y-auto space-y-1 rounded-md border p-1">
-                    {filteredCases.length === 0 ? (
-                      <p className="text-xs text-muted-foreground text-center py-2">No cases found</p>
-                    ) : (
-                      filteredCases.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          className="w-full text-left px-2 py-1.5 rounded-sm text-sm hover:bg-muted"
-                          onClick={() => {
-                            setCaseId(c.id);
-                            setCaseSearch("");
-                            if (c.clientId && c.clientName && !selectedClient) {
-                              setSelectedClient({
-                                id: c.clientId,
-                                name: c.clientName,
-                                amlRiskLevel: null,
-                              } as Client);
-                              setClientName(c.clientName);
-                              setClientSearchQuery("");
-                              setShowClientDropdown(false);
-                            }
-                          }}
-                          data-testid={`button-schedule-select-case-${c.id}`}
-                        >
-                          <span className="font-medium">{c.title}</span>
-                          <span className="text-muted-foreground"> · {c.clientName}</span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
           {!isProposeMode && (
-          <div className="space-y-2 border-t pt-3">
+          <div className="space-y-2">
             <button
               type="button"
               className="flex w-full items-center justify-between text-left text-sm text-muted-foreground hover:text-foreground"
@@ -1183,6 +1132,9 @@ export default function ScheduleMeetingModal({
             )}
           </div>
           )}
+              </div>
+            )}
+          </div>
         </div>
         )}
 
@@ -1194,7 +1146,8 @@ export default function ScheduleMeetingModal({
             {fixedStart ? (
               <>
                 <p className="font-medium">
-                  {format(fixedStart, "EEE d MMM yyyy")}, {format(fixedStart, "HH:mm")}–{computedEndTime}
+                  {format(fixedStart, "EEE d MMM yyyy")}, {format(fixedStart, "HH:mm")} to {computedEndTime}
+                  {fixedStart.getHours() * 60 + fixedStart.getMinutes() + durationMinutes >= 24 * 60 ? " (next day)" : ""}
                 </p>
                 {fixedStartInPast && (
                   <p className="mt-1 text-xs text-destructive" role="alert">

@@ -21,6 +21,8 @@ export function MatterSearchPicker({
   label = "Matter",
   autoFocus,
   onCreateNew,
+  createLabel = "New matter",
+  createForLabel = (query: string) => `New matter for "${query}"`,
 }: {
   matters: PickerMatter[];
   value: string;
@@ -30,6 +32,9 @@ export function MatterSearchPicker({
   autoFocus?: boolean;
   /** Offered under the results; gets what was typed, to start a new matter with it. */
   onCreateNew?: (query: string) => void;
+  /** Wording for the create link, e.g. "No matter yet" where no matter is created. */
+  createLabel?: string;
+  createForLabel?: (query: string) => string;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -134,7 +139,7 @@ export function MatterSearchPicker({
               className="block w-full border-t border-border px-3 py-2 text-left text-xs font-medium text-accent hover:bg-muted"
               data-testid={`button-${idPrefix}-create-matter`}
             >
-              New matter for "{query.trim()}"
+              {createForLabel(query.trim())}
             </button>
           )}
         </div>
@@ -146,7 +151,7 @@ export function MatterSearchPicker({
           className="text-xs font-medium text-accent hover:underline"
           data-testid={`button-${idPrefix}-new-matter`}
         >
-          New matter
+          {createLabel}
         </button>
       )}
     </div>
