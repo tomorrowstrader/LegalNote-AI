@@ -8335,6 +8335,28 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
   // Get all outstanding undertakings (firm-wide admin view)
   // The fee earner's own outstanding undertakings, for the dashboard.
+  // Undertakings LegalNote spotted in the fee earner's meetings that nobody has confirmed or
+  // dismissed yet. Shown on the dashboard so none waits unseen on a matter page.
+  app.get("/api/undertakings/to-confirm", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { undertakingsToConfirm } = await import("@shared/undertakingCandidates");
+      const myCases = await storage.getCases(userId, false);
+      const out: Array<{ caseId: string; caseTitle: string; clientName: string; wording: string; deadline: string | null; sourceQuote: string }> = [];
+      for (const c of myCases) {
+        const meta = (c.aiProcessingMetadata as any) || {};
+        if (!Array.isArray(meta.undertakingCandidates) || meta.undertakingCandidates.length === 0) continue;
+        const registered = await storage.getUndertakingsByCase(c.id);
+        for (const u of undertakingsToConfirm(meta.undertakingCandidates, meta.dismissedUndertakingQuotes, registered.map((r) => r.sourceQuote))) {
+          out.push({ caseId: c.id, caseTitle: c.title, clientName: c.clientName, wording: u.wording, deadline: u.deadline, sourceQuote: u.sourceQuote });
+        }
+      }
+      res.json(out);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/undertakings/mine", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;

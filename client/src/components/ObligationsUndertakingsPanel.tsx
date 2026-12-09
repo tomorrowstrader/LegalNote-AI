@@ -17,7 +17,10 @@ type Row = {
   caseId: string;
   matter: string;
   due: Date | null;
+  /** Spotted in a meeting, not yet confirmed or dismissed. */
+  toConfirm?: boolean;
 };
+type ToConfirm = { caseId: string; caseTitle?: string; clientName?: string; wording: string; deadline: string | null; sourceQuote: string };
 
 type View = "urgent" | "undertakings" | "obligations";
 
@@ -68,6 +71,10 @@ export function ObligationsUndertakingsPanel() {
     queryKey: ["/api/undertakings/mine"],
   });
 
+  const { data: toConfirm, isLoading: toConfirmLoading } = useQuery<ToConfirm[]>({
+    queryKey: ["/api/undertakings/to-confirm"],
+  });
+
   const { obligationRows, undertakingRows } = useMemo(() => {
     const matterName = (r: { caseTitle?: string; clientName?: string }) =>
       r.caseTitle || r.clientName || "Matter";
@@ -89,19 +96,35 @@ export function ObligationsUndertakingsPanel() {
       matter: matterName(u),
       due: u.deadline ? new Date(u.deadline) : null,
     }));
+    // Waiting to be confirmed: listed with the register so none is missed.
+    (Array.isArray(toConfirm) ? toConfirm : []).forEach((u, i) => {
+      const due = u.deadline ? new Date(u.deadline) : null;
+      undertakingRows.push({
+        key: `c-${u.caseId}-${i}`,
+        kind: "undertaking",
+        text: u.wording,
+        caseId: u.caseId,
+        matter: matterName(u),
+        due: due && !Number.isNaN(due.getTime()) ? due : null,
+        toConfirm: true,
+      });
+    });
     return { obligationRows, undertakingRows };
-  }, [actions, undertakings]);
+  }, [actions, undertakings, toConfirm]);
 
   const rows = useMemo(() => {
     if (view === "undertakings") return [...undertakingRows].sort(byDeadline);
     if (view === "obligations") return [...obligationRows].sort(byDeadline);
     // Most urgent: anything with a date, closest first. Undated obligations are left to
     // My actions; undated undertakings are counted in the footer so none is lost.
-    return [...undertakingRows, ...obligationRows].filter((r) => r.due).sort(byDeadline);
+    // Undertakings waiting to be confirmed lead, dated or not: one missed is a conduct matter.
+    const waiting = undertakingRows.filter((r) => r.toConfirm);
+    const dated = [...undertakingRows.filter((r) => !r.toConfirm), ...obligationRows].filter((r) => r.due).sort(byDeadline);
+    return [...waiting, ...dated];
   }, [view, obligationRows, undertakingRows]);
 
-  const undatedUndertakings = undertakingRows.filter((r) => !r.due).length;
-  const loading = actionsLoading || undertakingsLoading;
+  const undatedUndertakings = undertakingRows.filter((r) => !r.due && !r.toConfirm).length;
+  const loading = actionsLoading || undertakingsLoading || toConfirmLoading;
   const shown = rows.slice(0, SHOWN);
 
   const openRow = (r: Row) =>
@@ -154,13 +177,17 @@ export function ObligationsUndertakingsPanel() {
                   data-testid={`row-${r.key}`}
                 >
                   <span className="w-[88px] flex-shrink-0 font-mono text-xs tabular-nums">
-                    <DueLabel due={r.due} />
+                    {r.toConfirm && !r.due ? (
+                      <span className="text-[#8A5A12] font-medium uppercase tracking-[0.06em] text-[11px]">To confirm</span>
+                    ) : (
+                      <DueLabel due={r.due} />
+                    )}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm truncate">{r.text}</span>
                     <span className="block text-xs text-[var(--ln-text)] truncate">
                       {r.kind === "undertaking" ? (
-                        <span className="text-[#9C6B43] font-medium">Undertaking</span>
+                        <span className="text-[#9C6B43] font-medium">{r.toConfirm ? "Undertaking to confirm" : "Undertaking"}</span>
                       ) : (
                         "Obligation"
                       )}

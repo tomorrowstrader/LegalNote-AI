@@ -4325,7 +4325,8 @@ export class DbStorage implements IStorage {
   }
 
   async getAllActionItemsForUser(userId: string): Promise<(ActionItem & { caseTitle?: string; clientName?: string })[]> {
-    const userCases = await db.select().from(cases).where(and(eq(cases.createdBy, userId), eq(cases.archived, false)));
+    const userCases = await db.select().from(cases)
+      .where(and(or(eq(cases.createdBy, userId), eq(cases.assignedToUserId, userId)), eq(cases.archived, false)));
     const caseMap = new Map(userCases.map(c => [c.id, c]));
     const caseIds = userCases.map(c => c.id);
     if (caseIds.length === 0) return [];
@@ -7294,7 +7295,9 @@ export class DbStorage implements IStorage {
   }
 
   async getOutstandingUndertakingsForUser(userId: string): Promise<(Undertaking & { caseTitle?: string; clientName?: string })[]> {
-    const userCases = await db.select().from(cases).where(and(eq(cases.createdBy, userId), eq(cases.archived, false)));
+    // Matters the fee earner opened or that are assigned to them, as on the matters list.
+    const userCases = await db.select().from(cases)
+      .where(and(or(eq(cases.createdBy, userId), eq(cases.assignedToUserId, userId)), eq(cases.archived, false)));
     if (userCases.length === 0) return [];
     const caseMap = new Map(userCases.map(c => [c.id, c]));
     const rows = await db

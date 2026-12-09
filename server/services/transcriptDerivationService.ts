@@ -1,4 +1,5 @@
 import { clientNameForNote, parseMeetingCast } from "@shared/meetingCast";
+import { mergeUndertakingCandidates } from "@shared/undertakingCandidates";
 import { parseMarkedMoments } from "@shared/markedMoments";
 import { earliestMeetingTime, formatUkLongDate, toUkIsoDate } from "@shared/meetingTime";
 import { parseInstructionStatus, resolveInstructionsTaken } from "@shared/instructionStatus";
@@ -620,14 +621,21 @@ export async function deriveDocumentsFromTranscript(
         metadata,
       );
       if (undertakingResult.items.length > 0) {
+        // Added to the matter's earlier meetings' suggestions, never replacing them.
+        const current = await storage.getCase(caseId, userId);
+        const existing = ((current?.aiProcessingMetadata as ProcessingMetadata) || {}).undertakingCandidates;
         await updateProcessingStatus(storage, caseId, userId, {
-          undertakingCandidates: undertakingResult.items.map((item) => ({
-            wording: item.wording,
-            speaker: item.speaker,
-            sourceQuote: item.sourceQuote,
-            deadline: item.deadline,
-            meetingSessionId: effectiveSessionId ?? undefined,
-          })),
+          undertakingCandidates: mergeUndertakingCandidates(
+            existing,
+            undertakingResult.items.map((item) => ({
+              wording: item.wording,
+              speaker: item.speaker,
+              sourceQuote: item.sourceQuote,
+              deadline: item.deadline,
+              meetingSessionId: effectiveSessionId ?? undefined,
+            })),
+            effectiveSessionId,
+          ),
         });
       }
     } catch (undertakingError) {
