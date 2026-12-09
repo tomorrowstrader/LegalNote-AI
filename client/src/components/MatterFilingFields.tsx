@@ -9,6 +9,7 @@ import {
   recordingTypesForMatterKind,
 } from "@shared/recordingTypes";
 import { Label } from "@/components/ui/label";
+import { MatterSearchPicker } from "@/components/MatterSearchPicker";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
@@ -91,21 +92,13 @@ export function MatterFilingFields({
 
   return (
     <>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-target-matter`}>Matter</Label>
-        <Select value={form.targetId || undefined} onValueChange={form.setTargetId}>
-          <SelectTrigger id={`${idPrefix}-target-matter`} data-testid={`select-${idPrefix}-target`}>
-            <SelectValue placeholder="Choose the matter" />
-          </SelectTrigger>
-          <SelectContent>
-            {form.choices.map((item) => (
-              <SelectItem key={item.id} value={item.id} className="whitespace-normal">
-                {item.title}{item.clientName ? ` · ${item.clientName}` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <MatterSearchPicker
+        matters={form.choices}
+        value={form.targetId}
+        onChange={form.setTargetId}
+        idPrefix={idPrefix}
+        autoFocus
+      />
 
       {target && (
         <div className="space-y-1.5">

@@ -8,6 +8,7 @@ import {
   ShieldCheck, ChevronRight, ChevronDown, ChevronUp, CheckCircle2, Mic, FileCheck,
   ChevronsLeft, ChevronsRight, Minimize2,
 } from "lucide-react";
+import { MoveSessionDialog } from "@/components/MoveSessionDialog";
 import { useFocusMode } from "@/contexts/FocusModeContext";
 import { MeetingCastFields, meetingCastFromUnknown } from "@/components/MeetingCastFields";
 import { RecoveredRecordingMoveCard } from "@/components/RecoveredRecordingMoveCard";
@@ -151,6 +152,7 @@ function SessionDetails({ sessionId, caseId, onOpenAttendanceNote, litigationHol
     enabled: !!sessionId,
   });
 
+  const [showMove, setShowMove] = useState(false);
   const [meetingCast, setMeetingCast] = useState<MeetingCast>(emptyMeetingCast());
   useEffect(() => {
     setMeetingCast(meetingCastFromUnknown(data?.meetingCast));
@@ -444,6 +446,25 @@ function SessionDetails({ sessionId, caseId, onOpenAttendanceNote, litigationHol
           View all documents for this session
         </button>
       </div>
+      {data?.status !== "processing" && (
+        <div className="border-t border-border pt-3">
+          <button
+            onClick={() => setShowMove(true)}
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-150 underline-offset-2 hover:underline"
+            data-testid={`button-move-session-${sessionId}`}
+          >
+            Move to another matter
+          </button>
+        </div>
+      )}
+      {showMove && (
+        <MoveSessionDialog
+          sessionId={sessionId}
+          caseId={caseId}
+          sessionLabel={data?.sessionTitle ? `"${data.sessionTitle}"` : "This meeting"}
+          onClose={() => setShowMove(false)}
+        />
+      )}
     </div>
   );
 }

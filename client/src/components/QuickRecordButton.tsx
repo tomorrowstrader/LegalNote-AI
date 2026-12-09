@@ -18,6 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
+import { MatterSearchPicker } from "@/components/MatterSearchPicker";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -150,7 +151,7 @@ export default function QuickRecordButton() {
   const [processingStep, setProcessingStep] = useState<ProcessingStep>('saving');
   const [caseTitle, setCaseTitle] = useState("");
   const [clientQuery, setClientQuery] = useState("");
-  const [fileMode, setFileMode] = useState<"existing" | "new">("new");
+  const [fileMode, setFileMode] = useState<"existing" | "new">("existing");
   const [existingCaseId, setExistingCaseId] = useState("");
   const [fileMatterKind, setFileMatterKind] = useState<MatterKind>("client");
   const [fileHasExternalAttendees, setFileHasExternalAttendees] = useState(false);
@@ -1597,49 +1598,34 @@ export default function QuickRecordButton() {
               <DialogHeader>
                 <DialogTitle>File this recording</DialogTitle>
                 <DialogDescription>
-                  Processing starts once the matter and practice area are set. Not ready? Choose File later and it waits on your dashboard.
+                  Type the client, matter or reference and choose the matter. The note starts once it is filed. Not ready? File later and it waits on your dashboard.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
-                <div className="flex rounded-md border overflow-hidden">
-                  <button
-                    type="button"
-                    className={`flex-1 px-3 py-2 text-xs font-medium ${fileMode === "existing" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
-                    onClick={() => setFileMode("existing")}
-                    data-testid="button-file-existing"
-                  >
-                    Existing matter
-                  </button>
-                  <button
-                    type="button"
-                    className={`flex-1 px-3 py-2 text-xs font-medium ${fileMode === "new" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
-                    onClick={() => setFileMode("new")}
-                    data-testid="button-file-new"
-                  >
-                    New matter
-                  </button>
-                </div>
                 {fileMode === "existing" ? (
                   <div className="space-y-2">
-                    <Label htmlFor="quick-existing-matter">Matter</Label>
-                    <Select value={existingCaseId || undefined} onValueChange={setExistingCaseId}>
-                      <SelectTrigger id="quick-existing-matter" data-testid="select-quick-existing-matter">
-                        <SelectValue placeholder="Choose a matter" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {filingCases.filter((item) => !item.archived).map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.title}{item.clientName ? ` · ${item.clientName}` : ""}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <MatterSearchPicker
+                      matters={filingCases}
+                      value={existingCaseId}
+                      onChange={setExistingCaseId}
+                      idPrefix="quick"
+                      autoFocus
+                      onCreateNew={() => setFileMode("new")}
+                    />
                     {existingCaseId && matterNeedsPracticeArea(existingCaseId) && (
                       <p className="text-xs text-muted-foreground">This matter has no practice area yet. Choose one before the note is produced.</p>
                     )}
                   </div>
                 ) : (
                   <>
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-accent hover:underline"
+                      onClick={() => setFileMode("existing")}
+                      data-testid="button-file-existing"
+                    >
+                      Back to existing matters
+                    </button>
                     <div className="space-y-2">
                       <Label>Matter type</Label>
                       <RadioGroup

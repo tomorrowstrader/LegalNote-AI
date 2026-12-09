@@ -5643,6 +5643,36 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
     }
   });
 
+  // A filed meeting on the wrong matter moves, whole, to the right one (anyone who can open both).
+  app.post("/api/sessions/:id/move", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { moveMeetingSession } = await import("./services/moveMeetingSession");
+      const deps = await recoveredMoveDeps();
+      const result = await moveMeetingSession(
+        {
+          storage,
+          recordConsent: deps.recordConsent,
+          syncObjectHolds: deps.syncObjectHolds,
+          clearGraceWindow: deps.clearGraceWindow,
+        },
+        {
+          sessionId: req.params.id,
+          targetCaseId: req.body?.targetCaseId,
+          practiceArea: req.body?.practiceArea,
+          reason: req.body?.reason,
+          userId,
+          practiceAreas: PRACTICE_AREAS,
+          req,
+        },
+      );
+      if (!result.ok) return res.status(result.status).json({ message: result.message });
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // "File later": keep a stopped Quick Record on the server, unfiled, to be filed on a matter later.
   app.post("/api/audio/chunk-session/:sessionId/park", isAuthenticated, async (req: any, res, next) => {
     try {

@@ -29,6 +29,13 @@ export type RecordConsentEventInput = {
   source: string;
   req?: Request;
   auditMetadataExtras?: Record<string, unknown>;
+  /** When consent was actually given, for a sealed record carried to another matter. Defaults to now. */
+  consentTimestamp?: Date;
+  /**
+   * Set only by a caller that has already checked, firm-scoped, that the acting user can open
+   * the matter (a session moved by a colleague). The solicitor need not have created the matter.
+   */
+  matterAccessCheckedForUserId?: string;
 };
 
 export type RecordConsentEventResult = {
@@ -50,12 +57,16 @@ export async function recordConsentEvent(
   const caseRows = await db
     .select()
     .from(cases)
-    .where(and(eq(cases.id, input.caseId), eq(cases.createdBy, input.solicitorId)));
+    .where(
+      input.matterAccessCheckedForUserId
+        ? eq(cases.id, input.caseId)
+        : and(eq(cases.id, input.caseId), eq(cases.createdBy, input.solicitorId)),
+    );
   if (!caseRows[0]) {
     throw new Error("Case not found or unauthorized");
   }
 
-  const consentTimestamp = new Date();
+  const consentTimestamp = input.consentTimestamp ?? new Date();
   const canonical: ConsentCanonicalPayload = buildConsentCanonicalPayload({
     ...input,
     consentTimestamp,

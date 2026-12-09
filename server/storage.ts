@@ -89,11 +89,21 @@ import {
   productInsights,
   shareFeedback,
   supportTickets,
+  inkPages,
+  transcriptImports,
 } from "@shared/schema";
 import crypto, { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq, and, or, gte, lte, lt, desc, isNull, isNotNull, not, sql, count, inArray } from "drizzle-orm";
 import type { MarkedMoment } from "@shared/markedMoments";
+
+/** What moved with a session, for the audit trail. */
+export interface SessionMoveRecords {
+  audioRecordingIds: string[];
+  transcriptIds: string[];
+  documentIds: string[];
+  counts: Record<string, number>;
+}
 import type { CalendarAuthFailureReason } from "./calendarTokenErrors";
 import { isNotSupersededDemoMatter, isSupersededDemoMatter } from "./services/demoMatters";
 import { generateDocumentHash } from "./utils/documentHash";
@@ -828,6 +838,14 @@ export interface IStorage {
   getMeetingSession(id: string): Promise<MeetingSession | undefined>;
   getMeetingSessionsByCase(caseId: string, userId: string): Promise<MeetingSession[]>;
   updateMeetingSession(id: string, updates: Partial<MeetingSession>): Promise<MeetingSession | undefined>;
+  /**
+   * Moves one session, and every record tied to it, from one matter to another in a single
+   * transaction. Callers check access to both matters first. Sealed tables (audit trail,
+   * consent logs) are never touched here.
+   */
+  moveMeetingSessionRecords(sessionId: string, fromCaseId: string, toCaseId: string): Promise<SessionMoveRecords | undefined>;
+  /** Transcripts, documents and recordings on a matter that are not tied to any session (older records). */
+  countSessionlessRecords(caseId: string): Promise<number>;
 
   getAmlMonitoringNotes(caseId: string): Promise<AmlMonitoringNote[]>;
   createAmlMonitoringNote(data: InsertAmlMonitoringNote): Promise<AmlMonitoringNote>;
@@ -3021,6 +3039,37 @@ export class MemStorage implements IStorage {
     const updated = { ...existing, ...updates };
     this.meetingSessionsMap.set(id, updated);
     return updated;
+  }
+  async moveMeetingSessionRecords(sessionId: string, fromCaseId: string, toCaseId: string): Promise<SessionMoveRecords | undefined> {
+    const session = this.meetingSessionsMap.get(sessionId);
+    if (!session || session.caseId !== fromCaseId) return undefined;
+    this.meetingSessionsMap.set(sessionId, { ...session, caseId: toCaseId });
+    const moveIn = <T extends { id: string; caseId: string; meetingSessionId?: string | null }>(map: Map<string, T>) => {
+      const ids: string[] = [];
+      map.forEach((row, id) => {
+        if (row.meetingSessionId === sessionId && row.caseId === fromCaseId) {
+          map.set(id, { ...row, caseId: toCaseId });
+          ids.push(id);
+        }
+      });
+      return ids;
+    };
+    const audioRecordingIds = moveIn(this.audioRecordings);
+    const transcriptIds = moveIn(this.transcripts);
+    const documentIds = moveIn(this.documents);
+    return {
+      audioRecordingIds,
+      transcriptIds,
+      documentIds,
+      counts: { recordings: audioRecordingIds.length, transcripts: transcriptIds.length, documents: documentIds.length },
+    };
+  }
+  async countSessionlessRecords(caseId: string): Promise<number> {
+    let n = 0;
+    for (const map of [this.audioRecordings, this.transcripts, this.documents] as Map<string, { caseId: string; meetingSessionId?: string | null }>[]) {
+      map.forEach((row) => { if (row.caseId === caseId && !row.meetingSessionId) n++; });
+    }
+    return n;
   }
   async createTimeEntry(_data: InsertTimeEntry): Promise<TimeEntry> {
     throw new Error("Not implemented in MemStorage");
@@ -7008,6 +7057,87 @@ export class DbStorage implements IStorage {
       .where(eq(meetingSessions.id, id))
       .returning();
     return updated;
+  }
+
+  async moveMeetingSessionRecords(sessionId: string, fromCaseId: string, toCaseId: string): Promise<SessionMoveRecords | undefined> {
+    return db.transaction(async (tx) => {
+      const [moved] = await tx.update(meetingSessions)
+        .set({ caseId: toCaseId })
+        .where(and(eq(meetingSessions.id, sessionId), eq(meetingSessions.caseId, fromCaseId)))
+        .returning({ id: meetingSessions.id });
+      if (!moved) return undefined;
+
+      const audio = await tx.update(audioRecordings)
+        .set({ caseId: toCaseId })
+        .where(and(eq(audioRecordings.meetingSessionId, sessionId), eq(audioRecordings.caseId, fromCaseId)))
+        .returning({ id: audioRecordings.id, filePath: audioRecordings.filePath });
+      const moveTranscripts = await tx.update(transcripts)
+        .set({ caseId: toCaseId })
+        .where(and(eq(transcripts.meetingSessionId, sessionId), eq(transcripts.caseId, fromCaseId)))
+        .returning({ id: transcripts.id });
+      const docs = await tx.update(documents)
+        .set({ caseId: toCaseId })
+        .where(and(eq(documents.meetingSessionId, sessionId), eq(documents.caseId, fromCaseId)))
+        .returning({ id: documents.id });
+      const transcriptIds = moveTranscripts.map((t) => t.id);
+      const actions = transcriptIds.length
+        ? await tx.update(actionItems)
+            .set({ caseId: toCaseId })
+            .where(and(inArray(actionItems.transcriptId, transcriptIds), eq(actionItems.caseId, fromCaseId)))
+            .returning({ id: actionItems.id })
+        : [];
+      const ink = await tx.update(inkPages)
+        .set({ caseId: toCaseId })
+        .where(and(eq(inkPages.meetingSessionId, sessionId), eq(inkPages.caseId, fromCaseId)))
+        .returning({ id: inkPages.id });
+      const imports = await tx.update(transcriptImports)
+        .set({ caseId: toCaseId })
+        .where(and(eq(transcriptImports.meetingSessionId, sessionId), eq(transcriptImports.caseId, fromCaseId)))
+        .returning({ id: transcriptImports.id });
+      const time = await tx.update(timeEntries)
+        .set({ caseId: toCaseId })
+        .where(and(eq(timeEntries.meetingSessionId, sessionId), eq(timeEntries.caseId, fromCaseId)))
+        .returning({ id: timeEntries.id });
+      const promises = await tx.update(undertakings)
+        .set({ caseId: toCaseId })
+        .where(and(eq(undertakings.meetingSessionId, sessionId), eq(undertakings.caseId, fromCaseId)))
+        .returning({ id: undertakings.id });
+      // A meeting LegalNote joined points at its matter too; it follows its recording.
+      const paths = audio.map((a) => a.filePath).filter((p): p is string => !!p);
+      const joined = paths.length
+        ? await tx.update(meetingImports)
+            .set({ caseId: toCaseId })
+            .where(and(eq(meetingImports.caseId, fromCaseId), inArray(meetingImports.audioStoragePath, paths)))
+            .returning({ id: meetingImports.id })
+        : [];
+
+      return {
+        audioRecordingIds: audio.map((a) => a.id),
+        transcriptIds,
+        documentIds: docs.map((d) => d.id),
+        counts: {
+          recordings: audio.length,
+          transcripts: transcriptIds.length,
+          documents: docs.length,
+          actionItems: actions.length,
+          handwrittenPages: ink.length,
+          transcriptUploads: imports.length,
+          timeEntries: time.length,
+          undertakings: promises.length,
+          joinedMeetings: joined.length,
+        },
+      };
+    });
+  }
+
+  async countSessionlessRecords(caseId: string): Promise<number> {
+    const [a] = await db.select({ n: count() }).from(audioRecordings)
+      .where(and(eq(audioRecordings.caseId, caseId), isNull(audioRecordings.meetingSessionId)));
+    const [t] = await db.select({ n: count() }).from(transcripts)
+      .where(and(eq(transcripts.caseId, caseId), isNull(transcripts.meetingSessionId)));
+    const [d] = await db.select({ n: count() }).from(documents)
+      .where(and(eq(documents.caseId, caseId), isNull(documents.meetingSessionId)));
+    return Number(a?.n ?? 0) + Number(t?.n ?? 0) + Number(d?.n ?? 0);
   }
 
   async createTimeEntry(data: InsertTimeEntry): Promise<TimeEntry> {
