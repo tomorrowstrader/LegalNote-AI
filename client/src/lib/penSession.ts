@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { getInkLook } from "@/lib/inkLook";
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { inkApi, renderPagePng, type InkTarget, type PendingStroke } from "@/lib/ink";
 import {
@@ -440,7 +441,12 @@ class PenSession {
     const penTs = Number(dot.timeStamp) || receivedAt;
     if (!this.current || this.current.key !== key) {
       // Live pen writing is timed by when LegalNote receives it, like writing on the screen.
-      this.current = { key, t0: penTs, stroke: { d: receivedAt, p: [] } };
+      // The stroke is written in the colour and thickness chosen now, and keeps them.
+      const look = getInkLook();
+      const stroke: PendingStroke = { d: receivedAt, p: [] };
+      if (look.colour !== "ink") stroke.c = look.colour;
+      if (look.width !== "medium") stroke.w = look.width;
+      this.current = { key, t0: penTs, stroke };
     }
     this.current.stroke.p.push([x, y, penPressure(dot.f), Math.max(0, penTs - this.current.t0)]);
     this.lastLiveAt = receivedAt;

@@ -6,20 +6,19 @@ import {
   INK_COLOURS,
   INK_WIDTHS,
   inkColourHex,
-  inkWidthScale,
   setInkLook,
   subscribeInkLook,
   type InkLook,
 } from "@/lib/inkLook";
 
-/** Ink colour and thickness for the live view: how it looks on screen, never the saved page. */
+/** The colour and thickness the pen writes in next. Writing already done keeps its own. */
 export function InkLookBar() {
   const [look, setLook] = useState<InkLook>(getInkLook);
   useEffect(() => subscribeInkLook(() => setLook(getInkLook())), []);
   return (
     <div
       role="toolbar"
-      aria-label="Ink on screen"
+      aria-label="Pen ink for the next writing"
       className="flex flex-col items-center gap-1.5 rounded-full border border-[var(--ln-hair-soft,#E8DFD2)] bg-white/80 px-1 py-2"
       data-testid="ink-look-bar"
     >
@@ -27,7 +26,7 @@ export function InkLookBar() {
         <button
           key={c.id}
           type="button"
-          title={`${c.label} ink`}
+          title={`Write in ${c.label.toLowerCase()}`}
           aria-label={`${c.label} ink`}
           aria-pressed={look.colour === c.id}
           onClick={() => setInkLook({ colour: c.id })}
@@ -41,14 +40,14 @@ export function InkLookBar() {
         <button
           key={w.id}
           type="button"
-          title={`${w.label} line`}
+          title={`${w.label} line for the next writing`}
           aria-label={`${w.label} line`}
           aria-pressed={look.width === w.id}
           onClick={() => setInkLook({ width: w.id })}
           className={`flex h-6 w-6 items-center justify-center rounded-full ${look.width === w.id ? "bg-[#F1E7D6]" : "hover:bg-[#F6EFE4]"}`}
           data-testid={`ink-width-${w.id}`}
         >
-          <span className="block w-3.5 rounded-full" style={{ height: Math.round(2.5 * w.scale), background: inkColourHex(look) }} />
+          <span className="block w-3.5 rounded-full" style={{ height: w.id === "fine" ? 1.5 : 3, background: inkColourHex(look) }} />
         </button>
       ))}
     </div>
@@ -116,9 +115,6 @@ export function PenInk({
     const dpr = view.devicePixelRatio || 1;
     const w = canvas.clientWidth || 320;
     const strokes = penSession.activeStrokes();
-    const look = getInkLook();
-    const colour = inkColourHex(look);
-    const widthScale = inkWidthScale(look);
     if (hintRef.current) hintRef.current.style.display = strokes.length ? "none" : "";
     const v = mode === "lines" ? linesView(strokes, w, maxHeight) : null;
     const boxH = fill ? Math.floor(boxRef.current?.clientHeight ?? 0) : 0;
@@ -144,16 +140,15 @@ export function PenInk({
     ctx.fillRect(0, 0, w, h);
     if (v) {
       ctx.translate(-v.minX * v.scale, -v.top * v.scale);
-      drawStrokes(ctx, strokes, PAGE_UNITS_W * v.scale, colour, widthScale);
+      drawStrokes(ctx, strokes, PAGE_UNITS_W * v.scale, "#2E221B");
     } else {
-      drawPage(ctx, strokes, w, colour, widthScale);
+      drawPage(ctx, strokes, w, "#2E221B");
     }
   }, [mode, minHeight, maxHeight, fill]);
 
   useEffect(() => {
     redraw();
     const unsub = penSession.subscribeInk(redraw);
-    const unsubLook = subscribeInkLook(redraw);
     const view = canvasRef.current?.ownerDocument.defaultView ?? window;
     view.addEventListener("resize", redraw);
     // In fill mode the box's height follows the strip window, so redraw when it changes.
@@ -162,7 +157,6 @@ export function PenInk({
     if (ro && boxRef.current) ro.observe(boxRef.current);
     return () => {
       unsub();
-      unsubLook();
       view.removeEventListener("resize", redraw);
       ro?.disconnect();
     };

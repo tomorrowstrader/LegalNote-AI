@@ -1,23 +1,11 @@
 /**
- * How live pen ink looks on screen: colour and thickness. Display only. The saved page, the
- * picture LegalNote reads and the filed record are never changed by it.
+ * The colour and thickness the pen writes in next. Each new stroke takes the current choice and
+ * keeps it; strokes already written are never changed.
  */
-export const INK_COLOURS = [
-  { id: "ink", label: "Dark brown", hex: "#2E221B" },
-  { id: "black", label: "Black", hex: "#111111" },
-  { id: "blue", label: "Blue", hex: "#1F3F8F" },
-  { id: "red", label: "Red", hex: "#A8322D" },
-  { id: "green", label: "Green", hex: "#2F6B43" },
-] as const;
+import { INK_COLOURS, INK_WIDTHS, type InkColourId, type InkWidthId } from "@shared/ink";
 
-export const INK_WIDTHS = [
-  { id: "fine", label: "Fine", scale: 0.65 },
-  { id: "medium", label: "Medium", scale: 1 },
-  { id: "bold", label: "Bold", scale: 1.6 },
-] as const;
-
-export type InkColourId = (typeof INK_COLOURS)[number]["id"];
-export type InkWidthId = (typeof INK_WIDTHS)[number]["id"];
+export { INK_COLOURS, INK_WIDTHS };
+export type { InkColourId, InkWidthId };
 export type InkLook = { colour: InkColourId; width: InkWidthId };
 
 const KEY = "ln.inkLook";

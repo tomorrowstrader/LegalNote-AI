@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/queryClient";
+import { strokeHex, strokeWidthScale, type InkColourId, type InkWidthId } from "@shared/ink";
 import type { ClockCheck, InkEvidence, InkLine, InkSource, InkStroke, MeetingWindow } from "@shared/ink";
 
 /** A handwritten page as the API returns it (server/inkRoutes.ts). */
@@ -42,7 +43,7 @@ export interface InkTarget {
 }
 
 /** Client-side stroke before the server places it on server time: d is device ms. */
-export type PendingStroke = { d: number; p: Array<[number, number, number, number]> };
+export type PendingStroke = { d: number; p: Array<[number, number, number, number]>; c?: InkColourId; w?: InkWidthId };
 
 export const inkApi = {
   open: (target: InkTarget, source: InkSource = "stylus", extra: { deviceLabel?: string; macAddress?: string; connectionId?: string } = {}) =>
@@ -97,22 +98,26 @@ export const PAGE_UNITS_H = 1414; // A4 portrait
 /** Draw strokes onto a canvas context sized w x h (page units scaled to fit). */
 export function drawStrokes(
   ctx: CanvasRenderingContext2D,
-  strokes: Array<{ p: Array<[number, number, number, number]> }>,
+  strokes: Array<{ p: Array<[number, number, number, number]>; c?: string; w?: string }>,
   w: number,
+  /** Ink for strokes without a colour of their own. */
   color = "#1F2A44",
-  /** Line thickness multiplier: on-screen display only. */
   widthScale = 1,
 ) {
-  const k = w / PAGE_UNITS_W;
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
+  const k0 = w / PAGE_UNITS_W;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const s of strokes) {
+    // Each stroke keeps the colour and thickness it was written in.
+    const col = strokeHex(s.c, color);
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    const k = k0 * strokeWidthScale(s.w);
+    const kp = k0;
     if (s.p.length === 1) {
       const [x, y, f] = s.p[0];
       ctx.beginPath();
-      ctx.arc(x * k, y * k, (1 + f * 1.6) * k * 1.4 * widthScale, 0, Math.PI * 2);
+      ctx.arc(x * kp, y * kp, (1 + f * 1.6) * k * 1.4 * widthScale, 0, Math.PI * 2);
       ctx.fill();
       continue;
     }
@@ -121,8 +126,8 @@ export function drawStrokes(
       const [x1, y1, f] = s.p[i];
       ctx.lineWidth = Math.max(1, (1.4 + f * 2.6) * k * 1.4 * widthScale);
       ctx.beginPath();
-      ctx.moveTo(x0 * k, y0 * k);
-      ctx.lineTo(x1 * k, y1 * k);
+      ctx.moveTo(x0 * kp, y0 * kp);
+      ctx.lineTo(x1 * kp, y1 * kp);
       ctx.stroke();
     }
   }
@@ -168,7 +173,7 @@ export function pageBox(strokes: Array<{ p: Array<[number, number, number, numbe
 /** Draw a whole page into a w-pixel-wide area, fitting writing that runs outside the sheet. */
 export function drawPage(
   ctx: CanvasRenderingContext2D,
-  strokes: Array<{ p: Array<[number, number, number, number]> }>,
+  strokes: Array<{ p: Array<[number, number, number, number]>; c?: string; w?: string }>,
   w: number,
   color: string,
   widthScale = 1,
@@ -183,7 +188,7 @@ export function drawPage(
 }
 
 /** PNG of the whole page for recognition: white, unruled, A4 at about 150 dpi. */
-export function renderPagePng(strokes: Array<{ p: Array<[number, number, number, number]> }>): string | null {
+export function renderPagePng(strokes: Array<{ p: Array<[number, number, number, number]>; c?: string; w?: string }>): string | null {
   if (strokes.length === 0) return null;
   const box = pageBox(strokes);
   const canvas = document.createElement("canvas");

@@ -277,3 +277,29 @@ describe("matterNameHints", () => {
     expect(matterNameHints({ cast: { attendees } })).toHaveLength(MAX_NAME_HINTS);
   });
 });
+
+describe("stroke colour and thickness", () => {
+  it("keeps a known colour and thickness, drops unknown or default ones", () => {
+    const out = normaliseStrokeBatch(
+      [
+        { d: 1, p: [[1, 2, 0.5, 0]], c: "blue", w: "fine" },
+        { d: 2, p: [[1, 2, 0.5, 0]], c: "purple", w: "bold" },
+        { d: 3, p: [[1, 2, 0.5, 0]], c: "ink", w: "medium" },
+      ],
+      Number.NaN,
+      1000,
+    );
+    expect(out[0].c).toBe("blue");
+    expect(out[0].w).toBe("fine");
+    expect(out[1].c).toBeUndefined();
+    expect(out[1].w).toBeUndefined();
+    expect(out[2].c).toBeUndefined();
+    expect(out[2].w).toBeUndefined();
+  });
+
+  it("hashes plain strokes exactly as before, and styled strokes with their style", () => {
+    const plain = { s: 5, d: 1, p: [[1, 2, 0.5, 0]] as [number, number, number, number][] };
+    expect(canonicalStrokes([plain])).toBe(JSON.stringify([[5, 1, plain.p]]));
+    expect(canonicalStrokes([{ ...plain, c: "red" }])).not.toBe(canonicalStrokes([plain]));
+  });
+});

@@ -24,7 +24,31 @@ export type InkStroke = {
   /** Device time (ms) of the first dot, from the writing device's own clock. */
   d: number;
   p: Array<[number, number, number, number]>;
+  /** Ink colour chosen for this stroke (absent: the default dark ink). */
+  c?: InkColourId;
+  /** Line thickness chosen for this stroke (absent: medium). */
+  w?: InkWidthId;
 };
+
+/** Ink colours and thicknesses a stroke can be written in. Chosen per stroke, kept with it. */
+export const INK_COLOURS = [
+  { id: "ink", label: "Dark brown", hex: "#2E221B" },
+  { id: "black", label: "Black", hex: "#111111" },
+  { id: "blue", label: "Blue", hex: "#1F3F8F" },
+  { id: "red", label: "Red", hex: "#A8322D" },
+  { id: "green", label: "Green", hex: "#2F6B43" },
+] as const;
+export const INK_WIDTHS = [
+  { id: "fine", label: "Fine", scale: 0.6 },
+  { id: "medium", label: "Medium", scale: 1 },
+] as const;
+export type InkColourId = (typeof INK_COLOURS)[number]["id"];
+export type InkWidthId = (typeof INK_WIDTHS)[number]["id"];
+export const isInkColour = (v: unknown): v is InkColourId => INK_COLOURS.some((c) => c.id === v);
+export const isInkWidth = (v: unknown): v is InkWidthId => INK_WIDTHS.some((w) => w.id === v);
+/** Colour of a stroke, or the given default when it has none of its own. */
+export const strokeHex = (c: unknown, fallback: string) => INK_COLOURS.find((x) => x.id === c)?.hex ?? fallback;
+export const strokeWidthScale = (w: unknown) => INK_WIDTHS.find((x) => x.id === w)?.scale ?? 1;
 
 export const MAX_STROKES_PER_PAGE = 5000;
 export const MAX_DOTS_PER_STROKE = 4000;
@@ -159,7 +183,10 @@ export function normaliseStrokeBatch(
       p.push([round2(x), round2(y), Math.max(0, Math.min(1, round2(f))), Math.max(0, Math.round(t))]);
     }
     if (p.length === 0) continue;
-    out.push({ s: Math.round(d + shift), d: Math.round(d), p });
+    const stroke: InkStroke = { s: Math.round(d + shift), d: Math.round(d), p };
+    if (isInkColour((s as any).c) && (s as any).c !== "ink") stroke.c = (s as any).c;
+    if (isInkWidth((s as any).w) && (s as any).w !== "medium") stroke.w = (s as any).w;
+    out.push(stroke);
   }
   return out;
 }
@@ -170,7 +197,9 @@ function round2(n: number): number {
 
 /** Stable text form of the strokes, for the content hash. Key order and number format fixed. */
 export function canonicalStrokes(strokes: InkStroke[]): string {
-  return JSON.stringify(strokes.map((s) => [s.s, s.d, s.p]));
+  // A stroke's colour and thickness are part of what was written, so they are hashed with it.
+  // Strokes without them hash exactly as before.
+  return JSON.stringify(strokes.map((s) => (s.c || s.w ? [s.s, s.d, s.p, s.c ?? null, s.w ?? null] : [s.s, s.d, s.p])));
 }
 
 export type InkBounds = { x0: number; y0: number; x1: number; y1: number };
@@ -201,9 +230,10 @@ export function strokesToSvg(strokes: InkStroke[], opts: { width?: number; pad?:
     .map((s) => {
       const pts = s.p.map(([x, y]) => `${((x - b.x0) * k + pad).toFixed(1)},${((y - b.y0) * k + pad).toFixed(1)}`);
       const avg = s.p.reduce((n, pt) => n + pt[2], 0) / s.p.length;
-      const sw = (1.2 + avg * 2.4).toFixed(2);
-      if (pts.length === 1) return `<circle cx="${pts[0].split(",")[0]}" cy="${pts[0].split(",")[1]}" r="${sw}" fill="${color}"/>`;
-      return `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const sw = ((1.2 + avg * 2.4) * strokeWidthScale(s.w)).toFixed(2);
+      const col = strokeHex(s.c, color);
+      if (pts.length === 1) return `<circle cx="${pts[0].split(",")[0]}" cy="${pts[0].split(",")[1]}" r="${sw}" fill="${col}"/>`;
+      return `<polyline points="${pts.join(" ")}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
     })
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#fff"/>${paths}</svg>`;
