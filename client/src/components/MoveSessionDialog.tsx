@@ -75,7 +75,7 @@ export function MoveSessionDialog({
         <DialogHeader>
           <DialogTitle>Move to another matter</DialogTitle>
           <DialogDescription>
-            {sessionLabel} moves with its recording, transcript, documents, handwriting and consent record. Documents keep their wording, so check any client name or file reference in them.
+            {sessionLabel} moves with its recording, transcript, documents, handwriting and consent record.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
