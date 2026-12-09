@@ -171,6 +171,10 @@ class PenSession {
   private inkChanged() {
     this.inkListeners.forEach((l) => l());
   }
+  /** Writing that arrived while LegalNote waits for the fee earner (a password, or "same meeting?"). */
+  heldWriting(): number {
+    return this.held.length;
+  }
   /** The page being written now, with the stroke in progress. */
   activeStrokes(): PendingStroke[] {
     const page = this.activeKey ? this.pages.get(this.activeKey) : null;
@@ -423,6 +427,8 @@ class PenSession {
     // nothing is lost, and nothing goes anywhere until the fee earner answers.
     if (this.hold) {
       this.held.push({ dot, receivedAt });
+      // Nothing is drawn yet, but the fee earner is writing: let the handwriting panel open and ask.
+      this.inkChanged();
       return;
     }
     const startingStroke = !this.current && isWritingDot(dot);
@@ -432,6 +438,7 @@ class PenSession {
         this.hold = "same_meeting";
         this.held.push({ dot, receivedAt });
         this.set({ askSame: { minutes: Math.round((receivedAt - last) / 60_000) } });
+        this.inkChanged();
         return;
       }
       // Writing into Unfiled pages: a long pause simply starts separate pages.

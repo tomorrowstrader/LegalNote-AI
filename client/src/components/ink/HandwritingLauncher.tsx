@@ -9,11 +9,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { inkApi, type InkPageView } from "@/lib/ink";
-import { penIsConnected, penIsUsable, penSession, usePen } from "@/lib/penSession";
+import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen } from "@/lib/penSession";
 import { OPEN_HANDWRITING_EVENT } from "@/lib/mobileChromeEvents";
 import { INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { cn } from "@/lib/utils";
-import { PenConnectButton, PenInto } from "./PenControls";
+import { PenAttention, PenConnectButton, PenInto, PenMessages } from "./PenControls";
 import { PenInk } from "./PenInk";
 import {
   FilePageDialog,
@@ -144,7 +144,7 @@ export function HandwritingLauncher() {
     if (!pen.access) return;
     let restTimer: number | undefined;
     const unsubscribe = penSession.subscribeInk(() => {
-      if (penSession.activeStrokes().length === 0) return;
+      if (penSession.activeStrokes().length === 0 && penSession.heldWriting() === 0) return;
       const now = Date.now();
       if (closedWhileWriting.current && now - lastInkAt.current > REOPEN_AFTER_REST_MS) closedWhileWriting.current = false;
       lastInkAt.current = now;
@@ -161,6 +161,17 @@ export function HandwritingLauncher() {
       window.clearTimeout(restTimer);
     };
   }, [pen.access, onWritePage]);
+
+  // The pen needs the fee earner (its password, unlocking, or "same meeting?"): open so they see it,
+  // because until they answer, their writing is held and cannot show.
+  const needsYou = pen.access && (pen.phase === "locked" || penNeedsPassword(pen) || !!pen.askSame);
+  useEffect(() => {
+    if (needsYou && !onWritePage) {
+      closedWhileWriting.current = false;
+      setShowWaiting(false);
+      setOpen(true);
+    }
+  }, [needsYou, onWritePage]);
 
   const close = () => {
     if (Date.now() - lastInkAt.current < REOPEN_AFTER_REST_MS) closedWhileWriting.current = true;
@@ -255,6 +266,15 @@ export function HandwritingLauncher() {
                 </p>
                 {pen.access && <PenConnectButton small />}
               </div>
+              {pen.access && penIsConnected(pen) && (needsYou || !usable) && (
+                <div className="mt-2 space-y-2" data-testid="handwriting-pen-needs-you">
+                  {!needsYou && (
+                    <p className="text-xs text-[var(--ln-text)]">Your pen is connected and getting ready. Writing shows here as soon as it is.</p>
+                  )}
+                  <PenAttention />
+                  <PenMessages max={2} />
+                </div>
+              )}
               {usable ? (
                 <div className="mt-2 space-y-2">
                   <PenInk
@@ -266,7 +286,7 @@ export function HandwritingLauncher() {
                   <PenInto />
                 </div>
               ) : (
-                <p className="mt-2 text-xs text-[var(--ln-text)]">
+                !penIsConnected(pen) && <p className="mt-2 text-xs text-[var(--ln-text)]">
                   {pen.access
                     ? "Connect your pen to see your writing here as you write, with or without a meeting."
                     : "Write on screen with a stylus, or add a photo of a page. No meeting needed."}
