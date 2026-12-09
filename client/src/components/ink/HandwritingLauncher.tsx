@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
-import { Link } from "wouter";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { FileText, Loader2, X } from "lucide-react";
+import { ChevronDown, FileText, Loader2, X } from "lucide-react";
 import { AnimatedLegalNoteMark } from "@/components/AnimatedLegalNoteMark";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { inkApi, type InkPageView } from "@/lib/ink";
-import { penIsConnected, penIsUsable, usePen } from "@/lib/penSession";
+import { penIsConnected, penIsUsable, penSession, usePen } from "@/lib/penSession";
 import { OPEN_HANDWRITING_EVENT } from "@/lib/mobileChromeEvents";
 import { INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { cn } from "@/lib/utils";
@@ -111,10 +111,23 @@ function WaitingRow({ page, onFile }: { page: InkPageView; onFile: (p: InkPageVi
  * Bottom-left handwriting button: handwritten pages waiting to be filed (each can be turned into
  * text), and the pen's writing live, with or without a meeting.
  */
+/** After the fee earner closes the panel mid-writing, it stays closed until the pen has rested this long. */
+const REOPEN_AFTER_REST_MS = 2 * 60_000;
+/** Writing counts as "now" for this long after the last stroke. */
+const WRITING_NOW_MS = 20_000;
+
 export function HandwritingLauncher() {
   const [open, setOpen] = useState(false);
   const [filing, setFiling] = useState<InkPageView | null>(null);
+  const [showWaiting, setShowWaiting] = useState(true);
+  const [writingNow, setWritingNow] = useState(false);
+  const [location] = useLocation();
   const pen = usePen();
+  const lastInkAt = useRef(0);
+  const closedWhileWriting = useRef(false);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const onWritePage = location.startsWith("/write");
   const { data } = useQuery<InkPageView[] | null>({
     queryKey: UNFILED_KEY,
     refetchInterval: (query) =>
@@ -124,8 +137,41 @@ export function HandwritingLauncher() {
   const waiting = pages.length;
   const usable = pen.access && penIsUsable(pen);
 
+  // Open by itself the moment the pen starts writing, so the writing is on screen straight away.
+  // Not on the write page (it already shows the whole sheet), and not again straight after the
+  // fee earner closed it, until the pen has rested.
   useEffect(() => {
-    const onOpen = () => setOpen(true);
+    if (!pen.access) return;
+    let restTimer: number | undefined;
+    const unsubscribe = penSession.subscribeInk(() => {
+      if (penSession.activeStrokes().length === 0) return;
+      const now = Date.now();
+      if (closedWhileWriting.current && now - lastInkAt.current > REOPEN_AFTER_REST_MS) closedWhileWriting.current = false;
+      lastInkAt.current = now;
+      setWritingNow(true);
+      window.clearTimeout(restTimer);
+      restTimer = window.setTimeout(() => setWritingNow(false), WRITING_NOW_MS);
+      if (!openRef.current && !closedWhileWriting.current && !onWritePage) {
+        setShowWaiting(false);
+        setOpen(true);
+      }
+    });
+    return () => {
+      unsubscribe();
+      window.clearTimeout(restTimer);
+    };
+  }, [pen.access, onWritePage]);
+
+  const close = () => {
+    if (Date.now() - lastInkAt.current < REOPEN_AFTER_REST_MS) closedWhileWriting.current = true;
+    setOpen(false);
+  };
+
+  useEffect(() => {
+    const onOpen = () => {
+      setShowWaiting(true);
+      setOpen(true);
+    };
     window.addEventListener(OPEN_HANDWRITING_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_HANDWRITING_EVENT, onOpen);
   }, []);
@@ -133,7 +179,7 @@ export function HandwritingLauncher() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !filing) setOpen(false);
+      if (e.key === "Escape" && !filing) close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -145,7 +191,13 @@ export function HandwritingLauncher() {
         <TooltipTrigger asChild>
           <button
             type="button"
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => {
+              if (open) close();
+              else {
+                setShowWaiting(true);
+                setOpen(true);
+              }
+            }}
             aria-label={waiting ? `Handwritten notes, ${waiting} waiting to file` : "Handwritten notes"}
             aria-pressed={open}
             className={cn(
@@ -189,7 +241,7 @@ export function HandwritingLauncher() {
                   {waiting === 0 ? "Nothing waiting to file" : `${waiting} page${waiting === 1 ? "" : "s"} waiting to file`}
                 </p>
               </div>
-              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setOpen(false)} aria-label="Close" data-testid="button-handwriting-close">
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={close} aria-label="Close" data-testid="button-handwriting-close">
                 <X className="h-4 w-4" />
               </Button>
             </div>
@@ -197,12 +249,20 @@ export function HandwritingLauncher() {
             {/* "lnw-vars" gives the pen controls their colours, as on the write page. */}
             <section className="lnw-vars rounded-xl border border-[var(--ln-hair-soft)] bg-white/60 p-3 dark:bg-white/5" aria-label="Write now">
               <div className="flex items-center justify-between gap-2">
-                <p className="ln-cap">Write now</p>
+                <p className="ln-cap flex items-center gap-1.5">
+                  {writingNow && <span className="h-2 w-2 rounded-full bg-[#C42A1C] animate-pulse" aria-hidden="true" />}
+                  {writingNow ? "Writing now" : "Write now"}
+                </p>
                 {pen.access && <PenConnectButton small />}
               </div>
               {usable ? (
                 <div className="mt-2 space-y-2">
-                  <PenInk mode="lines" minHeight={110} maxHeight={180} hint="Write in the notebook. It appears here as you write." />
+                  <PenInk
+                    mode="lines"
+                    minHeight={writingNow ? 200 : 120}
+                    maxHeight={writingNow ? 320 : 200}
+                    hint="Start writing in the notebook. It appears here as you write, and this opens by itself."
+                  />
                   <PenInto />
                 </div>
               ) : (
@@ -221,7 +281,17 @@ export function HandwritingLauncher() {
 
             {waiting > 0 && (
               <section className="mt-3" aria-label="Waiting to file">
-                <p className="ln-cap mb-1">Waiting to file</p>
+                <button
+                  type="button"
+                  onClick={() => setShowWaiting((v) => !v)}
+                  aria-expanded={showWaiting}
+                  className="ln-cap mb-1 flex w-full items-center justify-between"
+                  data-testid="button-handwriting-toggle-waiting"
+                >
+                  <span>Waiting to file ({waiting})</span>
+                  <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", showWaiting && "rotate-180")} aria-hidden="true" />
+                </button>
+                {showWaiting && (<>
                 <ul>
                   {pages.map((page) => (
                     <WaitingRow key={page.id} page={page} onFile={setFiling} />
@@ -230,6 +300,7 @@ export function HandwritingLauncher() {
                 <p className="mt-2 text-xs text-[var(--ln-text)]">
                   Turning a page into text reads the writing; the page itself is kept exactly as written.
                 </p>
+                </>)}
               </section>
             )}
           </div>
