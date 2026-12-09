@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { PenLine } from "lucide-react";
@@ -30,6 +31,23 @@ export function PenAccess() {
  */
 export function PenBadge() {
   const pen = usePen();
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const usable = penIsUsable(pen);
+  const wasUsable = useRef(usable);
+  // Once the pen is connected and secured: a brief toast, and the pen panel steps aside.
+  useEffect(() => {
+    if (usable && !wasUsable.current) {
+      setOpen(false);
+      const battery = pen.facts?.battery;
+      toast({
+        title: "Pen connected",
+        description: [typeof battery === "number" ? `${battery}% battery` : null, "Secured"].filter(Boolean).join(" · "),
+        duration: 3000,
+      });
+    }
+    wasUsable.current = usable;
+  }, [usable, pen.facts?.battery, toast]);
   if (!pen.access) return null;
 
   const connected = penIsConnected(pen);
@@ -44,7 +62,7 @@ export function PenBadge() {
         : "Pen not connected";
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="default"
