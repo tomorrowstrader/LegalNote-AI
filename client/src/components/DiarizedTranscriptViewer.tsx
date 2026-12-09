@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Users, Clock, ChevronDown, ChevronUp, EyeOff, Eye, Shield, ShieldAlert, X, AlertTriangle } from "lucide-react";
+import { Users, Clock, ChevronDown, ChevronUp, EyeOff, Eye, Shield, ShieldAlert, X, AlertTriangle, FileText } from "lucide-react";
+import { PageView } from "@/components/PageView";
+import { transcriptPageHtml } from "@shared/transcriptPageHtml";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { findSecurityDetails } from "@shared/securityDetails";
 import { cn } from "@/lib/utils";
@@ -160,6 +162,8 @@ export default function DiarizedTranscriptViewer({
   // Always start expanded so the full capture is readable without an extra click
   const [expandedView, setExpandedView] = useState(true);
   const [redactionMode, setRedactionMode] = useState(false);
+  // Plain text on A4 pages, like an office document.
+  const [pageView, setPageView] = useState(false);
   const [tick, setTick] = useState(0);
   const [highlightedTimestamp, setHighlightedTimestamp] = useState<number | null>(null);
   const lastScrolledTimestamp = useRef<number | undefined>(undefined);
@@ -523,7 +527,7 @@ export default function DiarizedTranscriptViewer({
         
         {/* Controls row - all buttons in one horizontal line */}
         <div className="flex flex-wrap items-center gap-2 pb-2 border-b">
-          {canRedact && (
+          {canRedact && !pageView && (
             <Button
               variant={redactionMode ? "default" : "outline"}
               size="sm"
@@ -614,15 +618,31 @@ export default function DiarizedTranscriptViewer({
               {showTimestamps ? 'Hide Times' : 'Show Times'}
             </Button>
           )}
+          {!pageView && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setExpandedView(!expandedView)}
+              className="gap-1"
+              data-testid="button-toggle-view"
+            >
+              {expandedView ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              {expandedView ? 'Compact All' : 'Expand All'}
+            </Button>
+          )}
           <Button
-            variant="outline"
+            variant={pageView ? "default" : "outline"}
             size="sm"
-            onClick={() => setExpandedView(!expandedView)}
+            onClick={() => {
+              setPageView((v) => !v);
+              setRedactionMode(false);
+            }}
             className="gap-1"
-            data-testid="button-toggle-view"
+            aria-pressed={pageView}
+            data-testid="button-toggle-page-view"
           >
-            {expandedView ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            {expandedView ? 'Compact All' : 'Expand All'}
+            <FileText className="w-3 h-3" />
+            {pageView ? 'Speaker view' : 'Page view'}
           </Button>
           
           {/* Speaker badges inline with controls */}
@@ -662,6 +682,13 @@ export default function DiarizedTranscriptViewer({
         )}
       </div>
 
+      {pageView ? (
+        <div className="overflow-x-auto py-2" data-testid="transcript-page-view">
+          <PageView
+            content={transcriptPageHtml(utterances, redactions, { showTimes: hasAudioTiming && showTimestamps })}
+          />
+        </div>
+      ) : (
       <div className={cn("space-y-3", !expandedView && "space-y-1")}>
         {utterances.map((utterance, idx) => {
           const colorIdx = uniqueSpeakers.indexOf(utterance.speaker) % SPEAKER_COLORS.length;
@@ -833,6 +860,7 @@ export default function DiarizedTranscriptViewer({
           );
         })}
       </div>
+      )}
     </div>
   );
 }
