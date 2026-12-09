@@ -127,6 +127,21 @@ export function AudioPlayer({
     setIsPastRetentionExpiry(false);
   }, [audioUrl, expiresAt, litigationHold]);
 
+  // While this player is scrolled out of view, the mini player at the bottom works the same audio.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = audioRef.current;
+    const root = rootRef.current;
+    if (!el || !root || !audioUrl) return;
+    miniAudio.attach({ el, title, caseId, audioRecordingId });
+    const io = new IntersectionObserver(([entry]) => miniAudio.setInView(el, entry.isIntersecting), { threshold: 0 });
+    io.observe(root);
+    return () => {
+      io.disconnect();
+      miniAudio.detach(el);
+    };
+  }, [audioUrl, title, caseId, audioRecordingId]);
+
   // Carry playback on in the mini player when this page is left mid-playback, and take it
   // back when the same recording is shown here again.
   const handoffRef = useRef({ audioUrl, audioRecordingId, caseId, title, expiresAt, litigationHold });
@@ -511,6 +526,7 @@ export function AudioPlayer({
 
   return (
     <div
+      ref={rootRef}
       className={cn(
         "space-y-2",
         collapsible && !showExpandedPlayer && "sticky top-14 z-10 -mx-1 px-1 py-1 bg-background/95 backdrop-blur-sm",

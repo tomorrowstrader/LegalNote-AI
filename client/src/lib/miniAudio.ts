@@ -17,6 +17,20 @@ export type MiniAudio = {
 };
 
 let current: MiniAudio | null = null;
+
+/**
+ * A full player on the page: while it is scrolled out of view the mini player shows and works
+ * its audio (one audio element, no second copy playing).
+ */
+export type AttachedAudio = {
+  el: HTMLAudioElement;
+  title?: string;
+  caseId?: string;
+  audioRecordingId?: string;
+  inView: boolean;
+};
+let attached: AttachedAudio | null = null;
+let attachedSnapshot: AttachedAudio | null = null;
 /** Where the mini player had got to, read back when the full player takes over. */
 let position: { time: number; playing: boolean } | null = null;
 const listeners = new Set<() => void>();
@@ -24,6 +38,24 @@ const emit = () => listeners.forEach((l) => l());
 
 export const miniAudio = {
   get: () => current,
+  getAttached: () => attachedSnapshot,
+  attach(next: Omit<AttachedAudio, "inView">) {
+    attached = { ...next, inView: true };
+    attachedSnapshot = { ...attached };
+    emit();
+  },
+  setInView(el: HTMLAudioElement, inView: boolean) {
+    if (!attached || attached.el !== el || attached.inView === inView) return;
+    attached.inView = inView;
+    attachedSnapshot = { ...attached };
+    emit();
+  },
+  detach(el: HTMLAudioElement) {
+    if (attached?.el !== el) return;
+    attached = null;
+    attachedSnapshot = null;
+    emit();
+  },
   start(next: MiniAudio) {
     current = next;
     position = { time: next.startAt, playing: true };
@@ -58,4 +90,8 @@ export const miniAudio = {
 
 export function useMiniAudio(): MiniAudio | null {
   return useSyncExternalStore(miniAudio.subscribe, miniAudio.get, miniAudio.get);
+}
+
+export function useAttachedAudio(): AttachedAudio | null {
+  return useSyncExternalStore(miniAudio.subscribe, miniAudio.getAttached, miniAudio.getAttached);
 }
