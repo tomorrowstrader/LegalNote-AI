@@ -1,6 +1,8 @@
 /* The handwriting page (/write) in the refined landing page look (legalnote-brand kit), like the
    meeting strip and /talk. Scoped to .lnw so nothing leaks into the app. Always cream. */
-.lnw {
+/* .lnw-vars carries the colours alone, for pen controls shown outside the write page
+   (the bottom-left Handwritten notes panel). */
+.lnw, .lnw-vars {
   --display: 'Gilda Display', Georgia, serif;
   --body: 'Inter Tight', 'Inter', system-ui, -apple-system, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -15,7 +17,8 @@
   --cta-shadow: inset 0 1px 1px -.5px rgba(255,240,220,.3),inset 0 -8px 14px -8px rgba(0,0,0,.38),0 1px 1px rgba(46,34,27,.22),0 6px 14px -6px rgba(46,34,27,.35);
   --cog-fill: linear-gradient(180deg,#B5855A 0%,#9C6B43 45%,#86582F 100%);
   --stop: #A3341F; --ok: #3F5640; --amber: #8A5A12;
-
+}
+.lnw {
   min-height: 100vh;
   color: var(--ink);
   font: 400 15px/1.6 var(--body);

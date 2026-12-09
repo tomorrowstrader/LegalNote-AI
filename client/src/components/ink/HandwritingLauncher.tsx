@@ -194,7 +194,8 @@ export function HandwritingLauncher() {
               </Button>
             </div>
 
-            <section className="rounded-xl border border-[var(--ln-hair-soft)] bg-white/60 p-3 dark:bg-white/5" aria-label="Write now">
+            {/* "lnw-vars" gives the pen controls their colours, as on the write page. */}
+            <section className="lnw-vars rounded-xl border border-[var(--ln-hair-soft)] bg-white/60 p-3 dark:bg-white/5" aria-label="Write now">
               <div className="flex items-center justify-between gap-2">
                 <p className="ln-cap">Write now</p>
                 {pen.access && <PenConnectButton small />}
