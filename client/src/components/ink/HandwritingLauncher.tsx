@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { FileText, Loader2, PenLine, X } from "lucide-react";
+import { FileText, Loader2, X } from "lucide-react";
+import { AnimatedLegalNoteMark } from "@/components/AnimatedLegalNoteMark";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
@@ -158,7 +159,8 @@ export function HandwritingLauncher() {
             )}
             data-testid="button-handwriting"
           >
-            <PenLine className="h-6 w-6" />
+            <AnimatedLegalNoteMark state="idle" tone="dark" className="h-8 w-8 dark:hidden" />
+            <AnimatedLegalNoteMark state="idle" tone="light" className="hidden h-8 w-8 dark:flex" />
             {waiting > 0 && (
               <span className="absolute -top-1 -right-1 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#B08A45] text-white text-[11px] font-mono leading-[22px] text-center" data-testid="badge-handwriting-waiting">
                 {waiting}
