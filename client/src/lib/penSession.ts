@@ -652,6 +652,13 @@ class PenSession {
           }
           this.passwordSet = true;
           this.set({ facts: this.state.facts ? { ...this.state.facts, passwordSet: true } : null });
+          // Setting a password re-authorises the pen, and the pen then stops sending live writing.
+          // The SDK only asks for it again on PEN_AUTHORIZED, which this path never sends, so ask here.
+          try {
+            controller?.RequestAvailableNotes();
+          } catch {
+            // the next disconnect message tidies up
+          }
           try {
             const reg = await penApi.register(this.info, changed ? "changed" : "set_now");
             this.connectionId = reg.connectionId;
