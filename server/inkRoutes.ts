@@ -16,6 +16,7 @@ import {
   listSessionPages,
   listLeftOpenPenPages,
   listMatterPages,
+  discardPage,
   listUnfiledPages,
   pageImage,
   requestRecognition,
@@ -227,6 +228,15 @@ export async function registerInkRoutes(app: Express): Promise<void> {
       res.json(pages.filter((p) => !p.meetingImportId).map((p) => view(p)));
     } catch (error) {
       fail(res, next, error);
+    }
+  });
+
+  app.post("/api/ink/pages/:id/discard", isAuthenticated, async (req: any, res, next) => {
+    try {
+      await discardPage(storage, req.user.claims.sub, req.params.id);
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
     }
   });
 

@@ -61,6 +61,8 @@ export const inkApi = {
     }
     return apiRequest<InkPageView>("POST", `/api/ink/pages/${page.id}/recognise`, { png });
   },
+  /** Take a page waiting to file off the list. Kept and audit-logged, never deleted. */
+  discard: (pageId: string) => apiRequest<{ ok: true }>("POST", `/api/ink/pages/${pageId}/discard`, {}),
   saveLines: (pageId: string, lines: InkLine[], includeInNote?: boolean) =>
     apiRequest<InkPageView>("PUT", `/api/ink/pages/${pageId}/lines`, { lines, includeInNote }),
   file: (

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, ne } from "drizzle-orm";
 import { inkPages, type InkPage } from "@shared/schema";
 import {
   canonicalStrokes,
@@ -605,8 +605,31 @@ export async function listUnfiledPages(userId: string): Promise<InkPage[]> {
   return db
     .select()
     .from(inkPages)
-    .where(and(eq(inkPages.userId, userId), isNull(inkPages.caseId)))
+    .where(and(eq(inkPages.userId, userId), isNull(inkPages.caseId), ne(inkPages.status, "discarded")))
     .orderBy(asc(inkPages.createdAt));
+}
+
+/** How long a page must sit untouched before an open one can be discarded (not while writing). */
+const DISCARD_IDLE_MS = 2 * 60_000;
+
+/**
+ * Discard a page waiting to file (a test page, or one written by mistake). Never deleted: it is
+ * marked discarded, leaves every list, and the audit trail records it. Filed pages cannot be
+ * discarded; they belong to the matter's record. Its strokes still count as seen, so a later pen
+ * sync does not bring the same writing back.
+ */
+export async function discardPage(storage: IStorage, userId: string, pageId: string): Promise<void> {
+  const page = await getOwnPage(storage, pageId, userId);
+  if (page.caseId || page.meetingSessionId) throw new InkError("A filed page cannot be discarded", 409, "already_filed");
+  if (page.status === "discarded") return;
+  const last = (page.lastWrittenAt ?? page.createdAt).getTime();
+  if (page.status === "open" && Date.now() - last < DISCARD_IDLE_MS) {
+    throw new InkError("This page is still being written. Try again in a moment.", 409, "still_writing");
+  }
+  await db.update(inkPages).set({ status: "discarded" }).where(and(eq(inkPages.id, page.id), isNull(inkPages.caseId)));
+  await logAuditEvent(userId, "handwritten_page_discarded", {
+    metadata: { pageId: page.id, source: page.source, strokeCount: page.strokeCount, wasStatus: page.status },
+  });
 }
 
 /** File an unfiled page to a matter, into an existing session or a new handwritten session. */
@@ -626,6 +649,7 @@ export async function filePage(params: {
   const { storage, userId } = params;
   const page = await getOwnPage(storage, params.pageId, userId);
   if (page.caseId) throw new InkError("This page is already filed", 409, "already_filed");
+  if (page.status === "discarded") throw new InkError("This page was discarded", 409, "discarded");
   if (page.status !== "closed") throw new InkError("This page is still being saved. Try again in a moment.", 409, "not_closed");
 
   let caseId = params.caseId;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ChevronDown, FileText, FolderInput, Loader2, X } from "lucide-react";
+import { ChevronDown, FileText, FolderInput, Loader2, Trash2, X } from "lucide-react";
 import { MatterSearchPicker } from "@/components/MatterSearchPicker";
 import type { Case } from "@shared/schema";
 import { AnimatedLegalNoteMark } from "@/components/AnimatedLegalNoteMark";
@@ -37,6 +37,12 @@ function WaitingRow({ page, onFile }: { page: InkPageView; onFile: (p: InkPageVi
     mutationFn: () => inkApi.convertToText(page),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: UNFILED_KEY }),
     onError: (error) => toast({ title: "Not converted", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" }),
+  });
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const discard = useMutation({
+    mutationFn: () => inkApi.discard(page.id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: UNFILED_KEY }),
+    onError: (error) => toast({ title: "Not discarded", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" }),
   });
   const first = plainFirstLine(page);
   const reading = page.recognitionStatus === "processing";
@@ -104,6 +110,21 @@ function WaitingRow({ page, onFile }: { page: InkPageView; onFile: (p: InkPageVi
           >
             {page.suggestedTarget ? "Somewhere else" : "File to matter"}
           </Button>
+          {confirmDiscard ? (
+            <span className="inline-flex items-center gap-1 text-xs text-[var(--ln-text)]">
+              Discard this page?
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[#A8322D]" onClick={() => discard.mutate()} disabled={discard.isPending} data-testid={`button-handwriting-discard-yes-${page.id}`}>
+                {discard.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Discard"}
+              </Button>
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setConfirmDiscard(false)}>
+                Keep
+              </Button>
+            </span>
+          ) : (
+            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[var(--ln-text)]" onClick={() => setConfirmDiscard(true)} aria-label="Discard this page" data-testid={`button-handwriting-discard-${page.id}`}>
+              <Trash2 className="w-3.5 h-3.5" />
+            </Button>
+          )}
         </div>
       </div>
     </li>
@@ -123,6 +144,8 @@ export function HandwritingLauncher() {
   const [open, setOpen] = useState(false);
   const [filing, setFiling] = useState<InkPageView | null>(null);
   const [showWaiting, setShowWaiting] = useState(true);
+  const [confirmDiscardAll, setConfirmDiscardAll] = useState(false);
+  const [discardingAll, setDiscardingAll] = useState(false);
   const [writingNow, setWritingNow] = useState(false);
   const [location] = useLocation();
   const pen = usePen();
@@ -183,6 +206,28 @@ export function HandwritingLauncher() {
   // The pen needs the fee earner (its password, unlocking, or "same meeting?"). That is asked in one
   // place only, the Pen menu at the top, which opens by itself; this panel just points to it.
   const needsYou = pen.access && (pen.phase === "locked" || penNeedsPassword(pen) || !!pen.askSame);
+
+  // Clear test pages in one go. A page still being written is left; it can be discarded once done.
+  const discardAll = async () => {
+    setDiscardingAll(true);
+    let done = 0;
+    let left = 0;
+    for (const p of pages) {
+      try {
+        await inkApi.discard(p.id);
+        done++;
+      } catch {
+        left++;
+      }
+    }
+    await queryClient.invalidateQueries({ queryKey: UNFILED_KEY });
+    setDiscardingAll(false);
+    setConfirmDiscardAll(false);
+    toast({
+      title: done === 1 ? "1 page discarded" : `${done} pages discarded`,
+      description: left ? `${left} still being written ${left === 1 ? "was" : "were"} left.` : "Discarded pages are kept in the audit trail, not deleted.",
+    });
+  };
 
   const sendLiveTo = async (caseId: string) => {
     setSendingBusy(true);
@@ -412,9 +457,32 @@ export function HandwritingLauncher() {
                     <WaitingRow key={page.id} page={page} onFile={setFiling} />
                   ))}
                 </ul>
-                <p className="mt-2 text-xs text-[var(--ln-text)]">
-                  Turning a page into text reads the writing; the page itself is kept exactly as written.
-                </p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <p className="text-xs text-[var(--ln-text)]">
+                    Turning a page into text reads the writing; the page itself is kept exactly as written.
+                  </p>
+                  {waiting > 1 &&
+                    (confirmDiscardAll ? (
+                      <span className="inline-flex flex-shrink-0 items-center gap-1 text-xs text-[var(--ln-text)]">
+                        Discard all {waiting}?
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[#A8322D]" onClick={() => void discardAll()} disabled={discardingAll} data-testid="button-handwriting-discard-all-yes">
+                          {discardingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Discard"}
+                        </Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setConfirmDiscardAll(false)} disabled={discardingAll}>
+                          Keep
+                        </Button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDiscardAll(true)}
+                        className="flex-shrink-0 text-xs text-[var(--ln-text)] underline underline-offset-2 hover:text-foreground"
+                        data-testid="button-handwriting-discard-all"
+                      >
+                        Discard all
+                      </button>
+                    ))}
+                </div>
                 </>)}
               </section>
             )}

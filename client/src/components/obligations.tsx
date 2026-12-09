@@ -1,11 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
 import { differenceInCalendarDays, format, isThisYear } from "date-fns";
-import { ListChecks } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Link, useLocation } from "wouter";
 import type { ActionItem, Undertaking } from "@shared/schema";
 
 type WithCase<T> = T & { caseTitle?: string; clientName?: string };
@@ -21,10 +17,6 @@ type Row = {
   toConfirm?: boolean;
 };
 type ToConfirm = { caseId: string; caseTitle?: string; clientName?: string; wording: string; deadline: string | null; sourceQuote: string };
-
-type View = "urgent" | "undertakings" | "obligations";
-
-const SHOWN = 6;
 
 /** Overdue first, then closest deadline; anything without a date goes last. */
 function byDeadline(a: Row, b: Row): number {
@@ -56,50 +48,28 @@ function DueLabel({ due }: { due: Date | null }) {
 }
 
 /**
- * Dashboard panel: the fee earner's open obligations (action items) and outstanding
- * undertakings, most urgent first. Undertakings are in the default view on purpose:
- * a missed undertaking is a conduct matter, so it must not sit behind a tab only.
+ * The fee earner's open obligations (action items) and undertakings, including undertakings
+ * spotted in meetings and not yet confirmed. Used by the dashboard's Needs attention labels,
+ * the open items line on each meeting, and the list shown on a day with no meetings.
  */
-export function ObligationsUndertakingsPanel() {
-  const [, setLocation] = useLocation();
-  const [view, setView] = useState<View>("urgent");
+export function useObligations() {
+  const { data: actions } = useQuery<WithCase<ActionItem>[]>({ queryKey: ["/api/action-items/all"] });
+  const { data: undertakings } = useQuery<WithCase<Undertaking>[]>({ queryKey: ["/api/undertakings/mine"] });
+  const { data: toConfirm } = useQuery<ToConfirm[]>({ queryKey: ["/api/undertakings/to-confirm"] });
 
-  const { data: actions, isLoading: actionsLoading } = useQuery<WithCase<ActionItem>[]>({
-    queryKey: ["/api/action-items/all"],
-  });
-  const { data: undertakings, isLoading: undertakingsLoading } = useQuery<WithCase<Undertaking>[]>({
-    queryKey: ["/api/undertakings/mine"],
-  });
-
-  const { data: toConfirm, isLoading: toConfirmLoading } = useQuery<ToConfirm[]>({
-    queryKey: ["/api/undertakings/to-confirm"],
-  });
-
-  const { obligationRows, undertakingRows } = useMemo(() => {
-    const matterName = (r: { caseTitle?: string; clientName?: string }) =>
-      r.caseTitle || r.clientName || "Matter";
-    const obligationRows: Row[] = (actions ?? [])
-      .filter((a) => !a.completed && a.status !== "rejected")
-      .map((a) => ({
-        key: `o-${a.id}`,
-        kind: "obligation",
-        text: a.description,
-        caseId: a.caseId,
-        matter: matterName(a),
-        due: a.dueDate ? new Date(a.dueDate) : null,
-      }));
-    const undertakingRows: Row[] = (undertakings ?? []).map((u) => ({
-      key: `u-${u.id}`,
-      kind: "undertaking",
-      text: u.wording,
-      caseId: u.caseId,
-      matter: matterName(u),
-      due: u.deadline ? new Date(u.deadline) : null,
-    }));
-    // Waiting to be confirmed: listed with the register so none is missed.
+  return useMemo(() => {
+    const matterName = (r: { caseTitle?: string; clientName?: string }) => r.caseTitle || r.clientName || "Matter";
+    const rows: Row[] = [];
+    for (const a of Array.isArray(actions) ? actions : []) {
+      if (a.completed || a.status === "rejected") continue;
+      rows.push({ key: `o-${a.id}`, kind: "obligation", text: a.description, caseId: a.caseId, matter: matterName(a), due: a.dueDate ? new Date(a.dueDate) : null });
+    }
+    for (const u of Array.isArray(undertakings) ? undertakings : []) {
+      rows.push({ key: `u-${u.id}`, kind: "undertaking", text: u.wording, caseId: u.caseId, matter: matterName(u), due: u.deadline ? new Date(u.deadline) : null });
+    }
     (Array.isArray(toConfirm) ? toConfirm : []).forEach((u, i) => {
       const due = u.deadline ? new Date(u.deadline) : null;
-      undertakingRows.push({
+      rows.push({
         key: `c-${u.caseId}-${i}`,
         kind: "undertaking",
         text: u.wording,
@@ -109,117 +79,86 @@ export function ObligationsUndertakingsPanel() {
         toConfirm: true,
       });
     });
-    return { obligationRows, undertakingRows };
+    const today = new Date();
+    const daysTo = (d: Date) => differenceInCalendarDays(d, today);
+    const toConfirmRows = rows.filter((r) => r.toConfirm);
+    const undertakingsOverdue = rows.filter((r) => r.kind === "undertaking" && !r.toConfirm && r.due && daysTo(r.due) < 0);
+    const obligationsDueToday = rows.filter((r) => r.kind === "obligation" && r.due && daysTo(r.due) === 0);
+    const obligationsOverdue = rows.filter((r) => r.kind === "obligation" && r.due && daysTo(r.due) < 0);
+    const openByCase = new Map<string, number>();
+    for (const r of rows) openByCase.set(r.caseId, (openByCase.get(r.caseId) ?? 0) + 1);
+    // Most pressing first: undertakings to confirm, then anything dated, closest first.
+    const urgent = [...toConfirmRows, ...rows.filter((r) => !r.toConfirm && r.due).sort(byDeadline)];
+    return { rows, urgent, toConfirmRows, undertakingsOverdue, obligationsDueToday, obligationsOverdue, openByCase };
   }, [actions, undertakings, toConfirm]);
+}
 
-  const rows = useMemo(() => {
-    if (view === "undertakings") return [...undertakingRows].sort(byDeadline);
-    if (view === "obligations") return [...obligationRows].sort(byDeadline);
-    // Most urgent: anything with a date, closest first. Undated obligations are left to
-    // My actions; undated undertakings are counted in the footer so none is lost.
-    // Undertakings waiting to be confirmed lead, dated or not: one missed is a conduct matter.
-    const waiting = undertakingRows.filter((r) => r.toConfirm);
-    const dated = [...undertakingRows.filter((r) => !r.toConfirm), ...obligationRows].filter((r) => r.due).sort(byDeadline);
-    return [...waiting, ...dated];
-  }, [view, obligationRows, undertakingRows]);
-
-  const undatedUndertakings = undertakingRows.filter((r) => !r.due && !r.toConfirm).length;
-  const loading = actionsLoading || undertakingsLoading || toConfirmLoading;
-  const shown = rows.slice(0, SHOWN);
-
-  const openRow = (r: Row) =>
-    setLocation(`/case/${r.caseId}?section=${r.kind === "undertaking" ? "undertakings" : "obligations"}`);
-
+/** On a meeting: how many obligations and undertakings are still open on its matter. */
+export function MeetingOpenItems({ caseId }: { caseId: string | null | undefined }) {
+  const { openByCase } = useObligations();
+  const n = caseId ? openByCase.get(caseId) ?? 0 : 0;
+  if (!caseId || n === 0) return null;
   return (
-    <Card data-testid="card-obligations-undertakings">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <ListChecks className="w-5 h-5" />
-            Obligations and undertakings
-          </CardTitle>
-          <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-            <TabsList>
-              <TabsTrigger value="urgent" data-testid="tab-urgent">Most urgent</TabsTrigger>
-              <TabsTrigger value="undertakings" data-testid="tab-undertakings">
-                Undertakings
-                <span className="ml-1.5 font-mono text-[11px] text-[var(--ln-label)]">{undertakingRows.length}</span>
-              </TabsTrigger>
-              <TabsTrigger value="obligations" data-testid="tab-obligations">
-                Obligations
-                <span className="ml-1.5 font-mono text-[11px] text-[var(--ln-label)]">{obligationRows.length}</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="space-y-3">
-            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}
-          </div>
-        ) : shown.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[var(--ln-text)]" data-testid="text-obligations-empty">
-            {view === "undertakings"
-              ? "No outstanding undertakings on your matters."
-              : view === "obligations"
-                ? "No open obligations on your matters."
-                : "Nothing with a deadline on your matters."}
-          </p>
-        ) : (
-          <ul>
-            {shown.map((r) => (
-              <li key={r.key} className="border-t border-[var(--ln-hair-soft)] first:border-t-0">
-                <button
-                  type="button"
-                  onClick={() => openRow(r)}
-                  className="w-full flex items-center gap-3.5 py-2.5 text-left hover:bg-[rgba(176,138,69,0.06)] rounded-md px-1 -mx-1"
-                  data-testid={`row-${r.key}`}
-                >
-                  <span className="w-[88px] flex-shrink-0 font-mono text-xs tabular-nums">
-                    {r.toConfirm && !r.due ? (
-                      <span className="text-[#8A5A12] font-medium uppercase tracking-[0.06em] text-[11px]">To confirm</span>
-                    ) : (
-                      <DueLabel due={r.due} />
-                    )}
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm truncate">{r.text}</span>
-                    <span className="block text-xs text-[var(--ln-text)] truncate">
-                      {r.kind === "undertaking" ? (
-                        <span className="text-[#9C6B43] font-medium">{r.toConfirm ? "Undertaking to confirm" : "Undertaking"}</span>
-                      ) : (
-                        "Obligation"
-                      )}
-                      {" · "}
-                      {r.matter}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-3 flex items-center justify-between gap-3 text-[13px] text-[var(--ln-text)]">
-          <span data-testid="text-undated-undertakings">
-            {undatedUndertakings > 0 && view !== "obligations"
-              ? undatedUndertakings === 1
-                ? "1 undertaking has no date set"
-                : `${undatedUndertakings} undertakings have no date set`
-              : rows.length > SHOWN
-                ? `${rows.length - SHOWN} more`
-                : ""}
-          </span>
-          <button
-            type="button"
-            onClick={() => setLocation("/my-actions")}
-            className="text-[var(--ln-label)] border-b border-[rgba(176,138,69,0.35)] hover:text-foreground"
-            data-testid="link-see-all-obligations"
-          >
-            See all obligations
-          </button>
-        </div>
-      </CardContent>
-    </Card>
+    <Link
+      href={`/case/${caseId}?section=obligations`}
+      className="text-xs text-[var(--ln-label)] border-b border-[rgba(176,138,69,0.35)] hover:text-foreground"
+      data-testid={`link-open-items-${caseId}`}
+    >
+      {n === 1 ? "1 open item on this matter" : `${n} open items on this matter`}
+    </Link>
+  );
+}
+
+/** For a day with no meetings: what is due on the fee earner's matters instead. */
+export function DueOnYourMatters({ limit = 5 }: { limit?: number }) {
+  const { urgent } = useObligations();
+  const [, setLocation] = useLocation();
+  if (urgent.length === 0) return null;
+  const shown = urgent.slice(0, limit);
+  return (
+    <div className="text-left" data-testid="due-on-your-matters">
+      <p className="ln-cap mb-1">Due on your matters</p>
+      <ul>
+        {shown.map((r) => (
+          <li key={r.key} className="border-t border-[var(--ln-hair-soft)] first:border-t-0">
+            <button
+              type="button"
+              onClick={() => setLocation(`/case/${r.caseId}?section=${r.kind === "undertaking" ? "undertakings" : "obligations"}`)}
+              className="w-full flex items-center gap-3.5 py-2 text-left hover:bg-[rgba(176,138,69,0.06)] rounded-md px-1 -mx-1"
+              data-testid={`due-row-${r.key}`}
+            >
+              <span className="w-[88px] flex-shrink-0 font-mono text-xs tabular-nums">
+                {r.toConfirm && !r.due ? (
+                  <span className="text-[#8A5A12] font-medium uppercase tracking-[0.06em] text-[11px]">To confirm</span>
+                ) : (
+                  <DueLabel due={r.due} />
+                )}
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm text-foreground truncate">{r.text}</span>
+                <span className="block text-xs text-[var(--ln-text)] truncate">
+                  {r.kind === "undertaking" ? (
+                    <span className="text-[#9C6B43] font-medium">{r.toConfirm ? "Undertaking to confirm" : "Undertaking"}</span>
+                  ) : (
+                    "Obligation"
+                  )}
+                  {" · "}
+                  {r.matter}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {urgent.length > limit && (
+        <button
+          type="button"
+          onClick={() => setLocation("/my-actions")}
+          className="mt-2 text-xs text-[var(--ln-label)] border-b border-[rgba(176,138,69,0.35)] hover:text-foreground"
+        >
+          {urgent.length - limit} more
+        </button>
+      )}
+    </div>
   );
 }

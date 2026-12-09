@@ -7,9 +7,9 @@ import { openHandwriting } from "@/lib/mobileChromeEvents";
 import type { InkPageView } from "@/lib/ink";
 import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { useState, useMemo, useEffect } from "react";
-import { PenLine, Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
+import { PenLine, ListChecks, Scale, Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
 import { ScheduledMeetingsViewer } from "@/components/ScheduledMeetingsViewer";
-import { ObligationsUndertakingsPanel } from "@/components/ObligationsUndertakingsPanel";
+import { useObligations } from "@/components/obligations";
 import CaseListView from "@/components/CaseListView";
 import { MatterQuickFilters, useMatterQuickFilters } from "@/components/MatterQuickFilters";
 import { filterMatters, EMPTY_MATTER_FILTERS } from "@shared/matterFilters";
@@ -327,6 +327,12 @@ export default function Dashboard() {
   };
 
   const [quickFilters, setQuickFilters] = useMatterQuickFilters();
+  const obligations = useObligations();
+  const obligationAlerts =
+    obligations.toConfirmRows.length +
+    obligations.undertakingsOverdue.length +
+    obligations.obligationsDueToday.length +
+    obligations.obligationsOverdue.length;
   const filteredAndSortedCases = useMemo(() => {
     let filtered = filterMatters(categorizedCases[activeTab] || [], quickFilters);
     
@@ -491,20 +497,74 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* What's next first: upcoming meetings (left) and the most urgent obligations and
-            undertakings (right) sit directly under the greeting, with needs attention and matters below. The overview figures live on the Summary page. */}
-        <div className="mb-8 grid gap-5 grid-cols-1 xl:grid-cols-2 items-start">
+        {/* What's next first: upcoming meetings across the full width, straight under the
+            greeting. Obligations and undertakings are counted in Needs attention, shown on each
+            meeting for its matter, and listed in the meetings card on a day with none. */}
+        <div className="mb-8">
           <ScheduledMeetingsViewer />
-          <ObligationsUndertakingsPanel />
         </div>
 
         {/* Needs Attention Notification Bar */}
-        {(!needsAttention.allClear || interruptedCount > 0 || unfiledPageCount > 0) && (
+        {(!needsAttention.allClear || interruptedCount > 0 || unfiledPageCount > 0 || obligationAlerts > 0) && (
           <div className="mb-6 flex items-center gap-2 flex-wrap text-sm">
             <span className="ln-cap flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
               Needs attention
             </span>
+            {/* Undertakings: always shown while any wait or are overdue. A missed one is a conduct matter. */}
+            {obligations.toConfirmRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLocation(`/case/${obligations.toConfirmRows[0].caseId}?section=undertakings`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 hover-elevate"
+                aria-label={`Open the ${obligations.toConfirmRows.length === 1 ? "undertaking" : "undertakings"} waiting to be confirmed`}
+                data-testid="attention-undertakings-to-confirm"
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span className="font-medium">
+                  {obligations.toConfirmRows.length} {obligations.toConfirmRows.length === 1 ? "undertaking" : "undertakings"} to confirm
+                </span>
+              </button>
+            )}
+            {obligations.undertakingsOverdue.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLocation(`/case/${obligations.undertakingsOverdue[0].caseId}?section=undertakings`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 hover-elevate"
+                data-testid="attention-undertakings-overdue"
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span className="font-medium">
+                  {obligations.undertakingsOverdue.length} {obligations.undertakingsOverdue.length === 1 ? "undertaking" : "undertakings"} overdue
+                </span>
+              </button>
+            )}
+            {obligations.obligationsDueToday.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLocation("/my-actions")}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 hover-elevate"
+                data-testid="attention-obligations-today"
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                <span className="font-medium">
+                  {obligations.obligationsDueToday.length} {obligations.obligationsDueToday.length === 1 ? "obligation" : "obligations"} due today
+                </span>
+              </button>
+            )}
+            {obligations.obligationsOverdue.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLocation("/my-actions")}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--ln-hair)] text-[var(--ln-text)] hover-elevate"
+                data-testid="attention-obligations-overdue"
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                <span className="font-medium">
+                  {obligations.obligationsOverdue.length} {obligations.obligationsOverdue.length === 1 ? "obligation" : "obligations"} overdue
+                </span>
+              </button>
+            )}
             {interruptedCount > 0 && (
               <button
                 type="button"

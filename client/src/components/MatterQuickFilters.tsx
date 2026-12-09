@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, X } from "lucide-react";
-import { PRACTICE_AREA_LABELS, type PracticeArea } from "@shared/schema";
-import { EMPTY_MATTER_FILTERS, practiceAreasPresent, type MatterFilterState } from "@shared/matterFilters";
+import { EMPTY_MATTER_FILTERS, type MatterFilterState } from "@shared/matterFilters";
 
 const STORAGE_KEY = "ln.matterQuickFilters";
 
@@ -10,7 +9,8 @@ export function useMatterQuickFilters(): [MatterFilterState, (next: MatterFilter
   const [filters, setFilters] = useState<MatterFilterState>(() => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) return { ...EMPTY_MATTER_FILTERS, ...JSON.parse(raw) };
+      // Practice area filters are no longer offered: drop any saved one, so no matter stays hidden.
+      if (raw) return { ...EMPTY_MATTER_FILTERS, ...JSON.parse(raw), practiceAreas: [] };
     } catch {
       // ignore
     }
@@ -44,17 +44,8 @@ export function MatterQuickFilters({
   onChange: (next: MatterFilterState) => void;
   dueThisWeekCount?: number;
 }) {
-  const areas = practiceAreasPresent(matters);
-  // Keep a chosen area visible even if it has no matters in the current tab.
-  for (const a of filters.practiceAreas) if (!areas.some((x) => x.area === a)) areas.push({ area: a, count: 0 });
-  const active = filters.dueThisWeek || filters.practiceAreas.length > 0;
-  const toggleArea = (area: string) =>
-    onChange({
-      ...filters,
-      practiceAreas: filters.practiceAreas.includes(area)
-        ? filters.practiceAreas.filter((a) => a !== area)
-        : [...filters.practiceAreas, area],
-    });
+  void matters;
+  const active = filters.dueThisWeek;
 
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick filters" data-testid="matter-quick-filters">
@@ -68,19 +59,6 @@ export function MatterQuickFilters({
         <CalendarClock className="h-3.5 w-3.5" />
         Due this week{typeof dueThisWeekCount === "number" ? ` (${dueThisWeekCount})` : ""}
       </button>
-      {areas.length > 1 &&
-        areas.map(({ area }) => (
-          <button
-            key={area}
-            type="button"
-            className={chip(filters.practiceAreas.includes(area))}
-            aria-pressed={filters.practiceAreas.includes(area)}
-            onClick={() => toggleArea(area)}
-            data-testid={`filter-area-${area}`}
-          >
-            {PRACTICE_AREA_LABELS[area as PracticeArea] ?? area}
-          </button>
-        ))}
       {active && (
         <button
           type="button"
