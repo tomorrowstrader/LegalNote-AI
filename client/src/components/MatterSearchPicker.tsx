@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import { Check, Search } from "lucide-react";
+import { Check, Search, UserPlus } from "lucide-react";
 import type { Case } from "@shared/schema";
 import { PRACTICE_AREA_LABELS } from "@shared/schema";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,7 @@ export function MatterSearchPicker({
   onCreateNew,
   createLabel = "New matter",
   createForLabel = (query: string) => `New matter for "${query}"`,
+  createHint,
 }: {
   matters: PickerMatter[];
   value: string;
@@ -35,6 +36,8 @@ export function MatterSearchPicker({
   /** Wording for the create link, e.g. "No matter yet" where no matter is created. */
   createLabel?: string;
   createForLabel?: (query: string) => string;
+  /** One plain line under the create option saying what happens, e.g. that it can be filed later. */
+  createHint?: string;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -42,6 +45,9 @@ export function MatterSearchPicker({
   const open = useMemo(() => matters.filter((m) => !m.archived), [matters]);
   const results = useMemo(() => matchMatters(open, query).slice(0, 6), [open, query]);
   const chosen = value ? open.find((m) => m.id === value) : undefined;
+  /** The create option sits after the results and can be reached with the arrow keys. */
+  const createIndex = onCreateNew ? results.length : -1;
+  const lastIndex = onCreateNew ? results.length : results.length - 1;
 
   if (chosen) {
     return (
@@ -98,13 +104,16 @@ export function MatterSearchPicker({
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setActive((i) => Math.min(i + 1, results.length - 1));
+              setActive((i) => Math.min(i + 1, lastIndex));
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
               setActive((i) => Math.max(i - 1, 0));
             } else if (e.key === "Enter" && results[active]) {
               e.preventDefault();
               pick(results[active].id);
+            } else if (e.key === "Enter" && onCreateNew && query.trim() && active === createIndex) {
+              e.preventDefault();
+              onCreateNew(query.trim());
             }
           }}
           data-testid={`input-${idPrefix}-matter-search`}
@@ -135,11 +144,25 @@ export function MatterSearchPicker({
           {onCreateNew && (
             <button
               type="button"
+              role="option"
+              aria-selected={active === createIndex}
+              onMouseEnter={() => setActive(createIndex)}
               onClick={() => onCreateNew(query.trim())}
-              className="block w-full border-t border-border px-3 py-2 text-left text-xs font-medium text-accent hover:bg-muted"
+              className={`flex w-full items-start gap-3 border-t border-border px-3 py-2.5 text-left ${
+                active === createIndex ? "bg-accent/10" : "bg-background hover:bg-accent/10"
+              }`}
               data-testid={`button-${idPrefix}-create-matter`}
             >
-              {createForLabel(query.trim())}
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-accent">
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium leading-snug text-foreground">{createForLabel(query.trim())}</span>
+                {createHint && <span className="block text-xs text-muted-foreground leading-snug">{createHint}</span>}
+              </span>
+              {active === createIndex && (
+                <kbd className="mt-1 shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">Enter</kbd>
+              )}
             </button>
           )}
         </div>

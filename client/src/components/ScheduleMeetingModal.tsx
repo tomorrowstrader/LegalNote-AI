@@ -621,7 +621,8 @@ export default function ScheduleMeetingModal({
               idPrefix="schedule"
               label="Who is it with?"
               createLabel="No matter yet"
-              createForLabel={(query) => `No matter yet: book with "${query}"`}
+              createForLabel={(query) => `Book with ${query}`}
+              createHint="New person, no matter yet. You can file the meeting to a matter later."
               autoFocus
               onCreateNew={(query) => {
                 setWithoutMatter(true);
