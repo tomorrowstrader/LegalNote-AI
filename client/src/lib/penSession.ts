@@ -473,15 +473,22 @@ class PenSession {
     const startingStroke = !this.current && isWritingDot(dot);
     const last = this.lastLiveAt;
     if (startingStroke && last !== null && receivedAt - last >= SAME_MEETING_CHECK_MS && this.pages.size > 0) {
-      if (penHasMeeting(this.currentTarget().target)) {
+      const target = this.currentTarget().target as { meetingImportId?: string | null; scheduledMeetingId?: string | null } | null;
+      // During a call (the meeting's notes window has the pen) pauses are normal, sometimes for
+      // hours: writing carries on into the same meeting without asking.
+      const inCall = !!(target?.meetingImportId || target?.scheduledMeetingId);
+      if (inCall) {
+        // fall through: same meeting, same pages
+      } else if (penHasMeeting(this.currentTarget().target)) {
         this.hold = "same_meeting";
         this.held.push({ dot, receivedAt });
         this.set({ askSame: { minutes: Math.round((receivedAt - last) / 60_000) } });
         this.inkChanged();
         return;
+      } else {
+        // Writing into Unfiled pages: a long pause simply starts separate pages.
+        this.gen++;
       }
-      // Writing into Unfiled pages: a long pause simply starts separate pages.
-      this.gen++;
     }
     this.handleDot(dot, receivedAt);
   };
