@@ -93,7 +93,16 @@ function phaseFromStatuses(
   }
   if (importStatus === "completed") return "complete";
   if (importStatus === "awaiting_assignment") return "awaiting_assignment";
-  if (importStatus === "transcribing" || importStatus === "pending" || importStatus === "downloading") return "processing";
+  // A meeting record can still read "pending" while LegalNote is in the call: the bot decides.
+  const botInCall =
+    botStatus === "in_call_recording" ||
+    botStatus === "in_call_not_recording" ||
+    botStatus === "in_waiting_room" ||
+    botStatus === "joining_call" ||
+    botStatus === "joining";
+  if (importStatus === "pending" && botInCall) {
+    // fall through to the bot's own status below
+  } else if (importStatus === "transcribing" || importStatus === "pending" || importStatus === "downloading") return "processing";
   if (botStatus === "fatal") return "error";
   if (botStatus === "left_user_cancelled" || botStatus === "left_consent_declined") return "error";
   if (botStatus === "call_ended" || botStatus === "done" || botStatus === "recording_done") return "ended";

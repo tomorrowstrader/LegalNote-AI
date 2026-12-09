@@ -100,6 +100,18 @@ export function openMeetingStripOnTop(owner: "bot" | "pen" = "bot"): Promise<boo
       win.document.title = "LegalNote";
       copyStyles(win);
       win.document.body.className = "lns-body";
+      // Never an empty window: this shows only while nothing else is drawn in the strip.
+      const style = win.document.createElement("style");
+      style.textContent =
+        ".lns-wait{font:14px/1.5 system-ui,sans-serif;color:#5b4a3a;padding:20px}.lns-wait:not(:only-child){display:none}";
+      win.document.head.appendChild(style);
+      const wait = win.document.createElement("div");
+      wait.className = "lns-wait";
+      wait.setAttribute("data-testid", "meeting-strip-waiting");
+      wait.innerHTML =
+        "<strong>LegalNote</strong><p>Catching up with your meeting. LegalNote is still in the call.</p>" +
+        "<p>If this stays blank, close this window and press <em>Keep LegalNote beside meeting</em> in LegalNote.</p>";
+      win.document.body.appendChild(wait);
       win.addEventListener("pagehide", () => setStripWindow(null), { once: true });
       setStripWindow(win);
       return true;
