@@ -136,9 +136,18 @@ export function LiveBotSessionIndicator() {
     });
   };
 
-  // Close the strip once the meeting is over.
+  // Close the strip once the meeting is over: only after it was live, never a strip opened
+  // just before LegalNote's session starts (that closed it at once and lost the meeting).
+  const wasActiveRef = useRef(false);
   useEffect(() => {
-    if (!notesActive && stripWindow && stripIsBot) closeMeetingStrip();
+    if (notesActive) {
+      wasActiveRef.current = true;
+      return;
+    }
+    if (wasActiveRef.current && stripWindow && stripIsBot) {
+      wasActiveRef.current = false;
+      closeMeetingStrip();
+    }
   }, [notesActive, stripWindow, stripIsBot]);
 
   const showFloating =

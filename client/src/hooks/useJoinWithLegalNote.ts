@@ -1,11 +1,11 @@
 import { createElement, useState } from "react";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction, type ToastActionElement } from "@/components/ui/toast";
 import { isServiceCreditMessage, supportEmailLink } from "@shared/botSendGuard";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { askForMeetingAlerts } from "@/lib/meetingAlerts";
 import { useLiveBotSessionOptional } from "@/contexts/LiveBotSessionContext";
-import { closeMeetingStrip, openMeetingStripOnTop, setPendingMeetingUrl } from "@/lib/meetingStrip";
+import { closeMeetingStrip } from "@/lib/meetingStrip";
 
 type JoinableMeeting = {
   id: string;
@@ -31,7 +31,7 @@ function refusalBody(error: unknown): RefusalBody | null {
 /**
  * One click from a meeting card or the meeting prompt: open the meeting and send
  * LegalNote in. The meeting opens first, inside the click, so pop-up blockers
- * allow it; the bot is sent while the meeting loads. Consent is taken in the
+ * allow it; LegalNote is sent while the meeting loads. Consent is taken in the
  * meeting. If a bot is already joining, waiting or in, the app follows that one
  * instead of sending another.
  */
@@ -59,17 +59,23 @@ export function useJoinWithLegalNote() {
    */
   const join = async (meeting: JoinableMeeting, meetingUrl: string | null, options: { openMeeting?: boolean } = {}) => {
     const openMeeting = options.openMeeting !== false;
-    // The strip first: it carries the consent script and the pen, and an on-top window can only
-    // open in the click. Then the meeting, before any await, or the browser treats it as an
-    // unwanted pop-up. Browsers that allow one window per click block the meeting; the strip
-    // then shows an Open the meeting button.
-    const stripOpening = openMeetingStripOnTop();
+    // The meeting comes first, every time, inside the click and before any await. Browsers give
+    // a click one new window: the on-top strip used to take it, the meeting tab was blocked, and
+    // the strip (opened before LegalNote's session existed) closed again at once, so nothing
+    // opened. The strip is now offered afterwards ("Keep LegalNote beside meeting").
     const meetingTab = openMeeting ? window.open(meetingUrl || "about:blank", "_blank") : null;
-    if (openMeeting && !meetingTab && (meetingUrl || meeting.meetingUrl)) {
-      const url = meetingUrl || meeting.meetingUrl || null;
-      void stripOpening.then((ok) => {
-        if (ok) setPendingMeetingUrl(url);
-        else if (url) window.open(url, "_blank", "noopener,noreferrer");
+    const fallbackUrl = meetingUrl || meeting.meetingUrl || null;
+    if (openMeeting && !meetingTab && fallbackUrl) {
+      // Blocked even so: a fresh click is always allowed, so give one that stays until used.
+      toast({
+        title: "Your browser held the meeting back",
+        description: "Open it here. To stop this, allow pop-ups for legalnote.ai.",
+        duration: 120000,
+        action: createElement(
+          ToastAction,
+          { altText: "Open the meeting", asChild: true },
+          createElement("a", { href: fallbackUrl, target: "_blank", rel: "noopener noreferrer" }, "Open the meeting"),
+        ) as unknown as ToastActionElement,
       });
     }
     if (openMeeting && meetingTab && meetingUrl) {
