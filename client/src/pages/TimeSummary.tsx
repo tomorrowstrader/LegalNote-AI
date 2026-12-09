@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowLeft, Download, Clock } from "lucide-react";
+import { ArrowLeft, Download, Clock, BarChart3 } from "lucide-react";
+import { OverviewSection } from "@/components/OverviewSection";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -79,12 +80,24 @@ export default function TimeSummary() {
           Back to Dashboard
         </Button>
 
-        <div className="flex items-start justify-between gap-4 mb-8 flex-wrap">
+        <div className="mb-8">
+          <h1 className="text-3xl font-semibold text-foreground flex items-center gap-3">
+            <BarChart3 className="w-8 h-8" />
+            Summary
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1 max-w-xl">
+            How your matters stand, and the time your recorded meetings took up.
+          </p>
+        </div>
+
+        <OverviewSection />
+
+        <div className="flex items-start justify-between gap-4 mb-4 flex-wrap">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground flex items-center gap-3">
-              <Clock className="w-8 h-8" />
-              Time Summary
-            </h1>
+            <h2 className="text-xl font-semibold text-foreground flex items-center gap-2">
+              <Clock className="w-5 h-5" />
+              Recorded time
+            </h2>
             <p className="text-sm text-muted-foreground mt-1 max-w-xl">
               Time taken up by your recorded meetings and calls, ready to copy into your time recording system. It covers recordings only, not your whole day.
             </p>

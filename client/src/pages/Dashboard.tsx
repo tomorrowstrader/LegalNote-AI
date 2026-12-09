@@ -1,11 +1,12 @@
 import { ParkedRecordingsCard } from "@/components/ParkedRecordingsCard";
+import { InterruptedRecordingsCard, INTERRUPTED_RECORDINGS_CARD_ID } from "@/components/InterruptedRecordingsCard";
+import { useInterruptedRecordings } from "@/hooks/useInterruptedRecordings";
 import { DashboardPenLink } from "@/components/ink/PenBadge";
 import { UnfiledPagesCard } from "@/components/ink/UnfiledPagesCard";
 import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { useState, useMemo, useEffect } from "react";
-import { FileText, Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ClipboardCheck, Eye, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
+import { Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
 import { ScheduledMeetingsViewer } from "@/components/ScheduledMeetingsViewer";
-import StatsCard from "@/components/StatsCard";
 import CaseListView from "@/components/CaseListView";
 import { MatterQuickFilters, useMatterQuickFilters } from "@/components/MatterQuickFilters";
 import { filterMatters, EMPTY_MATTER_FILTERS } from "@shared/matterFilters";
@@ -71,13 +72,8 @@ interface AttentionStats {
 }
 
 interface ProductivityStats {
-  totalCases: number;
   awaitingReview: number;
   evidenceCompletePercent: number;
-  documentationRate: number;
-  thisMonthCases: number;
-  monthlyTrend: "up" | "down" | "neutral";
-  monthlyChange: number;
 }
 
 function getTimeBasedGreeting(): string {
@@ -89,7 +85,6 @@ function getTimeBasedGreeting(): string {
 
 type StatusTab = "active" | "review" | "completed" | "archived";
 type SortOption = "deadline" | "created" | "client" | "priority";
-type StatsRange = "7d" | "30d" | "all";
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -98,7 +93,6 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<StatusTab>("active");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("deadline");
-  const [statsRange, setStatsRange] = useState<StatsRange>("all");
   const [queueOpen, setQueueOpen] = useState(false);
   const [queueInitialId, setQueueInitialId] = useState<string | null>(null);
   const [discardTarget, setDiscardTarget] = useState<AssignableRecording | null>(null);
@@ -161,11 +155,11 @@ export default function Dashboard() {
     enabled: amlComplianceVisible && riskCaseIds.length > 0 && !!user?.complianceThread,
   });
 
+  // All-time figures, used only for the one-line prompt under the greeting.
   const { data: productivityStats } = useQuery<ProductivityStats>({
-    queryKey: ["/api/dashboard/productivity-stats", statsRange],
+    queryKey: ["/api/dashboard/productivity-stats", "all"],
     queryFn: async () => {
-      const params = statsRange !== "all" ? `?range=${statsRange}` : "";
-      const res = await fetch(`/api/dashboard/productivity-stats${params}`, { credentials: "include" });
+      const res = await fetch("/api/dashboard/productivity-stats", { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch stats");
       return res.json();
     },
@@ -195,6 +189,9 @@ export default function Dashboard() {
     }
     return "All caught up today";
   }, [productivityStats, attentionStats]);
+
+  const { data: interruptedRecordings } = useInterruptedRecordings();
+  const interruptedCount = Array.isArray(interruptedRecordings) ? interruptedRecordings.length : 0;
 
   const needsAttention = useMemo(() => {
     if (!cases) return { overdue: [], awaitingReviewLong: [], allClear: true };
@@ -416,13 +413,10 @@ export default function Dashboard() {
             <Skeleton className="h-10 w-28" />
           </div>
 
-          <div className="grid gap-4 sm:gap-5 grid-cols-2 lg:grid-cols-4 mb-8 sm:mb-10">
-            {[1, 2, 3, 4].map(i => (
-              <Skeleton key={i} className="h-28 sm:h-32" />
-            ))}
-          </div>
+          {/* Upcoming meetings, then needs attention */}
+          <Skeleton className="h-32 w-full mb-8" />
 
-          <Skeleton className="h-12 w-full mb-6" />
+          <Skeleton className="h-8 w-80 mb-6" />
 
           <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map(i => (
@@ -490,79 +484,31 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* What's next first: upcoming meetings sit directly under the greeting, with the
-            overview figures, needs attention and matters below. */}
-        <div className="mb-9">
+        {/* What's next first: upcoming meetings sit directly under the greeting, with
+            needs attention and matters below. The overview figures live on the Summary page. */}
+        <div className="mb-8">
           <ScheduledMeetingsViewer />
         </div>
 
-        <div className="flex items-center justify-between mb-3">
-          <span className="ln-cap">Overview</span>
-          <div className="flex items-center gap-1 rounded-full p-1 border border-[var(--ln-hair-soft)] bg-[rgba(244,236,225,.85)] dark:bg-white/5">
-            {([
-              { value: "7d", label: "Last 7 days" },
-              { value: "30d", label: "Last 30 days" },
-              { value: "all", label: "All time" },
-            ] as const).map(opt => (
-              <button
-                key={opt.value}
-                onClick={() => setStatsRange(opt.value)}
-                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors ${
-                  statsRange === opt.value
-                    ? "bg-[#FFFDF8] text-foreground shadow-sm dark:bg-white/10"
-                    : "text-[var(--ln-text)]"
-                }`}
-                data-testid={`button-stats-range-${opt.value}`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="grid gap-4 sm:gap-5 grid-cols-2 lg:grid-cols-4 mb-6">
-          <StatsCard
-            title="Matters"
-            value={productivityStats?.totalCases ?? 0}
-            icon={FileText}
-            description={`${productivityStats?.thisMonthCases ?? 0} this month`}
-            variant="ring"
-            ringColor="primary"
-          />
-          <StatsCard
-            title="Awaiting review"
-            value={productivityStats?.awaitingReview ?? 0}
-            icon={Eye}
-            description="ready for sign-off"
-            variant="ring"
-            ringColor="amber"
-          />
-          <StatsCard
-            title="Defensibility ready"
-            value={productivityStats?.evidenceCompletePercent ?? 0}
-            icon={ShieldCheck}
-            suffix="%"
-            description="protected & audit-ready"
-            variant="ring"
-            ringColor="emerald"
-          />
-          <StatsCard
-            title="Documented"
-            value={productivityStats?.documentationRate ?? 0}
-            icon={ClipboardCheck}
-            suffix="%"
-            description="matters with attendance notes"
-            variant="ring"
-            ringColor="blue"
-          />
-        </div>
-
         {/* Needs Attention Notification Bar */}
-        {!needsAttention.allClear && (
+        {(!needsAttention.allClear || interruptedCount > 0) && (
           <div className="mb-6 flex items-center gap-2 flex-wrap text-sm">
             <span className="ln-cap flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
               Needs attention
             </span>
+            {interruptedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => document.getElementById(INTERRUPTED_RECORDINGS_CARD_ID)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 hover-elevate"
+                aria-label={`Show ${interruptedCount} interrupted ${interruptedCount === 1 ? "recording" : "recordings"} to recover`}
+                data-testid="attention-interrupted-recordings"
+              >
+                <Mic className="w-3.5 h-3.5" />
+                <span className="font-medium">{interruptedCount} interrupted {interruptedCount === 1 ? "recording" : "recordings"}</span>
+              </button>
+            )}
             {needsAttention.overdue.length > 0 && (
               <button
                 type="button"
@@ -650,6 +596,9 @@ export default function Dashboard() {
             )}
           </div>
         )}
+
+        {/* Recordings cut off and not recovered automatically */}
+        <InterruptedRecordingsCard />
 
         {/* Quick Records set aside with "File later" */}
         <ParkedRecordingsCard />
