@@ -70,7 +70,7 @@ import {
 } from "@shared/meetingAttendees";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
-import { MeetingBotLiveStatus } from "@/components/MeetingBotLiveStatus";
+import { MeetingBotLiveStatus, useMeetingLive } from "@/components/MeetingBotLiveStatus";
 import { isInManualJoinWindow, isInMeetingLiveWindow } from "@shared/meetingBotRejoin";
 import { getSafeHttpsMeetingUrl } from "@/lib/meetingUrl";
 import { WriteByHandButton } from "@/components/ink/WriteByHandButton";
@@ -979,6 +979,9 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
   const isMeetingSoon =
     !joinNow && !isPast(startTime) && startTime.getTime() - now < 30 * 60 * 1000;
   const isActive = meeting.status === 'scheduled';
+  // What LegalNote is actually doing in this meeting (its recording record, not the meeting's).
+  const live = useMeetingLive(meeting);
+  const legalNoteIn = live.state === "joining" || live.state === "waiting" || live.state === "in";
   
   const updateMutation = useMutation({
     mutationFn: async (updates: Partial<ScheduledMeeting>) => {
@@ -1068,7 +1071,22 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
             </div>
             
             <div className="flex flex-wrap items-center gap-2">
-              {joinNow && isActive && (
+              {legalNoteIn && (
+                <Badge
+                  className={live.state === "in" && live.consentConfirmed ? "bg-[#A8322D] hover:bg-[#A8322D] text-white" : "bg-amber-600 hover:bg-amber-600 text-white"}
+                  data-testid={`badge-legalnote-live-${meeting.id}`}
+                >
+                  <Radio className="w-3 h-3 mr-1 animate-pulse" />
+                  {live.state === "in"
+                    ? live.consentConfirmed
+                      ? "Recording"
+                      : "LegalNote in, awaiting consent"
+                    : live.state === "waiting"
+                      ? "LegalNote waiting to be admitted"
+                      : "LegalNote joining"}
+                </Badge>
+              )}
+              {joinNow && isActive && !legalNoteIn && (
                 <Badge
                   className="bg-emerald-600 hover:bg-emerald-600 text-white"
                   data-testid={`badge-in-progress-${meeting.id}`}
@@ -1078,7 +1096,11 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
                 </Badge>
               )}
               {getMeetingStatusBadge(meeting.status)}
-              {isActive && getConsentStatusBadge(meeting.consentStatus)}
+              {/* Consent taken in the meeting counts; the emailed request's "Pending" would mislead. */}
+              {isActive &&
+                (legalNoteIn
+                  ? live.consentConfirmed && getConsentStatusBadge("approved")
+                  : getConsentStatusBadge(meeting.consentStatus))}
               {!(meeting.meetingImportId && liveWindow) && getBotStatusBadge(meeting.botStatus)}
               {getPlatformIcon(resolveMeetingPlatform(meeting))}
               
@@ -1181,9 +1203,11 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
                       size="sm"
                       className={`rounded-r-none ${joinNow ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
                       onClick={() =>
-                        safeJoinUrl && isInManualJoinWindow(meeting, now)
-                          ? joinWithLegalNote.join(meeting, safeJoinUrl)
-                          : openLiveBot(false)
+                        legalNoteIn && safeJoinUrl
+                          ? window.open(safeJoinUrl, "_blank", "noopener,noreferrer")
+                          : safeJoinUrl && isInManualJoinWindow(meeting, now)
+                            ? joinWithLegalNote.join(meeting, safeJoinUrl)
+                            : openLiveBot(false)
                       }
                       disabled={refreshingJoinUrl || joinWithLegalNote.pending}
                       data-testid={`button-join-with-legalnote-${meeting.id}`}
@@ -1193,7 +1217,7 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
                       ) : (
                         <Video className="w-3 h-3 mr-1" />
                       )}
-                      {refreshingJoinUrl ? "Loading link…" : "Join with LegalNote"}
+                      {refreshingJoinUrl ? "Loading link…" : legalNoteIn && safeJoinUrl ? "Open the meeting" : "Join with LegalNote"}
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

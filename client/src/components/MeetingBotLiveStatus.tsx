@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertCircle, Bot, CheckCircle2, Clock, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -19,9 +18,30 @@ type ImportState = {
   consentConfirmed?: boolean;
 };
 
-type LiveState = "joining" | "waiting" | "in" | "left" | "processing" | "unknown";
+export type LiveState = "joining" | "waiting" | "in" | "left" | "processing" | "unknown";
 
-function liveStateFor(imp: ImportState | null): LiveState {
+/**
+ * LegalNote's progress in this meeting, from its recording record (the meeting's own record
+ * does not follow it). One shared, polled query, so the card's badges and this line agree.
+ */
+export function useMeetingLive(meeting: Pick<ScheduledMeeting, "meetingImportId">): { state: LiveState; consentConfirmed: boolean; imp: ImportState | null } {
+  const importId = meeting.meetingImportId;
+  const { data } = useQuery<ImportState | null>({
+    queryKey: ["meeting-live-import", importId],
+    enabled: !!importId,
+    refetchInterval: 5000,
+    staleTime: 4000,
+    queryFn: async () => {
+      const res = await fetch(`/api/recall/import/${importId}`, { credentials: "include" });
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json()) as ImportState;
+    },
+  });
+  const imp = importId ? data ?? null : null;
+  return { state: liveStateFor(imp), consentConfirmed: !!imp?.consentConfirmed, imp };
+}
+
+export function liveStateFor(imp: ImportState | null): LiveState {
   if (!imp) return "unknown";
   if (imp.status === "transcribing" || imp.status === "completed" || imp.status === "awaiting_assignment") {
     return "processing";
@@ -54,30 +74,8 @@ function liveStateFor(imp: ImportState | null): LiveState {
 export function MeetingBotLiveStatus({ meeting }: { meeting: ScheduledMeeting }) {
   const { toast } = useToast();
   const liveBot = useLiveBotSessionOptional();
-  const [imp, setImp] = useState<ImportState | null>(null);
-
-  useEffect(() => {
-    if (!meeting.meetingImportId) {
-      setImp(null);
-      return;
-    }
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const res = await fetch(`/api/recall/import/${meeting.meetingImportId}`, { credentials: "include" });
-        if (!res.ok || cancelled) return;
-        setImp((await res.json()) as ImportState);
-      } catch {
-        // Keep the last known state.
-      }
-    };
-    void tick();
-    const id = window.setInterval(tick, 5000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [meeting.meetingImportId]);
+  // Keeps the last known state through a failed check (the query keeps its data).
+  const { imp } = useMeetingLive(meeting);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/scheduled-meetings"] });
 
