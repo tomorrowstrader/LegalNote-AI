@@ -1,3 +1,4 @@
+import { useMeetingStripWindow } from "@/lib/meetingStrip";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
@@ -50,9 +51,12 @@ export function PenBadge() {
   }, [usable, pen.facts?.battery, toast]);
   // The one place the pen asks for its password, unlocking or "same meeting?": open it when needed.
   const needsYou = pen.access && (pen.phase === "locked" || penNeedsPassword(pen) || !!pen.askSame);
+  // Not while the meeting's notes window is open: it asks the same question over the call.
+  const stripWindow = useMeetingStripWindow();
+  const stripOpen = !!stripWindow && !stripWindow.closed;
   useEffect(() => {
-    if (needsYou) setOpen(true);
-  }, [needsYou]);
+    if (needsYou && !stripOpen) setOpen(true);
+  }, [needsYou, stripOpen]);
   if (!pen.access) return null;
 
   const connected = penIsConnected(pen);
