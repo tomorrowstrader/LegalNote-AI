@@ -16,7 +16,7 @@ import { OPEN_HANDWRITING_EVENT } from "@/lib/mobileChromeEvents";
 import { INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { cn } from "@/lib/utils";
 import { PenAttention, PenConnectButton, PenInto, PenMessages } from "./PenControls";
-import { PenInk } from "./PenInk";
+import { InkLookBar, PenInk } from "./PenInk";
 import {
   FilePageDialog,
   UNFILED_KEY,
@@ -355,12 +355,17 @@ export function HandwritingLauncher() {
               )}
               {usable ? (
                 <div className="mt-2 space-y-2">
-                  <PenInk
-                    mode="lines"
-                    minHeight={writingNow ? 200 : 120}
-                    maxHeight={writingNow ? 320 : 200}
-                    hint="Start writing in the notebook. It appears here as you write, and this opens by itself."
-                  />
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <PenInk
+                        mode="lines"
+                        minHeight={writingNow ? 200 : 120}
+                        maxHeight={writingNow ? 320 : 200}
+                        hint="Start writing in the notebook. It appears here as you write, and this opens by itself."
+                      />
+                    </div>
+                    <InkLookBar />
+                  </div>
                   <PenInto />
                   {pen.livePageCount > 0 &&
                     (sending ? (

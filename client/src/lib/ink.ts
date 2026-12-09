@@ -100,6 +100,8 @@ export function drawStrokes(
   strokes: Array<{ p: Array<[number, number, number, number]> }>,
   w: number,
   color = "#1F2A44",
+  /** Line thickness multiplier: on-screen display only. */
+  widthScale = 1,
 ) {
   const k = w / PAGE_UNITS_W;
   ctx.strokeStyle = color;
@@ -110,14 +112,14 @@ export function drawStrokes(
     if (s.p.length === 1) {
       const [x, y, f] = s.p[0];
       ctx.beginPath();
-      ctx.arc(x * k, y * k, (1 + f * 1.6) * k * 1.4, 0, Math.PI * 2);
+      ctx.arc(x * k, y * k, (1 + f * 1.6) * k * 1.4 * widthScale, 0, Math.PI * 2);
       ctx.fill();
       continue;
     }
     for (let i = 1; i < s.p.length; i++) {
       const [x0, y0] = s.p[i - 1];
       const [x1, y1, f] = s.p[i];
-      ctx.lineWidth = Math.max(1, (1.4 + f * 2.6) * k * 1.4);
+      ctx.lineWidth = Math.max(1, (1.4 + f * 2.6) * k * 1.4 * widthScale);
       ctx.beginPath();
       ctx.moveTo(x0 * k, y0 * k);
       ctx.lineTo(x1 * k, y1 * k);
@@ -164,12 +166,18 @@ export function pageBox(strokes: Array<{ p: Array<[number, number, number, numbe
 }
 
 /** Draw a whole page into a w-pixel-wide area, fitting writing that runs outside the sheet. */
-export function drawPage(ctx: CanvasRenderingContext2D, strokes: Array<{ p: Array<[number, number, number, number]> }>, w: number, color: string) {
+export function drawPage(
+  ctx: CanvasRenderingContext2D,
+  strokes: Array<{ p: Array<[number, number, number, number]> }>,
+  w: number,
+  color: string,
+  widthScale = 1,
+) {
   const box = pageBox(strokes);
   const k = w / box.w;
   ctx.save();
   ctx.translate(-box.x0 * k, -box.y0 * k);
-  drawStrokes(ctx, strokes, PAGE_UNITS_W * k, color);
+  drawStrokes(ctx, strokes, PAGE_UNITS_W * k, color, widthScale);
   ctx.restore();
   return Math.round(box.h * k);
 }

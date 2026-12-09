@@ -1,7 +1,7 @@
 import { openHandwriting } from "@/lib/mobileChromeEvents";
 import type { InkTarget } from "@/lib/ink";
 import { penIsConnected, penIsUsable, usePen, usePenTarget } from "@/lib/penSession";
-import { PenInk } from "./PenInk";
+import { InkLookBar, PenInk } from "./PenInk";
 import {
   PenAttention,
   PenChangePassword,
@@ -61,7 +61,12 @@ export function PenPanel({
       {usable && (
         <>
           <PenInto />
-          <PenInk mode="page" hint="Write in the notebook. It appears here as you write." />
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <PenInk mode="page" hint="Write in the notebook. It appears here as you write." />
+            </div>
+            <InkLookBar />
+          </div>
           <PenChangePassword />
           <PenSyncRow />
           <p className="lnw-sm">
