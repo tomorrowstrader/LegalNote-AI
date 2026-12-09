@@ -83,14 +83,14 @@ export const PUBLIC_PAGES: PublicPage[] = [
   },
   {
     path: "/talk",
-    title: "Book a call | LegalNote",
-    description: "Book a short call and see an attendance note made from a role-played client appointment.",
+    title: "Book a call with the founder | LegalNote",
+    description: "See what a defensible attendance note looks like: 20 minutes with founder Jazz Dennis, who has worked in technology at Clifford Chance and Charles Russell Speechlys.",
     sitemap: true,
   },
   {
     path: "/get-started",
     title: "Get started | LegalNote",
-    description: "One price for every firm: £149 per fee earner a month.",
+    description: "One price for every firm, whatever its size: £149 per fee earner a month. Add colleagues whenever you are ready.",
     sitemap: true,
   },
 ];
