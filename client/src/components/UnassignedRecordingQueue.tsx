@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarCheck, CheckCircle2, Loader2, PlusCircle, Trash2, Video } from "lucide-react";
+import { CalendarCheck, CheckCircle2, Loader2, Trash2, Video } from "lucide-react";
 import type { Case, Client, PracticeArea } from "@shared/schema";
 import { PRACTICE_AREAS, PRACTICE_AREA_LABELS } from "@shared/schema";
 import { isClientMatterKind, MATTER_KIND_LABELS, type MatterKind } from "@shared/matterKinds";
@@ -19,6 +19,7 @@ import {
 } from "@shared/assignableRecording";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MatterSearchPicker } from "@/components/MatterSearchPicker";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -76,6 +77,7 @@ export function UnassignedRecordingQueue({
   const [newClientObj, setNewClientObj] = useState<Client | null>(null);
   const [newPracticeArea, setNewPracticeArea] = useState<PracticeArea | "">("");
   const [existingPracticeArea, setExistingPracticeArea] = useState<PracticeArea | "">("");
+  const [editingType, setEditingType] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteReason, setDeleteReason] = useState("");
   // Shown at the top after a recording is filed or deleted, so the move to the next one is obvious.
@@ -145,7 +147,9 @@ export function UnassignedRecordingQueue({
     setNewClientObj(null);
     setNewPracticeArea("");
     setExistingPracticeArea("");
-    setCaseId(current.suggestedMatter?.caseId ?? "");
+    // Nothing is pre-selected: the calendar match is one tap on its button.
+    setCaseId("");
+    setEditingType(false);
     setRecordingType("full_meeting");
   }, [current?.id]);
 
@@ -159,15 +163,6 @@ export function UnassignedRecordingQueue({
       return defaultRecordingTypeForMatterKind(matter.matterKind);
     });
   }, [caseId, cases, current?.id]);
-
-  const recentMatters = useMemo(
-    () =>
-      [...cases]
-        .filter((item) => !item.archived)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 5),
-    [cases],
-  );
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/recall/imports/unassigned"] });
@@ -283,13 +278,9 @@ export function UnassignedRecordingQueue({
     : null;
   const assignLabel = mode === "new"
     ? isNewMatterClient
-      ? "Create matter & process"
-      : "Log meeting & process"
-    : suggestedLabel && caseId === current.suggestedMatter?.caseId
-      ? `Assign to ${suggestedLabel}`
-      : selectedCase
-        ? `Assign to ${matterChoiceLabel(selectedCase.title, selectedCase.clientName)}`
-        : "Assign & process";
+      ? "Create matter and write the note"
+      : "Log meeting and write the note"
+    : "File and write the note";
   const selectedNeedsPracticeArea = !!selectedCase
     && isClientMatterKind(selectedCase.matterKind)
     && !selectedCase.practiceArea;
@@ -445,67 +436,18 @@ export function UnassignedRecordingQueue({
         </button>
       )}
 
-      {recentMatters.length > 0 && (
-        <div className="space-y-1.5">
-          <Label htmlFor="queue-recent-matter">Recent matters</Label>
-          <Select
-            value={mode === "existing" && recentMatters.some((matter) => matter.id === caseId) ? caseId : undefined}
-            onValueChange={(id) => {
-              setMode("existing");
-              setCaseId(id);
-            }}
-          >
-            <SelectTrigger id="queue-recent-matter" data-testid="select-recent-matter">
-              <SelectValue placeholder="Choose a recent matter" />
-            </SelectTrigger>
-            <SelectContent>
-              {recentMatters.map((matter) => (
-                <SelectItem key={matter.id} value={matter.id} className="whitespace-normal" data-testid={`option-recent-matter-${matter.id}`}>
-                  {matterChoiceLabel(matter.title, matter.clientName)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-
-      <div className="flex rounded-md border overflow-hidden">
-        <button
-          type="button"
-          className={`flex-1 px-3 py-2 text-xs font-medium ${mode === "existing" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
-          onClick={() => setMode("existing")}
-          data-testid="button-assign-mode-existing"
-        >
-          Existing matter
-        </button>
-        <button
-          type="button"
-          className={`flex-1 px-3 py-2 text-xs font-medium flex items-center justify-center gap-1.5 ${mode === "new" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
-          onClick={() => setMode("new")}
-          data-testid="button-assign-mode-new"
-        >
-          <PlusCircle className="h-3.5 w-3.5" />
-          New matter
-        </button>
-      </div>
-
       {mode === "existing" ? (
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="queue-assign-case">Matter</Label>
-            <Select value={caseId || undefined} onValueChange={setCaseId}>
-              <SelectTrigger id="queue-assign-case" data-testid="select-assign-case">
-                <SelectValue placeholder="Search and select a matter..." />
-              </SelectTrigger>
-              <SelectContent>
-                {cases.filter((item) => !item.archived).map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {matterChoiceLabel(item.title, item.clientName)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <MatterSearchPicker
+            matters={cases}
+            value={caseId}
+            onChange={setCaseId}
+            idPrefix="queue"
+            onCreateNew={(query) => {
+              setMode("new");
+              setNewTitle(query);
+            }}
+          />
           {selectedNeedsPracticeArea && (
             <div className="space-y-1.5">
               <Label htmlFor="queue-existing-area">Practice area</Label>
@@ -524,6 +466,14 @@ export function UnassignedRecordingQueue({
         </div>
       ) : (
         <div className="space-y-3">
+          <button
+            type="button"
+            className="text-xs font-medium text-accent hover:underline"
+            onClick={() => setMode("existing")}
+            data-testid="button-assign-mode-existing"
+          >
+            Back to existing matters
+          </button>
           <div className="space-y-2">
             <Label>Matter type</Label>
             <RadioGroup
@@ -616,21 +566,42 @@ export function UnassignedRecordingQueue({
         </div>
       )}
 
-      <div className="space-y-1.5">
-        <Label htmlFor="queue-recording-type">Session type</Label>
-        <Select value={recordingType} onValueChange={setRecordingType}>
-          <SelectTrigger id="queue-recording-type" data-testid="select-assign-recording-type">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {typeOptions.map((type) => (
-              <SelectItem key={type} value={type}>
-                {RECORDING_TYPE_LABELS[type] ?? type}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {editingType ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="queue-recording-type">Session type</Label>
+          <Select
+            value={recordingType}
+            onValueChange={(value) => {
+              setRecordingType(value);
+              setEditingType(false);
+            }}
+          >
+            <SelectTrigger id="queue-recording-type" data-testid="select-assign-recording-type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {typeOptions.map((type) => (
+                <SelectItem key={type} value={type}>
+                  {RECORDING_TYPE_LABELS[type] ?? type}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground" data-testid="text-assign-recording-type">
+          Session type: <span className="text-foreground">{RECORDING_TYPE_LABELS[recordingType as keyof typeof RECORDING_TYPE_LABELS] ?? recordingType}</span>
+          {" · "}
+          <button
+            type="button"
+            className="font-medium text-accent hover:underline"
+            onClick={() => setEditingType(true)}
+            data-testid="button-change-recording-type"
+          >
+            Change
+          </button>
+        </p>
+      )}
 
       {confirmDelete ? (
         <div className="space-y-2 rounded-md border border-destructive/30 bg-destructive/5 p-3">
