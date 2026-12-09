@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useMeetingStripWindow } from "@/lib/meetingStrip";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -159,6 +160,10 @@ export function HandwritingLauncher() {
   const { data: cases } = useQuery<Case[]>({ queryKey: ["/api/cases"], enabled: sending });
   const openRef = useRef(open);
   openRef.current = open;
+  // The meeting's notes window (over the call) already shows the writing: never a second copy here.
+  const stripWindow = useMeetingStripWindow();
+  const stripOpenRef = useRef(false);
+  stripOpenRef.current = !!stripWindow && !stripWindow.closed;
   const onWritePage = location.startsWith("/write");
   const { data } = useQuery<InkPageView[] | null>({
     queryKey: UNFILED_KEY,
@@ -191,7 +196,7 @@ export function HandwritingLauncher() {
           setOpen(false);
         }
       }, WRITING_NOW_MS);
-      if (!openRef.current && !closedWhileWriting.current && !onWritePage) {
+      if (!openRef.current && !closedWhileWriting.current && !onWritePage && !stripOpenRef.current) {
         setShowWaiting(false);
         autoOpened.current = "writing";
         setOpen(true);
@@ -202,6 +207,14 @@ export function HandwritingLauncher() {
       window.clearTimeout(restTimer);
     };
   }, [pen.access, onWritePage]);
+
+  // The notes window opened over the call: tuck away a panel the pen opened by itself.
+  useEffect(() => {
+    if (stripWindow && autoOpened.current === "writing") {
+      autoOpened.current = null;
+      setOpen(false);
+    }
+  }, [stripWindow]);
 
   // The pen needs the fee earner (its password, unlocking, or "same meeting?"). That is asked in one
   // place only, the Pen menu at the top, which opens by itself; this panel just points to it.
