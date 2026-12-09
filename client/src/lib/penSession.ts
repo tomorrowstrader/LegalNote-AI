@@ -171,6 +171,18 @@ class PenSession {
   private inkChanged() {
     this.inkListeners.forEach((l) => l());
   }
+  /**
+   * Show writing held for a password once the pen has one. Returns false when it is held for a
+   * reason only the fee earner can answer (a password still to set, or "same meeting?").
+   */
+  showHeldIfSafe(): boolean {
+    if (this.hold === "password" && this.passwordSet) {
+      this.releaseHeld();
+      return true;
+    }
+    return this.hold === null;
+  }
+
   /** Writing that arrived while LegalNote waits for the fee earner (a password, or "same meeting?"). */
   heldWriting(): number {
     return this.held.length;
@@ -378,6 +390,20 @@ class PenSession {
     void this.sealPages((p) => p.gen < gen, true).then((result) => {
       if (result === false) window.setTimeout(() => this.sealEarlier(gen), SEAL_RETRY_MS);
     });
+  }
+
+  /**
+   * Seal the pages being written live so they can be filed to a matter. Returns the sealed page
+   * ids, or false when some writing has not reached LegalNote yet (it keeps trying).
+   */
+  async sealForFiling(): Promise<string[] | false> {
+    const ids = Array.from(this.pages.values())
+      .filter((p) => p.strokes.length > 0 && p.id)
+      .map((p) => p.id as string);
+    const result = await this.sealPages(() => true, true);
+    if (result === false) return false;
+    const still = new Set(Array.from(this.pages.values()).map((p) => p.id));
+    return ids.filter((id) => !still.has(id));
   }
 
   async saveLive() {
@@ -625,6 +651,8 @@ class PenSession {
 
         case T.PEN_AUTHORIZED:
           this.set({ phase: "ready", unlock: null });
+          // Unlocked with its password: anything held waiting for a password can show now.
+          if (this.hold === "password" && this.passwordSet) this.releaseHeld();
           if (this.clockPhase === "awaiting_auth") {
             this.clockPhase = "resetting";
             controller?.SetRtcTime();
@@ -663,10 +691,12 @@ class PenSession {
             const reg = await penApi.register(this.info, changed ? "changed" : "set_now");
             this.connectionId = reg.connectionId;
             if (changed) this.say("Password changed.", "ok");
-            if (this.hold === "password") this.releaseHeld();
           } catch (error) {
             this.sayError(error, "The password was set on the pen, but LegalNote could not record it. Disconnect and connect again.");
           }
+          // The pen itself now has a password, so its writing is safe to show. Never leave it held
+          // just because recording that in LegalNote failed: the fee earner would see nothing.
+          if (this.hold === "password") this.releaseHeld();
           break;
         }
         case T.PASSWORD_SETUP_FAILURE:

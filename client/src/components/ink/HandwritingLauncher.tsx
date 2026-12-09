@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ChevronDown, FileText, Loader2, X } from "lucide-react";
+import { ChevronDown, FileText, FolderInput, Loader2, X } from "lucide-react";
+import { MatterSearchPicker } from "@/components/MatterSearchPicker";
+import type { Case } from "@shared/schema";
 import { AnimatedLegalNoteMark } from "@/components/AnimatedLegalNoteMark";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,6 +20,7 @@ import { PenInk } from "./PenInk";
 import {
   FilePageDialog,
   UNFILED_KEY,
+  convertOnArrival,
   plainFirstLine,
   suggestionText,
   useFileToSuggestion,
@@ -114,7 +117,7 @@ function WaitingRow({ page, onFile }: { page: InkPageView; onFile: (p: InkPageVi
 /** After the fee earner closes the panel mid-writing, it stays closed until the pen has rested this long. */
 const REOPEN_AFTER_REST_MS = 2 * 60_000;
 /** Writing counts as "now" for this long after the last stroke. */
-const WRITING_NOW_MS = 20_000;
+const WRITING_NOW_MS = 30_000;
 
 export function HandwritingLauncher() {
   const [open, setOpen] = useState(false);
@@ -125,6 +128,12 @@ export function HandwritingLauncher() {
   const pen = usePen();
   const lastInkAt = useRef(0);
   const closedWhileWriting = useRef(false);
+  /** Why the panel opened by itself; cleared once the fee earner uses it, so it then stays open. */
+  const autoOpened = useRef<null | "attention" | "writing">(null);
+  const [sending, setSending] = useState(false);
+  const [sendingBusy, setSendingBusy] = useState(false);
+  const { toast } = useToast();
+  const { data: cases } = useQuery<Case[]>({ queryKey: ["/api/cases"], enabled: sending });
   const openRef = useRef(open);
   openRef.current = open;
   const onWritePage = location.startsWith("/write");
@@ -150,10 +159,20 @@ export function HandwritingLauncher() {
       lastInkAt.current = now;
       setWritingNow(true);
       window.clearTimeout(restTimer);
-      restTimer = window.setTimeout(() => setWritingNow(false), WRITING_NOW_MS);
+      restTimer = window.setTimeout(() => {
+        setWritingNow(false);
+        // Opened by the pen and not touched since: tuck away once the writing stops.
+        if (autoOpened.current === "writing") {
+          autoOpened.current = null;
+          setOpen(false);
+        }
+      }, WRITING_NOW_MS);
       if (!openRef.current && !closedWhileWriting.current && !onWritePage) {
         setShowWaiting(false);
+        autoOpened.current = "writing";
         setOpen(true);
+      } else if (autoOpened.current === "attention") {
+        autoOpened.current = "writing";
       }
     });
     return () => {
@@ -169,9 +188,55 @@ export function HandwritingLauncher() {
     if (needsYou && !onWritePage) {
       closedWhileWriting.current = false;
       setShowWaiting(false);
+      if (!openRef.current) autoOpened.current = "attention";
       setOpen(true);
+    } else if (!needsYou && autoOpened.current === "attention") {
+      // Answered (password set, unlocked, same meeting): get out of the way until writing starts.
+      autoOpened.current = null;
+      setOpen(false);
     }
   }, [needsYou, onWritePage]);
+
+  const sendLiveTo = async (caseId: string) => {
+    setSendingBusy(true);
+    try {
+      const ids = await penSession.sealForFiling();
+      if (ids === false) {
+        toast({ title: "Not sent yet", description: "Some writing has not reached LegalNote. Try again in a moment.", variant: "destructive" });
+        return;
+      }
+      if (ids.length === 0) {
+        toast({ title: "Nothing to send", description: "Write on the page first, then send it." });
+        return;
+      }
+      for (const id of ids) convertOnArrival(await inkApi.file(id, { caseId, recordingType: "file_note" }));
+      queryClient.invalidateQueries({ queryKey: UNFILED_KEY });
+      queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").startsWith(`/api/cases/${caseId}`) });
+      const matter = (cases ?? []).find((c) => c.id === caseId);
+      toast({
+        title: ids.length === 1 ? "Page sent to the matter" : `${ids.length} pages sent to the matter`,
+        description: `${matter?.title ?? "It"} has it under Notes, turning into text now. The drawing stays with it.`,
+      });
+      setSending(false);
+    } catch (error) {
+      toast({ title: "Not sent", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" });
+    } finally {
+      setSendingBusy(false);
+    }
+  };
+
+  // Writing is held but the pen is not asking anything: release it if the pen is protected now.
+  const [heldCount, setHeldCount] = useState(0);
+  useEffect(() => {
+    if (!pen.access) return;
+    const unsubscribe = penSession.subscribeInk(() => setHeldCount(penSession.heldWriting()));
+    return () => {
+      unsubscribe();
+    };
+  }, [pen.access]);
+  useEffect(() => {
+    if (heldCount > 0 && !needsYou) penSession.showHeldIfSafe();
+  }, [heldCount, needsYou, pen.facts?.passwordSet, pen.phase]);
 
   const close = () => {
     if (Date.now() - lastInkAt.current < REOPEN_AFTER_REST_MS) closedWhileWriting.current = true;
@@ -239,6 +304,9 @@ export function HandwritingLauncher() {
 
       {open && (
         <div
+          onPointerDown={() => {
+            autoOpened.current = null;
+          }}
           className="fixed left-4 right-4 z-[55] mx-auto max-w-[26rem] sm:left-6 sm:right-auto sm:mx-0 sm:w-[min(100vw-3rem,26rem)] bottom-24 max-lg:bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))]"
           role="dialog"
           aria-label="Handwritten notes"
@@ -275,6 +343,16 @@ export function HandwritingLauncher() {
                   <PenMessages max={2} />
                 </div>
               )}
+              {pen.access && penIsConnected(pen) && heldCount > 0 && !needsYou && (
+                <p className="mt-2 text-xs text-[#8A5A12]" data-testid="handwriting-held-note">
+                  Your writing is safe and waiting for the pen to finish getting ready. It shows here as soon as it can.
+                </p>
+              )}
+              {usable && !needsYou && (
+                <div className="mt-2">
+                  <PenMessages max={2} />
+                </div>
+              )}
               {usable ? (
                 <div className="mt-2 space-y-2">
                   <PenInk
@@ -284,6 +362,30 @@ export function HandwritingLauncher() {
                     hint="Start writing in the notebook. It appears here as you write, and this opens by itself."
                   />
                   <PenInto />
+                  {pen.livePageCount > 0 &&
+                    (sending ? (
+                      <div className="rounded-lg border border-[var(--ln-hair-soft)] bg-white/70 p-2.5 space-y-2" data-testid="handwriting-send-picker">
+                        <MatterSearchPicker
+                          matters={cases ?? []}
+                          value=""
+                          onChange={(id) => id && void sendLiveTo(id)}
+                          idPrefix="handwriting-send"
+                          label="Send this page to"
+                          autoFocus
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] text-[var(--ln-text)]">It goes to the matter's Notes and is turned into text.</p>
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setSending(false)} disabled={sendingBusy}>
+                            {sendingBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Cancel"}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button size="sm" className="h-8" onClick={() => setSending(true)} data-testid="button-handwriting-send">
+                        <FolderInput className="w-3.5 h-3.5" />
+                        <span className="ml-1.5">Send to a matter</span>
+                      </Button>
+                    ))}
                 </div>
               ) : (
                 !penIsConnected(pen) && <p className="mt-2 text-xs text-[var(--ln-text)]">

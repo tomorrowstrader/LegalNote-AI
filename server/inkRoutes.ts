@@ -15,6 +15,7 @@ import {
   InkError,
   listSessionPages,
   listLeftOpenPenPages,
+  listMatterPages,
   listUnfiledPages,
   pageImage,
   requestRecognition,
@@ -194,6 +195,16 @@ export async function registerInkRoutes(app: Express): Promise<void> {
   app.get("/api/cases/:caseId/sessions/:sessionId/ink", isAuthenticated, async (req: any, res, next) => {
     try {
       const pages = await listSessionPages(storage, req.user.claims.sub, req.params.caseId, req.params.sessionId);
+      res.json(pages.map((p) => view(p)));
+    } catch (error) {
+      fail(res, next, error);
+    }
+  });
+
+  /** Handwritten pages filed to the matter, for its Notes. */
+  app.get("/api/cases/:caseId/ink", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const pages = await listMatterPages(storage, req.user.claims.sub, req.params.caseId);
       res.json(pages.map((p) => view(p)));
     } catch (error) {
       fail(res, next, error);

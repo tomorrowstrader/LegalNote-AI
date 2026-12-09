@@ -15,6 +15,15 @@ import { INK_EVIDENCE_LABELS, INK_EVIDENCE_SHORT, INK_SOURCE_LABELS, struckParts
 import { RECORDING_TYPE_LABELS, type Case, type RecordingType } from "@shared/schema";
 
 export const UNFILED_KEY = ["/api/ink/unfiled"];
+
+/** Filed pages are turned into text on arrival when they have none yet; the drawing is kept. */
+export function convertOnArrival(filed: InkPageView) {
+  if (filed.status !== "closed" || filed.corrected) return;
+  if (filed.recognitionStatus !== "not_run" && filed.recognitionStatus !== "failed") return;
+  void inkApi.convertToText(filed).catch(() => {
+    // The page is filed either way; Convert to text stays on it in the matter's Notes.
+  });
+}
 const FILE_TYPES: RecordingType[] = ["file_note", "court_hearing", "police_station", "full_meeting", "telephone_call"];
 
 export function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => void }) {
@@ -31,9 +40,10 @@ export function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: 
     onSuccess: (filed) => {
       queryClient.invalidateQueries({ queryKey: UNFILED_KEY });
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").startsWith(`/api/cases/${caseId}`) });
+      convertOnArrival(filed);
       onClose();
-      toast({ title: "Page filed", description: "It is on the matter as its own session, under Handwritten." });
-      setLocation(`/case/${caseId}?sessionId=${filed.meetingSessionId}&tab=handwritten`);
+      toast({ title: "Page filed", description: "It is in the matter's Notes, turned into text, with the drawing kept." });
+      setLocation(`/case/${caseId}?section=notes`);
     },
     onError: (error) => toast({ title: "Not filed", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" }),
   });
@@ -124,6 +134,7 @@ export function useFileToSuggestion() {
     onSuccess: (filed) => {
       queryClient.invalidateQueries({ queryKey: UNFILED_KEY });
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").includes("/ink") });
+      convertOnArrival(filed);
       toast({ title: "Page filed", description: "It is with the meeting it was written in, under Handwritten." });
       if (filed.caseId && filed.meetingSessionId) setLocation(`/case/${filed.caseId}?sessionId=${filed.meetingSessionId}&tab=handwritten`);
     },

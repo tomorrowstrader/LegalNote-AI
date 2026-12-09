@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { inkPages, type InkPage } from "@shared/schema";
 import {
   canonicalStrokes,
@@ -567,6 +567,17 @@ export async function listSessionPages(storage: IStorage, userId: string, caseId
     .from(inkPages)
     .where(and(eq(inkPages.caseId, caseId), eq(inkPages.meetingSessionId, sessionId)))
     .orderBy(asc(inkPages.pageNumber), asc(inkPages.createdAt));
+}
+
+/** Every handwritten page filed to a matter, newest first, for the matter's Notes. Reading only. */
+export async function listMatterPages(storage: IStorage, userId: string, caseId: string): Promise<InkPage[]> {
+  const c = await storage.getCase(caseId, userId);
+  if (!c) throw new InkError("Matter not found", 404, "case_not_found");
+  return db
+    .select()
+    .from(inkPages)
+    .where(and(eq(inkPages.caseId, caseId), eq(inkPages.status, "closed")))
+    .orderBy(desc(inkPages.firstWrittenAt), desc(inkPages.createdAt));
 }
 
 /**

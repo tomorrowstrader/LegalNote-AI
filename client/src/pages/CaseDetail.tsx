@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
+import { HandwrittenNoteEntry, matterInkKey } from "@/components/ink/MatterHandwrittenNotes";
+import type { InkPageView } from "@/lib/ink";
 import { toTitleCase } from "@/lib/utils";
 import {
   ArrowLeft, Calendar, User, Shield, Loader2, RefreshCw, Sparkles,
@@ -621,6 +623,13 @@ export default function CaseDetail() {
       query.state.data?.status === "processing" ? 5000 : false,
   });
 
+  // Handwritten pages filed to the matter show in Notes beside typed notes, newest first.
+  const { data: matterInk } = useQuery<InkPageView[]>({
+    queryKey: matterInkKey(caseId ?? ""),
+    enabled: !!caseId,
+    refetchInterval: (query) => ((query.state.data ?? []).some((p) => p.recognitionStatus === "processing") ? 3000 : false),
+  });
+  const handwrittenNotes = Array.isArray(matterInk) ? matterInk : [];
   const { data: quickNotes = [] } = useQuery<QuickNote[]>({
     queryKey: [`/api/cases/${caseId}/quick-notes`],
     enabled: !!caseId,
@@ -1428,7 +1437,7 @@ export default function CaseDetail() {
       activeSession.recordingType
     : null;
 
-  const notesCount = quickNotes.length + (caseData.textNotes?.trim() ? 1 : 0);
+  const notesCount = quickNotes.length + handwrittenNotes.length + (caseData.textNotes?.trim() ? 1 : 0);
 
   type CaseNavItem = {
     id: CaseSection;
@@ -2722,7 +2731,7 @@ export default function CaseDetail() {
                   <MessageSquarePlus className="w-8 h-8 mx-auto text-muted-foreground/40" />
                   <p className="font-medium text-sm">No notes added yet</p>
                   <p className="text-xs text-muted-foreground">
-                    Notes from meetings and quick notes appear here.
+                    Notes from meetings, quick notes and handwritten pages appear here.
                   </p>
                   <Button variant="outline" size="sm" onClick={() => setShowAddNoteModal(true)} className="gap-2" data-testid="button-add-note-empty">
                     <Plus className="w-3.5 h-3.5" />
@@ -2731,6 +2740,9 @@ export default function CaseDetail() {
                 </div>
               ) : (
                 <div className="space-y-5" data-testid="notes-list">
+                  {handwrittenNotes.map((page) => (
+                    <HandwrittenNoteEntry key={page.id} page={page} caseId={caseId!} />
+                  ))}
                   {quickNotes.map((note) => {
                     const isMeeting = note.content.startsWith("Meeting notes —");
                     return (
