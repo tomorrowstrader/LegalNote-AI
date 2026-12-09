@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, asc, desc, eq, isNull, sql, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { inkPages, type InkPage } from "@shared/schema";
 import {
   canonicalStrokes,
@@ -605,7 +605,16 @@ export async function listUnfiledPages(userId: string): Promise<InkPage[]> {
   return db
     .select()
     .from(inkPages)
-    .where(and(eq(inkPages.userId, userId), isNull(inkPages.caseId), ne(inkPages.status, "discarded")))
+    .where(
+      and(
+        eq(inkPages.userId, userId),
+        isNull(inkPages.caseId),
+        ne(inkPages.status, "discarded"),
+        // A page sealed with nothing written on it (opened, then never used) is nothing to file
+        // or read. It stays stored and audit-logged; it just does not sit in the list.
+        or(ne(inkPages.status, "closed"), gt(inkPages.strokeCount, 0), eq(inkPages.source, "photo")),
+      ),
+    )
     .orderBy(asc(inkPages.createdAt));
 }
 

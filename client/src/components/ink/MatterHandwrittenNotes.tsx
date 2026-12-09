@@ -39,7 +39,7 @@ export function HandwrittenNoteEntry({ page, caseId }: { page: InkPageView; case
   });
   const reading = page.recognitionStatus === "processing";
   const canConvert =
-    page.status === "closed" && !page.corrected && (page.recognitionStatus === "not_run" || page.recognitionStatus === "failed");
+    page.status === "closed" && page.hasImage && !page.corrected && (page.recognitionStatus === "not_run" || page.recognitionStatus === "failed");
   const when = page.firstWrittenAt ?? page.createdAt;
 
   return (

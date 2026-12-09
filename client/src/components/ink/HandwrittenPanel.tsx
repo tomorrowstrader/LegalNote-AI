@@ -88,7 +88,7 @@ function PageCard({
     onError: (error) => toast({ title: "Not converted", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" }),
   });
   const canConvert =
-    page.status === "closed" && !page.corrected && (page.recognitionStatus === "not_run" || page.recognitionStatus === "failed");
+    page.status === "closed" && page.hasImage && !page.corrected && (page.recognitionStatus === "not_run" || page.recognitionStatus === "failed");
 
   const startEdit = () => {
     setDraft(page.lines.map((l) => l.text).join("\n"));

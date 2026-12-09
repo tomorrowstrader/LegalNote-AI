@@ -27,9 +27,9 @@ import {
   useFileToSuggestion,
 } from "./UnfiledPagesCard";
 
-/** A page that can be turned into text now: sealed, with writing, never read or read unsuccessfully. */
+/** A page that can be turned into text now: sealed, with writing (a picture to read), never read or read unsuccessfully. */
 const canConvert = (p: InkPageView) =>
-  p.status === "closed" && !p.corrected && (p.recognitionStatus === "not_run" || p.recognitionStatus === "failed");
+  p.status === "closed" && p.hasImage && !p.corrected && (p.recognitionStatus === "not_run" || p.recognitionStatus === "failed");
 
 function WaitingRow({ page, onFile }: { page: InkPageView; onFile: (p: InkPageView) => void }) {
   const { toast } = useToast();
