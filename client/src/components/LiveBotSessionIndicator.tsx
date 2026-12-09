@@ -66,6 +66,14 @@ function phaseToProcessingStep(phase: LiveBotPhase): ProcessingStep {
   return "saving";
 }
 
+function formatSlimElapsed(total: number): string {
+  const s = Math.max(0, Math.floor(total));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
+}
+
 function phaseTone(phase: LiveBotPhase): "recording" | "live" | "processing" {
   if (phase === "recording") return "recording";
   if (phase === "ended" || phase === "processing") return "processing";
@@ -149,6 +157,8 @@ export function LiveBotSessionIndicator() {
       closeMeetingStrip();
     }
   }, [notesActive, stripWindow, stripIsBot]);
+
+  const docked = notesActive && !!stripWindow && stripIsBot;
 
   const showFloating =
     !!session &&
@@ -351,7 +361,62 @@ export function LiveBotSessionIndicator() {
 
   return (
     <>
-      {showFloating && !showEndDialog && (
+      {/* With the notes window open over the call (bottom right of the screen), the controls move
+          to a slim bar at the bottom centre so they are never under it. */}
+      {showFloating && !showEndDialog && docked && (
+        <>
+          <PipPortal pipWindow={stripWindow!}>
+            <MeetingStrip importId={session.importId} caseTitle={session.caseTitle} />
+          </PipPortal>
+          <div
+            className="fixed bottom-4 left-1/2 z-[60] -translate-x-1/2 animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+            data-testid="live-bot-slim-bar"
+          >
+            <div className="flex items-center gap-3 rounded-full border border-border bg-card py-1.5 pl-4 pr-1.5 shadow-[0_12px_40px_-18px_rgba(15,18,28,0.55)]">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${phase === "recording" ? "bg-[#C42A1C] animate-pulse" : "bg-amber-500"}`} aria-hidden="true" />
+              <span className="text-sm font-medium">{phase === "recording" ? "Recording" : phaseLabel(phase)}</span>
+              {showTimer && (
+                <span className="font-mono text-sm font-semibold tabular-nums text-foreground/80" data-testid="text-slim-bar-duration">
+                  {formatSlimElapsed(elapsedSeconds)}
+                </span>
+              )}
+              <span className="hidden max-w-[16rem] truncate text-sm text-muted-foreground sm:inline">{session.caseTitle || "Video meeting"}</span>
+              <button
+                type="button"
+                onClick={closeMeetingStrip}
+                className="rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                data-testid="button-close-meeting-strip"
+              >
+                Bring notes back here
+              </button>
+              {phase === "recording" ? (
+                <button
+                  type="button"
+                  disabled={leaveBusy}
+                  onClick={() => void handleStop()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#A8322D] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#93291F] disabled:opacity-60"
+                  data-testid="button-stop-live-bot"
+                >
+                  {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  {stopping ? "Stopping…" : "Stop LegalNote"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={leaveBusy}
+                  onClick={() => void handleCancel()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-60"
+                  data-testid="button-cancel-live-bot"
+                >
+                  {cancelling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  {cancelling ? "Cancelling…" : "Cancel LegalNote"}
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+      {showFloating && !showEndDialog && !docked && (
         <RecordingControlCenter
           tone={phaseTone(phase)}
           statusLabel={phase === "recording" ? "Recording" : phaseLabel(phase)}
