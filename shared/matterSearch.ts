@@ -8,6 +8,8 @@ export interface SearchableMatter {
   clientName?: string | null;
   matterReference?: string | null;
   createdAt?: Date | string | null;
+  /** Other names the client goes by: the client record's name and company, which can differ from the matter's. */
+  alsoKnownAs?: Array<string | null | undefined> | null;
 }
 
 const words = (text: string | null | undefined) =>
@@ -22,7 +24,7 @@ export function matchMatters<T extends SearchableMatter>(matters: T[], query: st
   if (terms.length === 0) return [];
   const scored: Array<{ m: T; score: number; opened: number }> = [];
   for (const m of matters) {
-    const client = words(m.clientName);
+    const client = [...words(m.clientName), ...(m.alsoKnownAs ?? []).flatMap((n) => words(n))];
     const title = words(m.title);
     const refWords = words(m.matterReference);
     const ref = (m.matterReference ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");

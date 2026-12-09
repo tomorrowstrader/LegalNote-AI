@@ -19,7 +19,7 @@ export function InkLookBar() {
     <div
       role="toolbar"
       aria-label="Pen ink for the next writing"
-      className="flex flex-col items-center gap-1.5 rounded-full border border-[var(--ln-hair-soft,#E8DFD2)] bg-white/80 px-1 py-2"
+      className="flex flex-col items-center gap-1.5 rounded-full border border-[var(--ln-hair-soft,#E8DFD2)] bg-white px-1 py-2"
       data-testid="ink-look-bar"
     >
       {INK_COLOURS.map((c) => (
@@ -136,7 +136,7 @@ export function PenInk({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#FFFDF8";
+    ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, w, h);
     if (v) {
       ctx.translate(-v.minX * v.scale, -v.top * v.scale);

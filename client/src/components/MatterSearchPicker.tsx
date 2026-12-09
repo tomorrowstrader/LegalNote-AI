@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Check, Search, UserPlus } from "lucide-react";
 import type { Case } from "@shared/schema";
@@ -7,7 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { matchMatters } from "@shared/matterSearch";
 
-type PickerMatter = Pick<Case, "id" | "title" | "clientName" | "matterReference" | "practiceArea" | "createdAt" | "archived">;
+type PickerMatter = Pick<Case, "id" | "title" | "clientName" | "matterReference" | "practiceArea" | "createdAt" | "archived"> & {
+  clientId?: string | null;
+};
+type ClientRecord = { id: string; name: string; companyName?: string | null };
 
 /**
  * Type to file: the fee earner types part of the client, matter or reference and picks the
@@ -42,9 +46,36 @@ export function MatterSearchPicker({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const open = useMemo(() => matters.filter((m) => !m.archived), [matters]);
-  const results = useMemo(() => matchMatters(open, query).slice(0, 6), [open, query]);
+  // The client record's own name and company are searched too: they can differ from the matter's.
+  const { data: clientRecords } = useQuery<ClientRecord[]>({ queryKey: ["/api/clients"], staleTime: 60_000 });
+  const withNames = useMemo(() => {
+    const byId = new Map((Array.isArray(clientRecords) ? clientRecords : []).map((c) => [c.id, c]));
+    return matters.map((m) => {
+      const c = m.clientId ? byId.get(m.clientId) : undefined;
+      return c ? { ...m, alsoKnownAs: [c.name, c.companyName] } : m;
+    });
+  }, [matters, clientRecords]);
+  const open = useMemo(() => withNames.filter((m) => !m.archived), [withNames]);
+  const results = useMemo(() => matchMatters(open, query).slice(0, 50), [open, query]);
+  // When nothing open matches, say why rather than only "no match".
+  const archivedHits = useMemo(
+    () => (query.trim() && results.length === 0 ? matchMatters(withNames.filter((m) => m.archived), query) : []),
+    [withNames, query, results.length],
+  );
+  const clientWithoutMatter = useMemo(() => {
+    if (!query.trim() || results.length > 0 || archivedHits.length > 0) return null;
+    const withMatter = new Set(matters.map((m) => m.clientId).filter(Boolean));
+    const loose = (Array.isArray(clientRecords) ? clientRecords : [])
+      .filter((c) => !withMatter.has(c.id))
+      .map((c) => ({ title: c.name, clientName: c.name, alsoKnownAs: [c.companyName], id: c.id }));
+    return matchMatters(loose, query)[0] ?? null;
+  }, [query, results.length, archivedHits.length, matters, clientRecords]);
   const chosen = value ? open.find((m) => m.id === value) : undefined;
+  // Arrow keys move through a scrolling list: keep the highlighted one in view.
+  useEffect(() => {
+    const id = results[active]?.id;
+    if (id) document.getElementById(`${idPrefix}-matter-${id}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, results, idPrefix]);
   /** The create option sits after the results and can be reached with the arrow keys. */
   const createIndex = onCreateNew ? results.length : -1;
   const lastIndex = onCreateNew ? results.length : results.length - 1;
@@ -120,9 +151,22 @@ export function MatterSearchPicker({
         />
       </div>
       {query.trim() && (
-        <div id={`${idPrefix}-matter-results`} role="listbox" className="overflow-hidden rounded-md border border-border" data-testid={`${idPrefix}-matter-results`}>
+        <div className="overflow-hidden rounded-md border border-border">
+        {/* About four results show; more scroll. */}
+        <div
+          id={`${idPrefix}-matter-results`}
+          role="listbox"
+          className="max-h-[15rem] overflow-y-auto overscroll-contain"
+          data-testid={`${idPrefix}-matter-results`}
+        >
           {results.length === 0 ? (
-            <p className="px-3 py-2.5 text-xs text-muted-foreground">No matter matches "{query.trim()}".</p>
+            <p className="px-3 py-2.5 text-xs text-muted-foreground" data-testid={`${idPrefix}-matter-none`}>
+              {archivedHits.length > 0
+                ? `${archivedHits[0].clientName || archivedHits[0].title} is on an archived matter (${archivedHits[0].title}). Restore it from Matters to file to it.`
+                : clientWithoutMatter
+                  ? `${clientWithoutMatter.title} is a client with no matter yet. Open a matter for them first.`
+                  : `No matter matches "${query.trim()}". Try part of the client's name, the matter title or its reference.`}
+            </p>
           ) : (
             results.map((m, i) => (
               <button
@@ -141,6 +185,7 @@ export function MatterSearchPicker({
               </button>
             ))
           )}
+        </div>
           {onCreateNew && (
             <button
               type="button"

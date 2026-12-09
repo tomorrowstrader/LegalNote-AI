@@ -299,7 +299,7 @@ export function HandwritingLauncher() {
           aria-label="Handwritten notes"
           data-testid="handwriting-panel"
         >
-          <div className="ln-paper rounded-2xl border border-[rgba(176,138,69,0.35)] bg-[#FFFDF8] p-4 shadow-[0_10px_20px_-6px_rgba(46,34,27,0.25),0_24px_48px_-10px_rgba(46,34,27,0.35)] max-h-[min(78vh,44rem)] overflow-y-auto dark:bg-[#2A1F19]">
+          <div className="rounded-2xl border border-[rgba(176,138,69,0.35)] bg-white p-4 shadow-[0_10px_20px_-6px_rgba(46,34,27,0.25),0_24px_48px_-10px_rgba(46,34,27,0.35)] max-h-[min(78vh,44rem)] overflow-y-auto dark:bg-[#2A1F19]">
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
                 <p className="ln-display text-xl leading-tight">Handwritten notes</p>
@@ -313,7 +313,7 @@ export function HandwritingLauncher() {
             </div>
 
             {/* "lnw-vars" gives the pen controls their colours, as on the write page. */}
-            <section className="lnw-vars rounded-xl border border-[var(--ln-hair-soft)] bg-white/60 p-3 dark:bg-white/5" aria-label="Write now">
+            <section className="lnw-vars rounded-xl border border-[var(--ln-hair-soft)] bg-white p-3 dark:bg-white/5" aria-label="Write now">
               <div className="flex items-center justify-between gap-2">
                 <p className="ln-cap flex items-center gap-1.5">
                   {writingNow && <span className="h-2 w-2 rounded-full bg-[#C42A1C] animate-pulse" aria-hidden="true" />}
@@ -357,7 +357,7 @@ export function HandwritingLauncher() {
                   <PenInto />
                   {pen.livePageCount > 0 &&
                     (sending ? (
-                      <div className="rounded-lg border border-[var(--ln-hair-soft)] bg-white/70 p-2.5 space-y-2" data-testid="handwriting-send-picker">
+                      <div className="rounded-lg border border-[var(--ln-hair-soft)] bg-white p-2.5 space-y-2" data-testid="handwriting-send-picker">
                         <MatterSearchPicker
                           matters={cases ?? []}
                           value=""

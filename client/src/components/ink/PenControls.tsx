@@ -11,7 +11,7 @@ export function PenConnectButton({ small }: { small?: boolean }) {
   const connected = penIsConnected(pen);
   if (connected) {
     return (
-      <button type="button" className={`lnw-btn lnw-btn-cream${small ? " lnw-btn-sm" : ""}`} onClick={() => penSession.disconnect()} data-testid="button-pen-disconnect">
+      <button type="button" className={`lnw-btn lnw-btn-firm${small ? " lnw-btn-sm" : ""}`} onClick={() => penSession.disconnect()} data-testid="button-pen-disconnect">
         Disconnect
       </button>
     );

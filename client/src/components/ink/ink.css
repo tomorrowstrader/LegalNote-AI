@@ -65,6 +65,9 @@
 .lnw-btn-cog { background: var(--cog-fill) padding-box, var(--cta-edge) border-box; }
 .lnw-btn-cream { color: var(--ink); background: linear-gradient(180deg,#FFFDF9,#F3E9DB) padding-box, var(--wg-edge) border-box;
   box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(46,34,27,.06), 0 6px 14px -8px rgba(46,34,27,.25); }
+/* A touch firmer than cream, for Disconnect: still quiet, but clearly a button. */
+.lnw-btn-firm { color: var(--ink); background: linear-gradient(180deg,#F8F0E4,#E9DAC4) padding-box, linear-gradient(180deg,rgba(176,138,69,.55),rgba(122,85,34,.45)) border-box;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 1px 1px rgba(46,34,27,.08), 0 6px 14px -8px rgba(46,34,27,.3); }
 .lnw-btn-ghost { color: var(--text); background: transparent; border-color: var(--hair-soft); box-shadow: none; }
 .lnw-orb { width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #F6E3B4, #C9A25A 55%, #7A5522); box-shadow: 0 0 0 3px rgba(217,184,112,.18); }
 
@@ -86,7 +89,7 @@
 .lnw-check input { accent-color: var(--cognac); width: 16px; height: 16px; }
 
 /* Paper */
-.lnw-paper { position: relative; border-radius: 6px; background: #FFFDF8; border: 1px solid var(--hair-soft);
+.lnw-paper { position: relative; border-radius: 6px; background: #FFFFFF; border: 1px solid var(--hair-soft);
   box-shadow: 0 1px 1px rgba(46,34,27,.05), 0 18px 34px -22px rgba(90,60,30,.35); overflow: hidden; }
 .lnw-canvas { display: block; width: 100%; }
 .lnw-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px; text-align: center;
@@ -112,7 +115,7 @@
 .lnw-pop { width: min(420px, calc(100vw - 24px)); padding: 16px; border-radius: 18px; border: 1px solid var(--hair);
   background: linear-gradient(180deg, #FFFDF9, #F6EEE2); box-shadow: 0 24px 48px -24px rgba(46,34,27,.35); }
 .lnw-pop .lnw-facts { grid-template-columns: repeat(2, 1fr); }
-.lnw-lines { border-radius: 10px; overflow: hidden; border: 1px solid var(--hair-soft); background: #FFFDF8; }
+.lnw-lines { border-radius: 10px; overflow: hidden; border: 1px solid var(--hair-soft); background: #FFFFFF; }
 
 /* Pen status: an iPhone-style battery and a Secured badge. */
 .lnw-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

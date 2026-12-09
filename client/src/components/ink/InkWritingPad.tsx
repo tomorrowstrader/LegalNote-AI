@@ -75,7 +75,7 @@ export function InkWritingPad({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#FFFDF8";
+    ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, width, h);
     const k = width / PAGE_UNITS_W;
     ctx.strokeStyle = "rgba(176,138,69,.22)";
