@@ -21,10 +21,10 @@ function linesView(strokes: PendingStroke[], w: number, maxHeight: number) {
   for (const s of strokes.slice(-3)) for (const p of s.p) bottom = Math.max(bottom, p[1]);
   if (!Number.isFinite(minX) || !Number.isFinite(bottom)) return { top: 0, minX: 0, scale: w / PAGE_UNITS_W, height: 0 };
   const span = Math.max(maxX - minX, 1);
-  const pad = Math.max(10, span * 0.04);
+  // Never more than about 3x the page; as wide as the writing needs otherwise, with a margin.
+  const scale = Math.min(w / 350, (w - 32) / span);
+  const pad = 16 / scale;
   minX -= pad;
-  // Never more than about 3x the page; as wide as the writing needs otherwise.
-  const scale = Math.min(w / 350, w / (span + pad * 2));
   bottom += pad;
   const top = Math.max(minY - pad, bottom - maxHeight / scale);
   return { top, minX, scale, height: Math.round((bottom - top) * scale) };
@@ -74,8 +74,8 @@ export function PenInk({
           const box = pageBox(strokes);
           return Math.round((w * box.h) / box.w);
         })();
-    // With room to spare, show earlier lines above the latest rather than blank paper below.
-    if (v && h > v.height) v.top -= (h - v.height) / v.scale;
+    // While the writing fits, it starts at the top left like a page; once it outgrows the box,
+    // the box follows the latest lines (linesView already anchors those to the bottom).
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
