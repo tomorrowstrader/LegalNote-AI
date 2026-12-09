@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   CheckCircle2, Circle, AlertCircle, Clock, ArrowUpDown,
-  User, Users, ExternalLink, Filter, ChevronDown, ChevronUp
+  ExternalLink, Filter, ChevronDown
 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -138,47 +138,24 @@ export default function MyActions() {
         <p className="text-sm text-muted-foreground mt-1">All outstanding obligations across your matters</p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card
-          className="cursor-pointer transition-all hover-elevate"
-          onClick={() => handleStatClick("total")}
-          data-testid="stat-card-total"
-        >
-          <CardContent className="p-4">
-            <div className="text-2xl font-bold text-foreground">{stats.total}</div>
-            <div className="text-xs text-muted-foreground mt-1">Pending</div>
-          </CardContent>
-        </Card>
-        <Card
-          className="cursor-pointer transition-all hover-elevate"
-          onClick={() => handleStatClick("overdue")}
-          data-testid="stat-card-overdue"
-        >
-          <CardContent className="p-4">
-            <div className="text-2xl font-bold text-red-600 dark:text-red-400">{stats.overdue}</div>
-            <div className="text-xs text-muted-foreground mt-1">Overdue</div>
-          </CardContent>
-        </Card>
-        <Card
-          className="cursor-pointer transition-all hover-elevate"
-          onClick={() => handleStatClick("dueToday")}
-          data-testid="stat-card-due-today"
-        >
-          <CardContent className="p-4">
-            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{stats.dueToday}</div>
-            <div className="text-xs text-muted-foreground mt-1">Due today</div>
-          </CardContent>
-        </Card>
-        <Card
-          className="cursor-pointer transition-all hover-elevate"
-          onClick={() => handleStatClick("high")}
-          data-testid="stat-card-high-priority"
-        >
-          <CardContent className="p-4">
-            <div className="text-2xl font-bold text-foreground">{stats.high}</div>
-            <div className="text-xs text-muted-foreground mt-1">High priority</div>
-          </CardContent>
-        </Card>
+      <div className="flex flex-wrap items-center gap-2" data-testid="obligation-stats">
+        {([
+          ["total", stats.total, "pending", "text-foreground"],
+          ["overdue", stats.overdue, "overdue", "text-[#A8322D]"],
+          ["dueToday", stats.dueToday, "due today", "text-amber-700 dark:text-amber-400"],
+          ["high", stats.high, "high priority", "text-foreground"],
+        ] as const).map(([key, n, label, tone]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => handleStatClick(key)}
+            className="inline-flex items-baseline gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-sm hover:bg-muted"
+            data-testid={`stat-card-${key === "dueToday" ? "due-today" : key === "high" ? "high-priority" : key}`}
+          >
+            <span className={`font-semibold tabular-nums ${tone}`}>{n}</span>
+            <span className="text-muted-foreground">{label}</span>
+          </button>
+        ))}
       </div>
 
       <Card>
@@ -287,7 +264,7 @@ export default function MyActions() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-2">
+        <div className="rounded-xl border border-border bg-background divide-y divide-border overflow-hidden">
           {filtered.map(item => {
             const dueDateInfo = getDueDateLabel(item.dueDate, item.completed);
             const priorityCfg = priorityConfig[item.priority.toLowerCase()] ?? priorityConfig.medium;
@@ -295,90 +272,63 @@ export default function MyActions() {
             const isExpanded = expandedId === item.id;
 
             return (
-              <Card 
-                key={item.id} 
-                className={`transition-all ${item.completed ? 'opacity-60' : ''} ${isOverdue ? 'border-red-300 dark:border-red-800' : ''}`}
+              <div
+                key={item.id}
+                className={`px-4 py-2.5 ${item.completed ? 'opacity-60' : ''}`}
                 data-testid={`card-action-item-${item.id}`}
               >
-                <CardContent className="p-4">
-                  <div className="flex items-start gap-3">
-                    <Checkbox
-                      checked={item.completed}
-                      onCheckedChange={checked => completeMutation.mutate({ itemId: item.id, completed: !!checked })}
-                      className="mt-0.5 shrink-0"
-                      data-testid={`checkbox-action-${item.id}`}
-                    />
-                    <div
-                      className="flex-1 min-w-0 cursor-pointer"
-                      onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                      data-testid={`toggle-expand-${item.id}`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className={`text-sm leading-relaxed ${item.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
-                          {item.description}
-                        </p>
-                        <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0 mt-0.5">
-                          {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                        </Button>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-2">
-                        <span className={`text-xs px-1.5 py-0.5 rounded border ${priorityCfg.className}`}>
-                          {priorityCfg.label}
-                        </span>
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    checked={item.completed}
+                    onCheckedChange={checked => completeMutation.mutate({ itemId: item.id, completed: !!checked })}
+                    className="shrink-0"
+                    data-testid={`checkbox-action-${item.id}`}
+                  />
+                  <button
+                    type="button"
+                    className="flex-1 min-w-0 text-left"
+                    onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                    aria-expanded={isExpanded}
+                    data-testid={`toggle-expand-${item.id}`}
+                  >
+                    <p className={`text-sm truncate ${item.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+                      {item.description}
+                    </p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {item.caseTitle || 'Unknown matter'}
+                      {item.assignee ? ` · ${item.assignee}` : ''}
+                      {item.priority.toLowerCase() === 'high' ? ' · High' : ''}
+                    </p>
+                  </button>
+                  {dueDateInfo && (
+                    <span className={`shrink-0 inline-flex items-center gap-1 text-xs ${dueDateInfo.className}`}>
+                      {isOverdue ? <AlertCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                      {dueDateInfo.label}
+                    </span>
+                  )}
+                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+                </div>
 
-                        {item.assignee && (
-                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                            {item.assignee.toLowerCase() === 'client' ? <Users className="w-3 h-3" /> : <User className="w-3 h-3" />}
-                            {item.assignee}
-                          </div>
-                        )}
-
-                        {dueDateInfo && (
-                          <div className={`flex items-center gap-1 text-xs ${dueDateInfo.className}`}>
-                            {isOverdue ? <AlertCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                            {dueDateInfo.label}
-                          </div>
-                        )}
-                      </div>
-
-                      {isExpanded && (
-                        <div className="mt-4 pt-3 border-t border-border space-y-3">
-                          <div className="grid grid-cols-2 gap-3 text-xs">
-                            <div>
-                              <span className="text-muted-foreground">Matter:</span>
-                              <span className="ml-1 text-foreground font-medium">{item.caseTitle || 'Unknown'}</span>
-                            </div>
-                            {item.clientName && (
-                              <div>
-                                <span className="text-muted-foreground">Client:</span>
-                                <span className="ml-1 text-foreground">{item.clientName}</span>
-                              </div>
-                            )}
-                            <div>
-                              <span className="text-muted-foreground">Created:</span>
-                              <span className="ml-1 text-foreground">{format(new Date(item.createdAt), "d MMM yyyy")}</span>
-                            </div>
-                            {item.dueDate && (
-                              <div>
-                                <span className="text-muted-foreground">Due:</span>
-                                <span className="ml-1 text-foreground">{format(new Date(item.dueDate), "d MMM yyyy")}</span>
-                              </div>
-                            )}
-                          </div>
-                          {item.caseId && (
-                            <Link href={`/case/${item.caseId}`}>
-                              <Button size="sm" variant="outline" className="gap-1.5 text-xs" data-testid={`button-go-to-matter-${item.id}`}>
-                                <ExternalLink className="w-3 h-3" />
-                                Go to Matter
-                              </Button>
-                            </Link>
-                          )}
-                        </div>
-                      )}
+                {isExpanded && (
+                  <div className="mt-2 ml-7 space-y-2 text-xs">
+                    {item.description.length > 80 && <p className="text-sm text-foreground">{item.description}</p>}
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+                      <span className={`px-1.5 rounded border ${priorityCfg.className}`}>{priorityCfg.label}</span>
+                      {item.clientName && <span>Client: <span className="text-foreground">{item.clientName}</span></span>}
+                      <span>Created <span className="text-foreground">{format(new Date(item.createdAt), "d MMM yyyy")}</span></span>
+                      {item.dueDate && <span>Due <span className="text-foreground">{format(new Date(item.dueDate), "d MMM yyyy")}</span></span>}
                     </div>
+                    {item.caseId && (
+                      <Link href={`/case/${item.caseId}?section=obligations`}>
+                        <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" data-testid={`button-go-to-matter-${item.id}`}>
+                          <ExternalLink className="w-3 h-3" />
+                          Go to matter
+                        </Button>
+                      </Link>
+                    )}
                   </div>
-                </CardContent>
-              </Card>
+                )}
+              </div>
             );
           })}
         </div>

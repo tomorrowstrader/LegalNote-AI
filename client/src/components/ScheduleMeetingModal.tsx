@@ -629,6 +629,13 @@ export default function ScheduleMeetingModal({
                 setCaseId(null);
                 if (query) handleClientInputChange(query);
               }}
+              onPickClient={(client) => {
+                // A client with no matter yet: book with them, file to a matter later.
+                setWithoutMatter(true);
+                setCaseId(null);
+                setMatterKind("client" as MatterKind);
+                handleClientSelect(client as Client);
+              }}
             />
           ) : (
             <div className="space-y-4">

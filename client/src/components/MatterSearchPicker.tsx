@@ -11,7 +11,7 @@ import { matchMatters } from "@shared/matterSearch";
 type PickerMatter = Pick<Case, "id" | "title" | "clientName" | "matterReference" | "practiceArea" | "createdAt" | "archived"> & {
   clientId?: string | null;
 };
-type ClientRecord = { id: string; name: string; companyName?: string | null };
+type ClientRecord = { id: string; name: string; companyName?: string | null; email?: string | null };
 
 /**
  * Type to file: the fee earner types part of the client, matter or reference and picks the
@@ -28,6 +28,7 @@ export function MatterSearchPicker({
   createLabel = "New matter",
   createForLabel = (query: string) => `New matter for "${query}"`,
   createHint,
+  onPickClient,
 }: {
   matters: PickerMatter[];
   value: string;
@@ -42,6 +43,8 @@ export function MatterSearchPicker({
   createForLabel?: (query: string) => string;
   /** One plain line under the create option saying what happens, e.g. that it can be filed later. */
   createHint?: string;
+  /** Where a client with no matter yet can be chosen (booking a meeting): offered as options. */
+  onPickClient?: (client: ClientRecord) => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -62,14 +65,17 @@ export function MatterSearchPicker({
     () => (query.trim() && results.length === 0 ? matchMatters(withNames.filter((m) => m.archived), query) : []),
     [withNames, query, results.length],
   );
-  const clientWithoutMatter = useMemo(() => {
-    if (!query.trim() || results.length > 0 || archivedHits.length > 0) return null;
+  // Clients on the client list who have no matter yet, matching what was typed.
+  const clientsWithoutMatter = useMemo(() => {
+    if (!query.trim()) return [];
     const withMatter = new Set(matters.map((m) => m.clientId).filter(Boolean));
     const loose = (Array.isArray(clientRecords) ? clientRecords : [])
       .filter((c) => !withMatter.has(c.id))
-      .map((c) => ({ title: c.name, clientName: c.name, alsoKnownAs: [c.companyName], id: c.id }));
-    return matchMatters(loose, query)[0] ?? null;
-  }, [query, results.length, archivedHits.length, matters, clientRecords]);
+      .map((c) => ({ title: c.name, clientName: c.name, alsoKnownAs: [c.companyName], id: c.id, record: c }));
+    return matchMatters(loose, query).slice(0, 5);
+  }, [query, matters, clientRecords]);
+  const clientWithoutMatter =
+    !onPickClient && results.length === 0 && archivedHits.length === 0 ? clientsWithoutMatter[0] ?? null : null;
   const chosen = value ? open.find((m) => m.id === value) : undefined;
   // Arrow keys move through a scrolling list: keep the highlighted one in view.
   useEffect(() => {
@@ -159,7 +165,7 @@ export function MatterSearchPicker({
           className="max-h-[15rem] overflow-y-auto overscroll-contain"
           data-testid={`${idPrefix}-matter-results`}
         >
-          {results.length === 0 ? (
+          {results.length === 0 && onPickClient && clientsWithoutMatter.length > 0 ? null : results.length === 0 ? (
             <p className="px-3 py-2.5 text-xs text-muted-foreground" data-testid={`${idPrefix}-matter-none`}>
               {archivedHits.length > 0
                 ? `${archivedHits[0].clientName || archivedHits[0].title} is on an archived matter (${archivedHits[0].title}). Restore it from Matters to file to it.`
@@ -185,6 +191,24 @@ export function MatterSearchPicker({
               </button>
             ))
           )}
+          {onPickClient &&
+            clientsWithoutMatter.map((c) => (
+              <button
+                key={`client-${c.id}`}
+                type="button"
+                role="option"
+                aria-selected={false}
+                onClick={() => {
+                  onPickClient(c.record);
+                  setQuery("");
+                }}
+                className="block w-full border-t border-border px-3 py-2 text-left bg-background hover:bg-muted"
+                data-testid={`option-${idPrefix}-client-${c.id}`}
+              >
+                <span className="block text-sm font-medium leading-snug">{c.title}</span>
+                <span className="block text-xs text-muted-foreground leading-snug">Client, no matter yet</span>
+              </button>
+            ))}
         </div>
           {onCreateNew && (
             <button

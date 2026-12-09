@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { differenceInCalendarDays, format, isThisYear } from "date-fns";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import type { ActionItem, Undertaking } from "@shared/schema";
 
 type WithCase<T> = T & { caseTitle?: string; clientName?: string };
@@ -106,59 +106,5 @@ export function MeetingOpenItems({ caseId }: { caseId: string | null | undefined
     >
       {n === 1 ? "1 open item on this matter" : `${n} open items on this matter`}
     </Link>
-  );
-}
-
-/** For a day with no meetings: what is due on the fee earner's matters instead. */
-export function DueOnYourMatters({ limit = 5 }: { limit?: number }) {
-  const { urgent } = useObligations();
-  const [, setLocation] = useLocation();
-  if (urgent.length === 0) return null;
-  const shown = urgent.slice(0, limit);
-  return (
-    <div className="text-left" data-testid="due-on-your-matters">
-      <p className="ln-cap mb-1">Due on your matters</p>
-      <ul>
-        {shown.map((r) => (
-          <li key={r.key} className="border-t border-[var(--ln-hair-soft)] first:border-t-0">
-            <button
-              type="button"
-              onClick={() => setLocation(`/case/${r.caseId}?section=${r.kind === "undertaking" ? "undertakings" : "obligations"}`)}
-              className="w-full flex items-center gap-3.5 py-2 text-left hover:bg-[rgba(176,138,69,0.06)] rounded-md px-1 -mx-1"
-              data-testid={`due-row-${r.key}`}
-            >
-              <span className="w-[88px] flex-shrink-0 font-mono text-xs tabular-nums">
-                {r.toConfirm && !r.due ? (
-                  <span className="text-[#8A5A12] font-medium uppercase tracking-[0.06em] text-[11px]">To confirm</span>
-                ) : (
-                  <DueLabel due={r.due} />
-                )}
-              </span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm text-foreground truncate">{r.text}</span>
-                <span className="block text-xs text-[var(--ln-text)] truncate">
-                  {r.kind === "undertaking" ? (
-                    <span className="text-[#9C6B43] font-medium">{r.toConfirm ? "Undertaking to confirm" : "Undertaking"}</span>
-                  ) : (
-                    "Obligation"
-                  )}
-                  {" · "}
-                  {r.matter}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {urgent.length > limit && (
-        <button
-          type="button"
-          onClick={() => setLocation("/my-actions")}
-          className="mt-2 text-xs text-[var(--ln-label)] border-b border-[rgba(176,138,69,0.35)] hover:text-foreground"
-        >
-          {urgent.length - limit} more
-        </button>
-      )}
-    </div>
   );
 }

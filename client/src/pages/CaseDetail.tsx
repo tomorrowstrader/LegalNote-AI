@@ -2397,6 +2397,7 @@ export default function CaseDetail() {
               litigationHoldReason={caseData.litigationHoldReason}
               defaultCollapsed
               persistCollapse
+              title={caseData.title}
             />
           )}
 

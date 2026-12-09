@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { formatDistanceToNow, differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
 import { logAuditEvent } from "@/lib/auditLogger";
+import { miniAudio } from "@/lib/miniAudio";
 import { cn } from "@/lib/utils";
 import {
   isCaseAudioExpanded,
@@ -49,6 +50,8 @@ interface AudioPlayerProps {
   defaultCollapsed?: boolean;
   /** When true, expand/collapse is remembered in localStorage (casefile player). */
   persistCollapse?: boolean;
+  /** Shown on the mini player that carries playback on after leaving the page. */
+  title?: string;
 }
 
 export function AudioPlayer({
@@ -63,6 +66,7 @@ export function AudioPlayer({
   litigationHoldReason,
   defaultCollapsed = false,
   persistCollapse = false,
+  title,
 }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const waveformRef = useRef<HTMLDivElement>(null);
@@ -122,6 +126,39 @@ export function AudioPlayer({
   useEffect(() => {
     setIsPastRetentionExpiry(false);
   }, [audioUrl, expiresAt, litigationHold]);
+
+  // Carry playback on in the mini player when this page is left mid-playback, and take it
+  // back when the same recording is shown here again.
+  const handoffRef = useRef({ audioUrl, audioRecordingId, caseId, title, expiresAt, litigationHold });
+  handoffRef.current = { audioUrl, audioRecordingId, caseId, title, expiresAt, litigationHold };
+  useEffect(() => {
+    const el = audioRef.current;
+    const back = miniAudio.takeOver(audioRecordingId, audioUrl);
+    if (back && el) {
+      const resume = () => {
+        el.currentTime = back.time;
+        setCurrentTime(back.time);
+        if (back.playing) el.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+      };
+      if (el.readyState >= 1) resume();
+      else el.addEventListener("loadedmetadata", resume, { once: true });
+    }
+    return () => {
+      const h = handoffRef.current;
+      if (!el || el.paused || el.ended || !h.audioUrl) return;
+      miniAudio.start({
+        audioUrl: h.audioUrl,
+        audioRecordingId: h.audioRecordingId,
+        caseId: h.caseId,
+        title: h.title,
+        startAt: el.currentTime,
+        duration: isFinite(el.duration) ? el.duration : undefined,
+        expiresAt: h.expiresAt,
+        litigationHold: h.litigationHold,
+      });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioRecordingId, audioUrl]);
 
   useEffect(() => {
     if (!expiresAt) return;

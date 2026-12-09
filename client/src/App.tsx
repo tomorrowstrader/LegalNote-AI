@@ -14,6 +14,7 @@ import { LiveBotSessionIndicator } from "@/components/LiveBotSessionIndicator";
 import { PenAccess } from "@/components/ink/PenBadge";
 import { PenStripHost } from "@/components/ink/StripPen";
 import { HandwritingLauncher } from "@/components/ink/HandwritingLauncher";
+import { MiniAudioPlayer } from "@/components/audio/MiniAudioPlayer";
 import { useCaptureShortcut } from "@/hooks/useCaptureShortcut";
 import { useQuickRecordShortcut } from "@/hooks/useQuickRecordShortcut";
 import TopNavigation from "@/components/TopNavigation";
@@ -413,6 +414,8 @@ function AuthenticatedAppContent() {
       )}
       {/* Bottom left: handwritten notes (was voice command). */}
       {showAppChrome && <HandwritingLauncher />}
+      {/* A recording keeps playing after leaving its matter page. */}
+      {showAppChrome && <MiniAudioPlayer />}
     </div>
   );
 }

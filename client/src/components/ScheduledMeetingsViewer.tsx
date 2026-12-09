@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { DueOnYourMatters, MeetingOpenItems } from "@/components/obligations";
+import { MeetingOpenItems } from "@/components/obligations";
 import { queryClient, apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1893,9 +1893,6 @@ export function ScheduledMeetingsViewer() {
               <Video className="w-4 h-4 mr-2" />
               New meeting
             </Button>
-            <div className="mt-6 max-w-2xl mx-auto">
-              <DueOnYourMatters limit={5} />
-            </div>
           </div>
         ) : (
           <>
@@ -1927,15 +1924,9 @@ export function ScheduledMeetingsViewer() {
             </div>
 
             {filteredMeetings.length === 0 ? (
-              <div className="py-6 text-muted-foreground">
-                <div className="text-center">
-                  <Video className="w-10 h-10 mx-auto mb-3 opacity-50" />
-                  <p className="text-sm">No meetings in this period</p>
-                </div>
-                {/* A day with nothing booked: show what is due on the fee earner's matters instead. */}
-                <div className="mt-5 max-w-2xl mx-auto">
-                  <DueOnYourMatters limit={5} />
-                </div>
+              <div className="text-center py-8 text-muted-foreground">
+                <Video className="w-10 h-10 mx-auto mb-3 opacity-50" />
+                <p className="text-sm">No meetings in this period</p>
               </div>
             ) : (
               <>
