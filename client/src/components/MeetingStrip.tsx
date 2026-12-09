@@ -232,11 +232,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
       <StripNoteList moments={moments} live={live} onUndo={(id) => void undo(id)} heading={penUser ? "Notes" : "Notes and flags"} />
       {live && <StripNoteComposer onAdd={(text) => flag("note", text)} busy={busy === "note"} />}
 
-      <p className="lns-foot">
-        {penUser
-          ? "Only what was said is recorded. Your handwriting is kept exactly as written."
-          : "Only what was said is recorded. Flags help LegalNote find it."}
-      </p>
+      {!penUser && <p className="lns-foot">Only what was said is recorded. Flags help LegalNote find it.</p>}
     </div>
   );
 }
