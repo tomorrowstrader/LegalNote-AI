@@ -15,7 +15,7 @@ import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen } fro
 import { OPEN_HANDWRITING_EVENT } from "@/lib/mobileChromeEvents";
 import { INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { cn } from "@/lib/utils";
-import { PenAttention, PenConnectButton, PenInto, PenMessages } from "./PenControls";
+import { PenConnectButton, PenInto, PenMessages } from "./PenControls";
 import { InkLookBar, PenInk } from "./PenInk";
 import {
   FilePageDialog,
@@ -129,7 +129,7 @@ export function HandwritingLauncher() {
   const lastInkAt = useRef(0);
   const closedWhileWriting = useRef(false);
   /** Why the panel opened by itself; cleared once the fee earner uses it, so it then stays open. */
-  const autoOpened = useRef<null | "attention" | "writing">(null);
+  const autoOpened = useRef<null | "writing">(null);
   const [sending, setSending] = useState(false);
   const [sendingBusy, setSendingBusy] = useState(false);
   const { toast } = useToast();
@@ -153,7 +153,8 @@ export function HandwritingLauncher() {
     if (!pen.access) return;
     let restTimer: number | undefined;
     const unsubscribe = penSession.subscribeInk(() => {
-      if (penSession.activeStrokes().length === 0 && penSession.heldWriting() === 0) return;
+      // Held writing (waiting on a pen prompt) does not open this: the Pen menu at the top asks.
+      if (penSession.activeStrokes().length === 0) return;
       const now = Date.now();
       if (closedWhileWriting.current && now - lastInkAt.current > REOPEN_AFTER_REST_MS) closedWhileWriting.current = false;
       lastInkAt.current = now;
@@ -171,8 +172,6 @@ export function HandwritingLauncher() {
         setShowWaiting(false);
         autoOpened.current = "writing";
         setOpen(true);
-      } else if (autoOpened.current === "attention") {
-        autoOpened.current = "writing";
       }
     });
     return () => {
@@ -181,21 +180,9 @@ export function HandwritingLauncher() {
     };
   }, [pen.access, onWritePage]);
 
-  // The pen needs the fee earner (its password, unlocking, or "same meeting?"): open so they see it,
-  // because until they answer, their writing is held and cannot show.
+  // The pen needs the fee earner (its password, unlocking, or "same meeting?"). That is asked in one
+  // place only, the Pen menu at the top, which opens by itself; this panel just points to it.
   const needsYou = pen.access && (pen.phase === "locked" || penNeedsPassword(pen) || !!pen.askSame);
-  useEffect(() => {
-    if (needsYou && !onWritePage) {
-      closedWhileWriting.current = false;
-      setShowWaiting(false);
-      if (!openRef.current) autoOpened.current = "attention";
-      setOpen(true);
-    } else if (!needsYou && autoOpened.current === "attention") {
-      // Answered (password set, unlocked, same meeting): get out of the way until writing starts.
-      autoOpened.current = null;
-      setOpen(false);
-    }
-  }, [needsYou, onWritePage]);
 
   const sendLiveTo = async (caseId: string) => {
     setSendingBusy(true);
@@ -336,11 +323,12 @@ export function HandwritingLauncher() {
               </div>
               {pen.access && penIsConnected(pen) && (needsYou || !usable) && (
                 <div className="mt-2 space-y-2" data-testid="handwriting-pen-needs-you">
-                  {!needsYou && (
-                    <p className="text-xs text-[var(--ln-text)]">Your pen is connected and getting ready. Writing shows here as soon as it is.</p>
-                  )}
-                  <PenAttention />
-                  <PenMessages max={2} />
+                  <p className="text-xs text-[var(--ln-text)]">
+                    {needsYou
+                      ? "Your pen needs you. Answer in the Pen menu at the top, and your writing shows here."
+                      : "Your pen is connected and getting ready. Writing shows here as soon as it is."}
+                  </p>
+                  {!needsYou && <PenMessages max={2} />}
                 </div>
               )}
               {pen.access && penIsConnected(pen) && heldCount > 0 && !needsYou && (

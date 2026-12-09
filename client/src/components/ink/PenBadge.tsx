@@ -48,6 +48,11 @@ export function PenBadge() {
     }
     wasUsable.current = usable;
   }, [usable, pen.facts?.battery, toast]);
+  // The one place the pen asks for its password, unlocking or "same meeting?": open it when needed.
+  const needsYou = pen.access && (pen.phase === "locked" || penNeedsPassword(pen) || !!pen.askSame);
+  useEffect(() => {
+    if (needsYou) setOpen(true);
+  }, [needsYou]);
   if (!pen.access) return null;
 
   const connected = penIsConnected(pen);
