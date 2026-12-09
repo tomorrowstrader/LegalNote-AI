@@ -29,6 +29,34 @@ export const NOONE_JOINED_TIMEOUT_SEC = 900;
  */
 export const EVERYONE_LEFT_TIMEOUT_SEC = 60;
 
+/**
+ * Seconds of continuous silence before LegalNote leaves (Recall). Set by LegalNote rather than
+ * left to Recall's default of an hour: long calls have long quiet stretches, but a call someone
+ * forgot to end must not keep LegalNote in it indefinitely.
+ */
+export const SILENCE_LEAVE_TIMEOUT_SEC = 2 * 60 * 60;
+/** Silence is only counted from this many seconds into the call. */
+export const SILENCE_LEAVE_ACTIVATE_AFTER_SEC = 20 * 60;
+
+/** Why LegalNote left on its own, in plain words, from Recall's reason code. Null if not one of these. */
+export function autoLeaveReason(subCode: string | null | undefined): string | null {
+  const code = (subCode ?? "").toLowerCase();
+  if (!code) return null;
+  if (code.includes("silence")) {
+    return "LegalNote left after two hours with no one speaking. If the meeting is still going, send LegalNote back in from the meeting card: it adds to the same note.";
+  }
+  if (code.includes("everyone_left")) {
+    return "LegalNote left because everyone else had left the call.";
+  }
+  if (code.includes("noone_joined")) {
+    return "LegalNote left because no one else joined the call.";
+  }
+  if (code.includes("waiting_room")) {
+    return "LegalNote left because it was not let in from the waiting room.";
+  }
+  return null;
+}
+
 /** Scheduled auto-record: eligible to (re)deploy bot within this window. */
 export function isWithinBotDeployWindow(startTime: Date, now: Date = new Date()): boolean {
   const startMs = startTime.getTime();

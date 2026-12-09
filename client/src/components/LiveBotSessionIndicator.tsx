@@ -1,3 +1,4 @@
+import { autoLeaveReason } from "@shared/liveBotLifecycle";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { ExternalLink, Loader2, Video, CheckCircle2 } from "lucide-react";
@@ -102,7 +103,10 @@ export function LiveBotSessionIndicator() {
     cancelling,
     stopping,
     errorMessage,
+    subCode,
   } = useLiveBotSession();
+  // LegalNote left by itself (long silence, everyone gone): say so in the end dialog.
+  const leftReason = autoLeaveReason(subCode);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [processingStep, setProcessingStep] = useState<ProcessingStep>("saving");
@@ -603,6 +607,15 @@ export function LiveBotSessionIndicator() {
                   : "LegalNote captured this meeting and is producing your documents."}
             </DialogDescription>
           </DialogHeader>
+
+          {leftReason && phase !== "error" && (
+            <p
+              className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200"
+              data-testid="text-live-bot-left-reason"
+            >
+              {leftReason}
+            </p>
+          )}
 
           {(phase === "ended" || phase === "processing" || phase === "complete") && (
             <MeetingToMatterProcessingOverlay processingStep={processingStep} variant="live_bot" />

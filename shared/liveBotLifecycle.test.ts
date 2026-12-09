@@ -3,6 +3,7 @@ import {
   BOT_DEPLOY_GRACE_AFTER_START_MINUTES,
   BOT_DEPLOY_LEAD_MINUTES,
   ABANDONED_MEETING_SUB_CODES,
+  autoLeaveReason,
   consentDeclinedBlocksBot,
   isAbandonedMeetingSubCode,
   isConsentDeclinedImportMessage,
@@ -73,5 +74,21 @@ describe("bot join failure messages", () => {
     expect(messageForAbandonedSubCode("meeting_requires_sign_in")).toContain("signed-in users");
     expect(messageForAbandonedSubCode("zoom_captcha_required")).toContain("security check");
     expect(messageForAbandonedSubCode("something_new")).toContain("Try again");
+  });
+});
+
+describe("autoLeaveReason", () => {
+  it("explains a silence leave and points to sending LegalNote back in", () => {
+    expect(autoLeaveReason("timeout_exceeded_silence_detected")).toMatch(/no one speaking/);
+    expect(autoLeaveReason("timeout_exceeded_silence_detected")).toMatch(/back in/);
+  });
+  it("explains everyone leaving, nobody joining and the waiting room", () => {
+    expect(autoLeaveReason("timeout_exceeded_everyone_left")).toMatch(/everyone else/);
+    expect(autoLeaveReason("timeout_exceeded_noone_joined")).toMatch(/no one else joined/);
+    expect(autoLeaveReason("timeout_exceeded_waiting_room")).toMatch(/waiting room/);
+  });
+  it("says nothing for other or missing codes", () => {
+    expect(autoLeaveReason(null)).toBeNull();
+    expect(autoLeaveReason("call_ended_by_host")).toBeNull();
   });
 });
