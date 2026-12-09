@@ -8,7 +8,7 @@ import {
   MoreHorizontal,
   CheckSquare,
   Users,
-  Clock,
+  BarChart3,
   Settings,
   User,
   Moon,
@@ -45,7 +45,7 @@ interface MobileBottomNavProps {
 const moreNavLinks = [
   { path: "/my-actions", label: "My Obligations", icon: CheckSquare },
   { path: "/clients", label: "Clients", icon: Users },
-  { path: "/time-summary", label: "Time Summary", icon: Clock },
+  { path: "/time-summary", label: "Summary", icon: BarChart3 },
   { path: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
