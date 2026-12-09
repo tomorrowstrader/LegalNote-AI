@@ -38,11 +38,13 @@ import {
   Copy,
   Link2,
   Sparkles,
+  Plus,
 } from "lucide-react";
 import { format, formatDistanceToNow, isToday, isTomorrow, isPast, addDays, startOfDay } from "date-fns";
 import { useState, useMemo, useEffect } from "react";
+import CaseSelectorModal from "@/components/CaseSelectorModal";
 import { useLocation } from "wouter";
-import type { ScheduledMeeting, Case, MeetingBookingProposal, MeetingBookingSlot, RecordingType } from "@shared/schema";
+import type { ScheduledMeeting, Case, Client, MeetingBookingProposal, MeetingBookingSlot, RecordingType } from "@shared/schema";
 import { RECORDING_TYPE_LABELS } from "@shared/schema";
 import { defaultRecordingTypeForMatterKind, recordingTypesForMatterKind } from "@shared/recordingTypes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -266,8 +268,23 @@ function CasePickerDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
-  const [, setLocation] = useLocation();
   const [searchQuery, setSearchQuery] = useState('');
+  const [creating, setCreating] = useState(false);
+  const { data: clientRecords = [] } = useQuery<Client[]>({
+    queryKey: ['/api/clients'],
+    enabled: open,
+  });
+  // The meeting's client, when they are on the client list, prefills the new matter.
+  const meetingClient = useMemo(() => {
+    const email = meeting.clientEmail?.trim().toLowerCase();
+    const name = meeting.clientName?.trim().toLowerCase();
+    const list = Array.isArray(clientRecords) ? clientRecords : [];
+    return (
+      (email && list.find((c) => c.email?.trim().toLowerCase() === email)) ||
+      (name && list.find((c) => c.name.trim().toLowerCase() === name)) ||
+      null
+    );
+  }, [clientRecords, meeting.clientEmail, meeting.clientName]);
   
   const { data: cases = [], isLoading } = useQuery<Case[]>({
     queryKey: ['/api/cases'],
@@ -301,18 +318,32 @@ function CasePickerDialog({
     mutationFn: async (caseId: string | null) => {
       return apiRequest('PATCH', `/api/scheduled-meetings/${meeting.id}`, { caseId });
     },
-    onSuccess: () => {
-      toast({ title: "Case linked successfully" });
+    onSuccess: (_data, caseId) => {
+      toast({ title: caseId ? "Meeting linked to the matter" : "Meeting unlinked" });
       queryClient.invalidateQueries({ queryKey: ['/api/scheduled-meetings'] });
       onOpenChange(false);
     },
     onError: (error: any) => {
-      toast({ title: "Failed to link case", description: error.message, variant: "destructive" });
+      toast({ title: "Failed to link matter", description: error.message, variant: "destructive" });
     },
   });
   
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+    <CaseSelectorModal
+      open={creating}
+      onOpenChange={setCreating}
+      startCreating
+      initialTitle={searchQuery.trim() || meeting.title}
+      initialClient={meetingClient}
+      title="Create new matter"
+      description="The meeting will be linked to it."
+      onSelect={(created) => {
+        setCreating(false);
+        linkCaseMutation.mutate(created.id);
+      }}
+    />
+    <Dialog open={open && !creating} onOpenChange={onOpenChange}>
       <DialogContent
         className="max-w-96 gap-0 overflow-hidden rounded-xl border border-[#e6ddd0] bg-white p-0 shadow-2xl dark:border-border dark:bg-popover"
         data-testid="dialog-case-picker"
@@ -322,7 +353,7 @@ function CasePickerDialog({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <DialogTitle className="text-sm font-semibold leading-none tracking-normal">
-                  Link to Case
+                  Link to matter
                 </DialogTitle>
                 {filteredCases.length > 0 && (
                   <Badge variant="secondary" className="text-xs px-1.5 py-0">
@@ -332,7 +363,7 @@ function CasePickerDialog({
               </div>
               {hasScrollableList && (
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Showing latest cases. Scroll for more.
+                  Latest first. Scroll for more.
                 </p>
               )}
             </div>
@@ -340,14 +371,11 @@ function CasePickerDialog({
               size="sm"
               variant="ghost"
               className="h-7 shrink-0 text-xs px-2 gap-1"
-              onClick={() => {
-                setLocation("/cases");
-                onOpenChange(false);
-              }}
-              data-testid="case-picker-view-all"
+              onClick={() => setCreating(true)}
+              data-testid="case-picker-new-matter"
             >
-              <FolderOpen className="w-3 h-3" />
-              View all
+              <Plus className="w-3 h-3" />
+              New matter
             </Button>
           </div>
         </DialogHeader>
@@ -356,7 +384,7 @@ function CasePickerDialog({
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Search cases..."
+              placeholder="Search matters or clients..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-9 border-[#e8dfd2] bg-white pl-9 shadow-none focus-visible:ring-[#dec27b]/40 dark:border-border"
@@ -373,7 +401,7 @@ function CasePickerDialog({
               data-testid="button-unlink-case"
             >
               <X className="w-3 h-3 mr-1" />
-              Unlink Current Case
+              Unlink current matter
             </Button>
           )}
         </div>
@@ -386,10 +414,13 @@ function CasePickerDialog({
           ) : filteredCases.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-center px-4">
               <Briefcase className="w-8 h-8 text-muted-foreground mb-2" />
-              <p className="text-sm text-muted-foreground">No cases found</p>
-              <p className="text-xs text-muted-foreground/70 mt-1">
-                {searchQuery ? "Try a different search" : "Your cases will appear here"}
+              <p className="text-sm text-muted-foreground">
+                {searchQuery ? `No matter matches "${searchQuery.trim()}"` : "No matters yet"}
               </p>
+              <Button size="sm" className="mt-3 gap-1.5 text-xs" onClick={() => setCreating(true)} data-testid="case-picker-create-empty">
+                <Plus className="w-3 h-3" />
+                Create a new matter for this meeting
+              </Button>
             </div>
           ) : (
             <div className="space-y-2 p-3">
@@ -438,7 +469,7 @@ function CasePickerDialog({
                         </span>
                         <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
                           <ExternalLink className="w-2.5 h-2.5" />
-                          Link case
+                          Link matter
                         </span>
                         <Badge
                           variant="outline"
@@ -454,8 +485,20 @@ function CasePickerDialog({
             </div>
           )}
         </ScrollArea>
+        {filteredCases.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="flex w-full items-center gap-2 border-t border-[#e8dfd2] px-4 py-3 text-left text-xs font-medium text-accent hover:bg-[#fbf7ef] dark:border-border"
+            data-testid="case-picker-create-footer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Not here? Create a new matter for this meeting
+          </button>
+        )}
       </DialogContent>
     </Dialog>
+    </>
   );
 }
 

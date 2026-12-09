@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -27,6 +27,10 @@ interface CaseSelectorModalProps {
   description?: string;
   /** When true (default), show “Create new matter” for flows that need a case first. */
   allowCreate?: boolean;
+  /** Open straight on the create form, prefilled (linking a meeting to a matter not made yet). */
+  startCreating?: boolean;
+  initialTitle?: string;
+  initialClient?: Client | null;
 }
 
 export default function CaseSelectorModal({
@@ -36,6 +40,9 @@ export default function CaseSelectorModal({
   title = "Select a Case",
   description = "Which case is this call about?",
   allowCreate = true,
+  startCreating = false,
+  initialTitle = "",
+  initialClient = null,
 }: CaseSelectorModalProps) {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
@@ -50,6 +57,14 @@ export default function CaseSelectorModal({
     queryKey: ["/api/cases"],
     enabled: open,
   });
+
+  useEffect(() => {
+    if (!open || !startCreating) return;
+    setIsCreating(true);
+    setNewCaseTitle(initialTitle);
+    setNewCaseClientObj(initialClient);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, startCreating]);
 
   const resetCreateForm = () => {
     setIsCreating(false);
