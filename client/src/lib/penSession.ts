@@ -129,6 +129,10 @@ class PenSession {
   private pwdTimer: number | null = null;
   private readingId: string | null = null;
   private passwordSet = false;
+  /** The pen asked for its password on this connection: proof it has one, whatever settings say. */
+  private askedForPassword = false;
+  /** Registered as unprotected before the pen asked for its password: register again once unlocked. */
+  private reRegisterAfterUnlock = false;
 
   private claims: Claim[] = [];
   private nextClaimId = 1;
@@ -581,6 +585,8 @@ class PenSession {
           this.info = controller?.info ?? null;
           this.mac = String(controller?.info?.MacAddress || mac || "").toLowerCase();
           this.clockPhase = "first";
+          this.askedForPassword = false;
+          this.reRegisterAfterUnlock = false;
           this.set({ phase: "connected", clockDone: false });
           break;
 
@@ -591,7 +597,9 @@ class PenSession {
         case T.PEN_SETTING_INFO: {
           const info = this.info ?? controller?.info;
           // On connecting, "Locked" is the pen itself saying it demands a password.
-          if (this.clockPhase === "first") this.passwordSet = !!args?.Locked;
+          // "Locked" can read false when the pen was already unlocked on this connection, so a
+          // password request seen earlier counts too.
+          if (this.clockPhase === "first") this.passwordSet = !!args?.Locked || this.askedForPassword;
           this.set({
             facts: {
               name: info?.SubName || info?.DeviceName || "Smartpen",
@@ -652,11 +660,27 @@ class PenSession {
           break;
 
         case T.PEN_PASSWORD_REQUEST:
+          this.askedForPassword = true;
+          if (!this.passwordSet) {
+            // The pen has a password after all: never offer to set one (that needs the factory code).
+            this.passwordSet = true;
+            if (this.state.facts) this.set({ facts: { ...this.state.facts, passwordSet: true } });
+            if (this.connectionId) this.reRegisterAfterUnlock = true;
+          }
           this.set({ phase: "locked", unlock: { tries: Number(args?.RetryCount) || 0, max: Number(args?.ResetCount) || 10 } });
           break;
 
         case T.PEN_AUTHORIZED:
           this.set({ phase: "ready", unlock: null });
+          if (this.reRegisterAfterUnlock) {
+            this.reRegisterAfterUnlock = false;
+            try {
+              const reg = await penApi.register(this.info, "pen_asked");
+              this.connectionId = reg.connectionId;
+            } catch (error) {
+              this.sayError(error, "The pen is unlocked, but LegalNote could not record it. Disconnect and connect again.");
+            }
+          }
           // Unlocked with its password: anything held waiting for a password can show now.
           if (this.hold === "password" && this.passwordSet) this.releaseHeld();
           if (this.clockPhase === "awaiting_auth") {
@@ -711,7 +735,7 @@ class PenSession {
           this.say(
             this.changing
               ? "Current password not accepted. Nothing changed."
-              : "The pen did not accept that password. Try again.",
+              : "This pen already has a password. Disconnect, connect again and enter that password when the pen asks.",
             "bad",
           );
           this.changing = false;
