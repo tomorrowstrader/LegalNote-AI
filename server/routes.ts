@@ -8334,6 +8334,16 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
   });
 
   // Get all outstanding undertakings (firm-wide admin view)
+  // The fee earner's own outstanding undertakings, for the dashboard.
+  app.get("/api/undertakings/mine", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      res.json(await storage.getOutstandingUndertakingsForUser(userId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/undertakings/outstanding", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;

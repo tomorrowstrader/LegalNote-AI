@@ -7,6 +7,7 @@ import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { useState, useMemo, useEffect } from "react";
 import { Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
 import { ScheduledMeetingsViewer } from "@/components/ScheduledMeetingsViewer";
+import { ObligationsUndertakingsPanel } from "@/components/ObligationsUndertakingsPanel";
 import CaseListView from "@/components/CaseListView";
 import { MatterQuickFilters, useMatterQuickFilters } from "@/components/MatterQuickFilters";
 import { filterMatters, EMPTY_MATTER_FILTERS } from "@shared/matterFilters";
@@ -484,10 +485,11 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* What's next first: upcoming meetings sit directly under the greeting, with
-            needs attention and matters below. The overview figures live on the Summary page. */}
-        <div className="mb-8">
+        {/* What's next first: upcoming meetings (left) and the most urgent obligations and
+            undertakings (right) sit directly under the greeting, with needs attention and matters below. The overview figures live on the Summary page. */}
+        <div className="mb-8 grid gap-5 grid-cols-1 xl:grid-cols-2 items-start">
           <ScheduledMeetingsViewer />
+          <ObligationsUndertakingsPanel />
         </div>
 
         {/* Needs Attention Notification Bar */}

@@ -36,6 +36,7 @@ import {
   MoreHorizontal,
   Copy,
   Link2,
+  Sparkles,
 } from "lucide-react";
 import { format, formatDistanceToNow, isToday, isTomorrow, isPast, addDays, startOfDay } from "date-fns";
 import { useState, useMemo, useEffect } from "react";
@@ -838,6 +839,44 @@ function SendConsentDialog({
   );
 }
 
+/** A briefing counts as ready for this meeting when it was prepared in the six hours before it starts. */
+const BRIEFING_FRESH_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Opens the matter's briefing for a meeting. Only shown when the meeting is filed to a matter,
+ * because the briefing is drawn from earlier notes on that matter.
+ */
+function MeetingBriefingButton({ meeting, compact = false }: { meeting: ScheduledMeeting; compact?: boolean }) {
+  const [, setLocation] = useLocation();
+  const caseId = meeting.caseId;
+  const { data: brief } = useQuery<{ id: string; generatedAt: string } | null>({
+    queryKey: [`/api/cases/${caseId}/pre-meeting-briefing`],
+    enabled: !!caseId,
+    staleTime: 60_000,
+  });
+  if (!caseId) return null;
+  const start = new Date(meeting.startTime).getTime();
+  const ready = !!brief && new Date(brief.generatedAt).getTime() >= start - BRIEFING_FRESH_MS;
+  const label = ready ? "Briefing ready" : "Briefing";
+  return (
+    <Button
+      size="sm"
+      variant={compact ? "ghost" : "outline"}
+      className={compact ? "h-8 px-2" : ""}
+      onClick={() => setLocation(`/case/${caseId}?section=briefing`)}
+      title={ready ? "Open the briefing prepared for this meeting" : "Open or prepare a briefing from earlier notes on this matter"}
+      data-testid={`button-meeting-briefing-${meeting.id}`}
+    >
+      {ready ? (
+        <span className="w-1.5 h-1.5 rounded-full bg-[#B08A45] shadow-[0_0_0_3px_rgba(176,138,69,0.2)]" aria-hidden="true" />
+      ) : (
+        <Sparkles className="w-3.5 h-3.5" />
+      )}
+      <span className={compact ? "sr-only sm:not-sr-only sm:ml-1 text-xs" : "ml-1"}>{label}</span>
+    </Button>
+  );
+}
+
 function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdate: () => void }) {
   const calendarAutoRecordVisible = useFeatureVisibility("calendarAutoRecord");
   const { toast } = useToast();
@@ -1147,6 +1186,8 @@ function MeetingCard({ meeting, onUpdate }: { meeting: ScheduledMeeting; onUpdat
                   </div>
                 ) : null}
 
+                <MeetingBriefingButton meeting={meeting} />
+
                 {/* Desktop: full secondary actions */}
                 <div className="hidden md:contents">
                   <Button
@@ -1420,6 +1461,7 @@ function MeetingCompactRow({ meeting }: { meeting: ScheduledMeeting; onUpdate?: 
                 </span>
               </Button>
             )}
+            <MeetingBriefingButton meeting={meeting} compact />
             <Button
               size="sm"
               variant="ghost"

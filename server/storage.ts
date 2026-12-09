@@ -874,6 +874,8 @@ export interface IStorage {
   createUndertaking(data: InsertUndertaking): Promise<Undertaking>;
   updateUndertaking(id: string, updates: Partial<Undertaking>): Promise<Undertaking | undefined>;
   getAllOutstandingUndertakings(): Promise<(Undertaking & { caseTitle?: string; clientName?: string })[]>;
+  /** Outstanding undertakings on the user's own open matters, scoped like getAllActionItemsForUser. */
+  getOutstandingUndertakingsForUser(userId: string): Promise<(Undertaking & { caseTitle?: string; clientName?: string })[]>;
 
   // Firm methods
   createFirm(data: InsertFirm): Promise<Firm>;
@@ -3106,6 +3108,9 @@ export class MemStorage implements IStorage {
     throw new Error("Not implemented in MemStorage");
   }
   async getAllOutstandingUndertakings(): Promise<(Undertaking & { caseTitle?: string; clientName?: string })[]> {
+    return [];
+  }
+  async getOutstandingUndertakingsForUser(_userId: string): Promise<(Undertaking & { caseTitle?: string; clientName?: string })[]> {
     return [];
   }
   async createFirm(_data: InsertFirm): Promise<Firm> { throw new Error("Not implemented in MemStorage"); }
@@ -7286,6 +7291,22 @@ export class DbStorage implements IStorage {
       .where(eq(undertakings.id, id))
       .returning();
     return result[0];
+  }
+
+  async getOutstandingUndertakingsForUser(userId: string): Promise<(Undertaking & { caseTitle?: string; clientName?: string })[]> {
+    const userCases = await db.select().from(cases).where(and(eq(cases.createdBy, userId), eq(cases.archived, false)));
+    if (userCases.length === 0) return [];
+    const caseMap = new Map(userCases.map(c => [c.id, c]));
+    const rows = await db
+      .select()
+      .from(undertakings)
+      .where(and(inArray(undertakings.caseId, userCases.map(c => c.id)), eq(undertakings.status, "outstanding")))
+      .orderBy(undertakings.deadline, desc(undertakings.createdAt));
+    return rows.map(u => ({
+      ...u,
+      caseTitle: caseMap.get(u.caseId)?.title,
+      clientName: caseMap.get(u.caseId)?.clientName,
+    }));
   }
 
   async getAllOutstandingUndertakings(): Promise<(Undertaking & { caseTitle?: string; clientName?: string })[]> {
