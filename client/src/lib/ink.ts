@@ -51,6 +51,15 @@ export const inkApi = {
     apiRequest<{ strokeCount: number }>("POST", `/api/ink/pages/${pageId}/strokes`, { strokes, sentAt: Date.now() }),
   leftOpen: () => apiRequest<InkPageView[]>("GET", "/api/ink/left-open"),
   close: (pageId: string, png: string | null) => apiRequest<InkPageView>("POST", `/api/ink/pages/${pageId}/close`, { png }),
+  /** Turn a sealed page into text. Pages with no picture send one drawn from their strokes. */
+  async convertToText(page: Pick<InkPageView, "id" | "hasImage">): Promise<InkPageView> {
+    let png: string | null = null;
+    if (!page.hasImage) {
+      const full = await apiRequest<InkPageView>("GET", `/api/ink/pages/${page.id}?strokes=1`);
+      png = renderPagePng(full.strokes ?? []);
+    }
+    return apiRequest<InkPageView>("POST", `/api/ink/pages/${page.id}/recognise`, { png });
+  },
   saveLines: (pageId: string, lines: InkLine[], includeInNote?: boolean) =>
     apiRequest<InkPageView>("PUT", `/api/ink/pages/${pageId}/lines`, { lines, includeInNote }),
   file: (

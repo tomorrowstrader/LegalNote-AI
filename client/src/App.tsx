@@ -13,7 +13,7 @@ import { NewNoteRecordingProvider } from "@/contexts/NewNoteRecordingContext";
 import { LiveBotSessionIndicator } from "@/components/LiveBotSessionIndicator";
 import { PenAccess } from "@/components/ink/PenBadge";
 import { PenStripHost } from "@/components/ink/StripPen";
-import { VoiceCommandTrigger } from "@/components/VoiceCommandTrigger";
+import { HandwritingLauncher } from "@/components/ink/HandwritingLauncher";
 import { useCaptureShortcut } from "@/hooks/useCaptureShortcut";
 import { useQuickRecordShortcut } from "@/hooks/useQuickRecordShortcut";
 import TopNavigation from "@/components/TopNavigation";
@@ -411,7 +411,8 @@ function AuthenticatedAppContent() {
           <PenStripHost />
         </>
       )}
-      {showAppChrome && <VoiceCommandTrigger />}
+      {/* Bottom left: handwritten notes (was voice command). */}
+      {showAppChrome && <HandwritingLauncher />}
     </div>
   );
 }

@@ -444,7 +444,7 @@ async function nameHintsFor(page: InkPage): Promise<{ caseId: string | null; nam
   return { caseId, names: matterNameHints({ ...c, cast }) };
 }
 
-export async function recognisePage(pageId: string, userId: string, reason: "sealed" | "filed_elsewhere" = "sealed"): Promise<void> {
+export async function recognisePage(pageId: string, userId: string, reason: "sealed" | "filed_elsewhere" | "requested" = "sealed"): Promise<void> {
   const [page] = await db.select().from(inkPages).where(eq(inkPages.id, pageId)).limit(1);
   if (!page?.imageKey) return;
   try {
@@ -486,6 +486,41 @@ export async function recognisePage(pageId: string, userId: string, reason: "sea
     console.error(`[INK] Recognition failed for page ${pageId}:`, error?.message || error);
     await db.update(inkPages).set({ recognitionStatus: "failed" }).where(eq(inkPages.id, pageId));
   }
+}
+
+/**
+ * Convert to text on request: for a sealed page that was never read (a pen page sealed without a
+ * picture) or whose reading failed. The browser draws the strokes; that picture is used only to read
+ * the page. The strokes, their seal and any corrections the fee earner made are never changed.
+ */
+export async function requestRecognition(params: {
+  storage: IStorage;
+  userId: string;
+  pageId: string;
+  renderedPng?: unknown;
+}): Promise<InkPage> {
+  const page = await getOwnPage(params.storage, params.pageId, params.userId);
+  if (page.status !== "closed") throw new InkError("Finish the page first, then it can be turned into text", 409, "still_open");
+  if (page.recognitionStatus === "processing") return page;
+
+  let imageKey = page.imageKey;
+  let imageMime = page.imageMime;
+  if (!imageKey) {
+    const strokes = (page.strokes ?? []) as InkStroke[];
+    const png = decodePng(params.renderedPng);
+    if (strokes.length === 0 || !png) throw new InkError("There is no writing on this page to turn into text", 400, "nothing_to_read");
+    imageKey = `.private/ink/${page.id}/render.png`;
+    imageMime = "image/png";
+    await (await objectStore()).uploadFile(imageKey, png, "image/png");
+  }
+
+  const [updated] = await db
+    .update(inkPages)
+    .set({ imageKey, imageMime, recognitionStatus: "processing" })
+    .where(eq(inkPages.id, page.id))
+    .returning();
+  void recognisePage(updated.id, params.userId, "requested");
+  return updated;
 }
 
 /** What the fee earner sees and edits: their corrections, else the recognised lines. */

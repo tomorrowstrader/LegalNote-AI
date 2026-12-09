@@ -82,6 +82,14 @@ function PageCard({
     onError: (error) => toast({ title: "Not saved", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" }),
   });
 
+  const convert = useMutation({
+    mutationFn: () => inkApi.convertToText(page),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: inkSessionKey(caseId, sessionId) }),
+    onError: (error) => toast({ title: "Not converted", description: getApiErrorMessage(error, "Please try again."), variant: "destructive" }),
+  });
+  const canConvert =
+    page.status === "closed" && !page.corrected && (page.recognitionStatus === "not_run" || page.recognitionStatus === "failed");
+
   const startEdit = () => {
     setDraft(page.lines.map((l) => l.text).join("\n"));
     setEditing(true);
@@ -183,6 +191,12 @@ function PageCard({
               !reading && page.recognitionStatus !== "failed" && <p className="text-sm text-muted-foreground">No text yet.</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
+              {canConvert && (
+                <Button size="sm" onClick={() => convert.mutate()} disabled={convert.isPending} data-testid={`button-ink-convert-${page.id}`}>
+                  {convert.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                  <span className="ml-1">{page.recognitionStatus === "failed" ? "Try converting again" : "Convert to text"}</span>
+                </Button>
+              )}
               <Button size="sm" variant="outline" onClick={startEdit} disabled={reading} data-testid={`button-ink-edit-${page.id}`}>
                 {page.lines.length ? "Correct the text" : "Type what it says"}
               </Button>

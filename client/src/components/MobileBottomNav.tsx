@@ -18,11 +18,11 @@ import {
   BadgePoundSterling,
   Link2,
   LogOut,
-  Mic2,
+  PenLine,
   Bell,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { openGlobalSearch, openVoiceCommand, openNotifications } from "@/lib/mobileChromeEvents";
+import { openGlobalSearch, openHandwriting, openNotifications } from "@/lib/mobileChromeEvents";
 import { useAuth } from "@/hooks/useAuth";
 import { isFeatureVisible } from "@/lib/features";
 import { useFeatureVisibility } from "@/hooks/useFeatureVisibility";
@@ -222,13 +222,13 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
               type="button"
               onClick={() => {
                 setMoreOpen(false);
-                openVoiceCommand();
+                openHandwriting();
               }}
               className="flex items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium min-h-[44px] hover:bg-muted"
-              data-testid="mobile-more-voice"
+              data-testid="mobile-more-handwriting"
             >
-              <Mic2 className="w-5 h-5 text-muted-foreground" />
-              Voice command
+              <PenLine className="w-5 h-5 text-muted-foreground" />
+              Handwritten notes
             </button>
             <button
               type="button"

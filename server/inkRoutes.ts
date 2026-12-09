@@ -17,6 +17,7 @@ import {
   listLeftOpenPenPages,
   listUnfiledPages,
   pageImage,
+  requestRecognition,
   saveCorrections,
 } from "./services/inkService";
 
@@ -121,6 +122,16 @@ export async function registerInkRoutes(app: Express): Promise<void> {
   app.post("/api/ink/pages/:id/close", isAuthenticated, async (req: any, res, next) => {
     try {
       const page = await closePage({ storage, userId: req.user.claims.sub, pageId: req.params.id, renderedPng: req.body?.png });
+      res.json(view(page));
+    } catch (error) {
+      fail(res, next, error);
+    }
+  });
+
+  /** Turn a sealed page into text: one never read, or one whose reading failed. */
+  app.post("/api/ink/pages/:id/recognise", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const page = await requestRecognition({ storage, userId: req.user.claims.sub, pageId: req.params.id, renderedPng: req.body?.png });
       res.json(view(page));
     } catch (error) {
       fail(res, next, error);

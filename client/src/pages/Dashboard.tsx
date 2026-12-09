@@ -2,10 +2,12 @@ import { ParkedRecordingsCard } from "@/components/ParkedRecordingsCard";
 import { InterruptedRecordingsCard, INTERRUPTED_RECORDINGS_CARD_ID } from "@/components/InterruptedRecordingsCard";
 import { useInterruptedRecordings } from "@/hooks/useInterruptedRecordings";
 import { DashboardPenLink } from "@/components/ink/PenBadge";
-import { UnfiledPagesCard } from "@/components/ink/UnfiledPagesCard";
+import { UNFILED_KEY } from "@/components/ink/UnfiledPagesCard";
+import { openHandwriting } from "@/lib/mobileChromeEvents";
+import type { InkPageView } from "@/lib/ink";
 import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { useState, useMemo, useEffect } from "react";
-import { Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
+import { PenLine, Clock, CheckCircle2, FolderOpen, AlertTriangle, Search, SortAsc, Archive, AlertCircle, Mic, Keyboard, ShieldCheck, Shield, Phone, Video, Trash2, ArchiveRestore, Loader2, X } from "lucide-react";
 import { ScheduledMeetingsViewer } from "@/components/ScheduledMeetingsViewer";
 import { ObligationsUndertakingsPanel } from "@/components/ObligationsUndertakingsPanel";
 import CaseListView from "@/components/CaseListView";
@@ -115,6 +117,10 @@ export default function Dashboard() {
   const { data: cases, isLoading } = useQuery<Case[]>({
     queryKey: ["/api/cases"],
   });
+
+  // Handwritten pages waiting to file now live in the bottom-left handwriting panel; the dashboard only points to them.
+  const { data: unfiledPages } = useQuery<InkPageView[] | null>({ queryKey: UNFILED_KEY });
+  const unfiledPageCount = Array.isArray(unfiledPages) ? unfiledPages.length : 0;
 
   const { data: unassignedImports } = useQuery<AssignableRecording[]>({
     queryKey: ["/api/recall/imports/unassigned"],
@@ -493,7 +499,7 @@ export default function Dashboard() {
         </div>
 
         {/* Needs Attention Notification Bar */}
-        {(!needsAttention.allClear || interruptedCount > 0) && (
+        {(!needsAttention.allClear || interruptedCount > 0 || unfiledPageCount > 0) && (
           <div className="mb-6 flex items-center gap-2 flex-wrap text-sm">
             <span className="ln-cap flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
@@ -509,6 +515,18 @@ export default function Dashboard() {
               >
                 <Mic className="w-3.5 h-3.5" />
                 <span className="font-medium">{interruptedCount} interrupted {interruptedCount === 1 ? "recording" : "recordings"}</span>
+              </button>
+            )}
+            {unfiledPageCount > 0 && (
+              <button
+                type="button"
+                onClick={openHandwriting}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 hover-elevate"
+                aria-label={`Open the ${unfiledPageCount} handwritten ${unfiledPageCount === 1 ? "page" : "pages"} waiting to file`}
+                data-testid="attention-handwritten-pages"
+              >
+                <PenLine className="w-3.5 h-3.5" />
+                <span className="font-medium">{unfiledPageCount} handwritten {unfiledPageCount === 1 ? "page" : "pages"} to file</span>
               </button>
             )}
             {needsAttention.overdue.length > 0 && (
@@ -604,9 +622,6 @@ export default function Dashboard() {
 
         {/* Quick Records set aside with "File later" */}
         <ParkedRecordingsCard />
-
-        {/* Handwritten pages written away from a matter, waiting to be filed */}
-        <UnfiledPagesCard />
 
         {/* Unassigned Recordings - above Case Files so assignment isn't buried */}
         {unassignedImports && unassignedImports.length > 0 && (

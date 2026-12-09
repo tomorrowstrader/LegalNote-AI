@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+import { openHandwriting } from "@/lib/mobileChromeEvents";
 import type { InkTarget } from "@/lib/ink";
 import { penIsConnected, penIsUsable, usePen, usePenTarget } from "@/lib/penSession";
 import { PenInk } from "./PenInk";
@@ -65,13 +65,13 @@ export function PenPanel({
           <PenChangePassword />
           <PenSyncRow />
           <p className="lnw-sm">
-            Pages written away from LegalNote come in to Unfiled pages, with the meeting suggested for you to confirm.
+            Pages written away from LegalNote come in to Handwritten notes, bottom left, with the meeting suggested for you to confirm.
             {pen.syncedToFile > 0 && (
               <>
                 {" "}
-                <Link href="/" className="lnw-back">
+                <button type="button" onClick={openHandwriting} className="lnw-back">
                   File the {pen.syncedToFile} page{pen.syncedToFile === 1 ? "" : "s"} now
-                </Link>
+                </button>
               </>
             )}
           </p>

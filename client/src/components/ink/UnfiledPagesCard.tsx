@@ -14,10 +14,10 @@ import { inkApi, type InkPageView } from "@/lib/ink";
 import { INK_EVIDENCE_LABELS, INK_EVIDENCE_SHORT, INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { RECORDING_TYPE_LABELS, type Case, type RecordingType } from "@shared/schema";
 
-const UNFILED_KEY = ["/api/ink/unfiled"];
+export const UNFILED_KEY = ["/api/ink/unfiled"];
 const FILE_TYPES: RecordingType[] = ["file_note", "court_hearing", "police_station", "full_meeting", "telephone_call"];
 
-function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => void }) {
+export function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => void }) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const { data: cases } = useQuery<Case[]>({ queryKey: ["/api/cases"] });
@@ -102,11 +102,11 @@ function FilePageDialog({ page, onClose }: { page: InkPageView; onClose: () => v
   );
 }
 
-const plainFirstLine = (page: InkPageView) =>
+export const plainFirstLine = (page: InkPageView) =>
   page.lines[0] ? struckParts(page.lines[0].text).map((p) => p.text).join("") : "";
 
 /** "Written 14:52 to 14:57 during 'Smith completion call'": the meeting the pen pages fall in, to confirm. */
-function suggestionText(page: InkPageView): string | null {
+export function suggestionText(page: InkPageView): string | null {
   const s = page.suggestedTarget;
   if (!s) return null;
   const from = page.firstWrittenAt ? format(new Date(page.firstWrittenAt), "HH:mm") : null;
@@ -116,7 +116,7 @@ function suggestionText(page: InkPageView): string | null {
 }
 
 /** One click to file a pen page to the meeting it was written in. */
-function useFileToSuggestion() {
+export function useFileToSuggestion() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   return useMutation({

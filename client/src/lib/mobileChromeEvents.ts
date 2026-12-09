@@ -15,3 +15,10 @@ export function openVoiceCommand() {
 export function openNotifications() {
   window.dispatchEvent(new CustomEvent(OPEN_NOTIFICATIONS_EVENT));
 }
+
+export const OPEN_HANDWRITING_EVENT = "legalnote:open-handwriting";
+
+/** Opens the handwritten notes panel (bottom left on desktop, a sheet on mobile). */
+export function openHandwriting() {
+  window.dispatchEvent(new CustomEvent(OPEN_HANDWRITING_EVENT));
+}
