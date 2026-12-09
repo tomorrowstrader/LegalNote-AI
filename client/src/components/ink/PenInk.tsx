@@ -1,34 +1,32 @@
 import { useCallback, useEffect, useRef } from "react";
-import { drawStrokes, PAGE_UNITS_H, PAGE_UNITS_W, type PendingStroke } from "@/lib/ink";
+import { drawPage, drawStrokes, pageBox, PAGE_UNITS_W, type PendingStroke } from "@/lib/ink";
 import { penSession } from "@/lib/penSession";
 
-/** Page units shown in "lines" mode: about eight lines of handwriting. */
-const LINES_WINDOW = 420;
-
 /** Where to look in "lines" mode: the latest lines, cropped to the writing, at a readable size. */
-function linesView(strokes: PendingStroke[], w: number) {
-  const recent = strokes.slice(-3);
-  let bottom = 0;
-  for (const s of recent) for (const p of s.p) bottom = Math.max(bottom, p[1]);
-  bottom = Math.min(PAGE_UNITS_H, bottom + 30);
-  const top = Math.max(0, bottom - LINES_WINDOW);
-  let minX = PAGE_UNITS_W;
-  let maxX = 0;
-  for (const s of strokes) {
+function linesView(strokes: PendingStroke[], w: number, maxHeight: number) {
+  // Fitted to where the writing actually is, never to an assumed sheet: some pen papers report
+  // positions outside A4, and cropping to the sheet would draw nothing at all.
+  const recent = strokes.slice(-40);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  for (const s of recent) {
     for (const p of s.p) {
-      if (p[1] < top || p[1] > bottom) continue;
-      minX = Math.min(minX, p[0]);
-      maxX = Math.max(maxX, p[0]);
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
     }
   }
-  if (maxX <= minX) {
-    minX = 0;
-    maxX = PAGE_UNITS_W;
-  }
-  minX = Math.max(0, minX - 20);
-  maxX = Math.min(PAGE_UNITS_W, maxX + 20);
-  // Never smaller than the whole page width, never larger than about 3x.
-  const scale = Math.min(w / 350, Math.max(w / PAGE_UNITS_W, w / (maxX - minX)));
+  let bottom = -Infinity;
+  for (const s of strokes.slice(-3)) for (const p of s.p) bottom = Math.max(bottom, p[1]);
+  if (!Number.isFinite(minX) || !Number.isFinite(bottom)) return { top: 0, minX: 0, scale: w / PAGE_UNITS_W, height: 0 };
+  const span = Math.max(maxX - minX, 1);
+  const pad = Math.max(10, span * 0.04);
+  minX -= pad;
+  // Never more than about 3x the page; as wide as the writing needs otherwise.
+  const scale = Math.min(w / 350, w / (span + pad * 2));
+  bottom += pad;
+  const top = Math.max(minY - pad, bottom - maxHeight / scale);
   return { top, minX, scale, height: Math.round((bottom - top) * scale) };
 }
 
@@ -66,15 +64,18 @@ export function PenInk({
     const w = canvas.clientWidth || 320;
     const strokes = penSession.activeStrokes();
     if (hintRef.current) hintRef.current.style.display = strokes.length ? "none" : "";
-    const v = mode === "lines" ? linesView(strokes, w) : null;
+    const v = mode === "lines" ? linesView(strokes, w, maxHeight) : null;
     const boxH = fill ? Math.floor(boxRef.current?.clientHeight ?? 0) : 0;
     const h = v
       ? fill && boxH > 0
         ? Math.max(minHeight, boxH)
         : Math.max(minHeight, Math.min(maxHeight, v.height))
-      : Math.round((w * PAGE_UNITS_H) / PAGE_UNITS_W);
+      : (() => {
+          const box = pageBox(strokes);
+          return Math.round((w * box.h) / box.w);
+        })();
     // With room to spare, show earlier lines above the latest rather than blank paper below.
-    if (v && h > v.height) v.top = Math.max(0, v.top - (h - v.height) / v.scale);
+    if (v && h > v.height) v.top -= (h - v.height) / v.scale;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -89,7 +90,7 @@ export function PenInk({
       ctx.translate(-v.minX * v.scale, -v.top * v.scale);
       drawStrokes(ctx, strokes, PAGE_UNITS_W * v.scale, "#2E221B");
     } else {
-      drawStrokes(ctx, strokes, w, "#2E221B");
+      drawPage(ctx, strokes, w, "#2E221B");
     }
   }, [mode, minHeight, maxHeight, fill]);
 

@@ -126,17 +126,66 @@ export function drawStrokes(
   }
 }
 
+/**
+ * The area to show for a page: the A4 sheet, grown to take in any writing outside it. Some pen
+ * papers report positions beyond the sheet LegalNote assumes; cropping to A4 would hide them.
+ */
+export function pageBox(strokes: Array<{ p: Array<[number, number, number, number]> }>) {
+  let x0 = 0;
+  let y0 = 0;
+  let x1 = PAGE_UNITS_W;
+  let y1 = PAGE_UNITS_H;
+  for (const s of strokes) {
+    for (const [x, y] of s.p) {
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x0 >= 0 && y0 >= 0 && x1 <= PAGE_UNITS_W && y1 <= PAGE_UNITS_H) return { x0: 0, y0: 0, w: PAGE_UNITS_W, h: PAGE_UNITS_H };
+  // Writing outside the sheet: frame the writing itself, at A4 proportions, so it stays readable.
+  let wx0 = Infinity;
+  let wy0 = Infinity;
+  let wx1 = -Infinity;
+  let wy1 = -Infinity;
+  for (const s of strokes) {
+    for (const [x, y] of s.p) {
+      wx0 = Math.min(wx0, x);
+      wy0 = Math.min(wy0, y);
+      wx1 = Math.max(wx1, x);
+      wy1 = Math.max(wy1, y);
+    }
+  }
+  const pad = 40;
+  const w = Math.max(wx1 - wx0 + pad * 2, ((wy1 - wy0 + pad * 2) * PAGE_UNITS_W) / PAGE_UNITS_H, 300);
+  const h = Math.max(wy1 - wy0 + pad * 2, (w * PAGE_UNITS_H) / PAGE_UNITS_W);
+  return { x0: wx0 - pad, y0: wy0 - pad, w, h };
+}
+
+/** Draw a whole page into a w-pixel-wide area, fitting writing that runs outside the sheet. */
+export function drawPage(ctx: CanvasRenderingContext2D, strokes: Array<{ p: Array<[number, number, number, number]> }>, w: number, color: string) {
+  const box = pageBox(strokes);
+  const k = w / box.w;
+  ctx.save();
+  ctx.translate(-box.x0 * k, -box.y0 * k);
+  drawStrokes(ctx, strokes, PAGE_UNITS_W * k, color);
+  ctx.restore();
+  return Math.round(box.h * k);
+}
+
 /** PNG of the whole page for recognition: white, unruled, A4 at about 150 dpi. */
 export function renderPagePng(strokes: Array<{ p: Array<[number, number, number, number]> }>): string | null {
   if (strokes.length === 0) return null;
+  const box = pageBox(strokes);
   const canvas = document.createElement("canvas");
   canvas.width = 1240;
-  canvas.height = Math.round((1240 * PAGE_UNITS_H) / PAGE_UNITS_W);
+  canvas.height = Math.round((1240 * box.h) / box.w);
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  drawStrokes(ctx, strokes, canvas.width, "#000");
+  drawPage(ctx, strokes, canvas.width, "#000");
   return canvas.toDataURL("image/png");
 }
 
