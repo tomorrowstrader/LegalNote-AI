@@ -1,8 +1,8 @@
 /* The home page below 1024px wide. Same words and look as the desktop canvas, stacked for a phone,
- * with the scroll sequences shown at rest (the residency map at bird's-eye view). */
+ * with the screen loop, residency map and comparison redrawn for a phone in LandingMobileParts. */
 import { useEffect, useState } from "react";
-import { RS_LAND_PATH } from "./landingMapPath";
-import { MOMENTS, SCREENS, QUOTES, PRICE_FEATURES, RS_STEP_TEXT, COMPARE, RIVAL_NAMES } from "./landingData";
+import { QUOTES, PRICE_FEATURES, RS_STEP_TEXT } from "./landingData";
+import { MomentsPlayer, ResidencyMapLoop, CompareMobile } from "./LandingMobileParts";
 
 const Arrow = () => (
   <span className="orb">
@@ -12,22 +12,9 @@ const Arrow = () => (
   </span>
 );
 
-const RIVAL_LOGO: Partial<Record<"a" | "b" | "c" | "d" | "e", string>> = {
-  a: "/assets/landing/otter.svg", b: "/assets/landing/fireflies.svg", c: "/assets/landing/fathom.svg", d: "/assets/landing/granola.svg",
-};
 
-/* Which screenshot goes with each moment card, as on the desktop loop. */
-const MOMENT_SCREEN = [0, 5, 7, 8];
 
-const PINS: { n: string; x: number; y: number; t: string }[] = [
-  { n: "Frankfurt", x: 594, y: 387.9, t: "Joins · audio only" },
-  { n: "Amsterdam", x: 476.3, y: 271, t: "Audio · 7 days" },
-  { n: "Dublin", x: 128.9, y: 220.3, t: "Transcription" },
-  { n: "London", x: 319.7, y: 315.5, t: "Transcript and note" },
-];
-const ARCS = ["M594.0 387.9 Q507.0 357.8 476.3 271.0", "M476.3 271.0 Q311.0 188.3 128.9 220.3", "M128.9 220.3 Q208.2 300.1 319.7 315.5"];
 
-const RIVALS = ["e", "a", "b", "c", "d"] as const;
 
 /* Floating "Get started": shows once the hero has gone, hides while pricing or the closing panel is on screen. */
 function useFloat() {
@@ -105,38 +92,14 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
 
       <section className="lm-sec" id="m-how">
         <h2 className="hd lm-h2">Attendance records that evidence <em className="gilt">professional judgement.</em></h2>
-        <div className="lm-moments">
-          {MOMENTS.map((m, i) => (
-            <article key={m.a} className="lm-moment">
-              <figure className="lm-shot lv-light"><img src={SCREENS[MOMENT_SCREEN[i]].src} alt={SCREENS[MOMENT_SCREEN[i]].alt} loading="lazy" /></figure>
-              <h3 className="hd">{m.a} <em className="gilt">{m.b}</em></h3>
-              <p className="lm-p">{m.d}</p>
-            </article>
-          ))}
-        </div>
+        <MomentsPlayer />
       </section>
 
       <section className="lm-sec" id="m-security">
         <span className="cap">For COLPs and data protection leads</span>
         <h2 className="hd lm-h2">Your firm answers for client data. <em className="gilt">So here is exactly where it goes.</em></h2>
         <p className="lm-p">Where client data is held is one of the first questions a careful firm asks of new tech, and every DPA asks it too. So we answer it first: follow one client meeting city by city, see where it is processed, by whom, for how long, and when it is deleted.</p>
-        <div className="wg lm-map" role="img" aria-label="Map: LegalNote joining from Frankfurt, audio in Amsterdam, transcription in Dublin, transcript and notes kept in London, notes written within the UK and EU">
-          <svg viewBox="40 120 620 340" aria-hidden="true">
-            <defs>
-              <linearGradient id="lmLand" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stopColor="#F1E6D3" /><stop offset="1" stopColor="#E7D6BA" /></linearGradient>
-              <linearGradient id="lmArc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#9C6B43" /><stop offset="0.5" stopColor="#E6C987" /><stop offset="1" stopColor="#B08A45" /></linearGradient>
-            </defs>
-            <path d={RS_LAND_PATH} fill="url(#lmLand)" stroke="rgba(176,138,69,0.45)" strokeWidth="0.8" className="lm-land" />
-            {ARCS.map((d) => <path key={d} d={d} fill="none" stroke="url(#lmArc)" strokeWidth="2.4" strokeLinecap="round" />)}
-            {PINS.map((p) => (
-              <g key={p.n}>
-                <circle cx={p.x} cy={p.y} r="9" fill="rgba(230,201,135,0.35)" />
-                <circle cx={p.x} cy={p.y} r="4.5" fill="#2E221B" stroke="#E6C987" strokeWidth="1.5" />
-                <text x={p.x} y={p.y - 15} textAnchor="middle" className="lm-pin">{p.n.toUpperCase()}</text>
-              </g>
-            ))}
-          </svg>
-        </div>
+        <ResidencyMapLoop />
         <ol className="lm-res">
           {RS_STEP_TEXT.map((s, i) => (
             <li key={i}>
@@ -156,31 +119,7 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
       <section className="lm-sec" id="m-features">
         <span className="cap">The difference</span>
         <h2 className="hd lm-h2">How LegalNote <em className="gilt">compares.</em></h2>
-        <div className="lm-cmp-wrap" tabIndex={0} role="region" aria-label="Comparison table, scrolls sideways">
-          <table className="lm-cmp">
-            <thead>
-              <tr>
-                <th scope="col">What a regulated firm needs</th>
-                <th scope="col" className="lm-cmp-ln">LegalNote</th>
-                {RIVALS.map((k) => <th scope="col" key={k}>{RIVAL_LOGO[k] ? <img src={RIVAL_LOGO[k]} alt={RIVAL_NAMES[k]} className="lm-cmp-logo" /> : k === "e" ? <span className="lm-cmp-name">{RIVAL_NAMES[k]}<span className="lm-cmp-sub">Now with Claude</span></span> : RIVAL_NAMES[k]}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {COMPARE.map((r) => (
-                <tr key={r.f}>
-                  <th scope="row">{r.f}</th>
-                  <td className="lm-cmp-ln">{r.l}</td>
-                  {RIVALS.map((k) => (
-                    <td key={k}>
-                      <span className="lm-dot" data-k={r[k][0]} aria-label={r[k][0] === "p" ? "Partly, or on some plans" : "Not found"} />
-                      {r[k][1] ? <span className="lm-cmp-note">{r[k][1]}</span> : null}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <CompareMobile />
         <p className="lm-small">
           <span className="lm-dot" data-k="p" aria-hidden="true" /> Partly, or on some plans &nbsp; <span className="lm-dot" data-k="n" aria-hidden="true" /> Not found
         </p>
