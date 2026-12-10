@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useQuery } from "@tanstack/react-query";
 import { isNotificationStillUseful } from "@shared/notificationFreshness";
+import { QUICK_RECORD_SHORTCUT_EVENT } from "@/hooks/useQuickRecordShortcut";
 import { applyTheme, getStoredTheme, type AppTheme } from "@/lib/theme";
 import { signOut } from "@/lib/authSession";
 
@@ -79,6 +80,16 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
     queryKey: ["/api/notifications"],
     refetchInterval: 30000,
   });
+  const startQuickRecord = () => {
+    // Quick Record is mounted (hidden) in the desktop bar on every app page; its countdown,
+    // consent and controls open over the page. While it runs the button is gone: nothing to do.
+    if (document.querySelector('[data-testid="button-quick-record"]')) {
+      window.dispatchEvent(new CustomEvent(QUICK_RECORD_SHORTCUT_EVENT));
+    } else if (!document.querySelector('[data-testid="button-stop-quick-record"], [data-testid="button-cancel-countdown"]')) {
+      setLocation("/capture");
+    }
+  };
+
   const unreadCount = notifications.filter((n) => isNotificationStillUseful(n) && !n.readAt).length;
 
   const isHome = location === "/";
@@ -116,9 +127,13 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
             <span>Matters</span>
           </Link>
 
-          <Link
-            href="/capture"
+          {/* One tap starts an in-person Quick Record, as the Record button does on desktop.
+              Join a meeting and Log a call stay on the dashboard. */}
+          <button
+            type="button"
+            onClick={startQuickRecord}
             className="relative flex flex-1 flex-col items-center justify-end min-h-[44px] -mt-5 pb-1"
+            aria-label="Record now"
             data-testid="mobile-tab-capture"
           >
             <span
@@ -131,9 +146,9 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
               <Mic className="w-6 h-6" />
             </span>
             <span className={cn("text-[11px] font-medium mt-0.5", isCapture ? "text-foreground" : "text-muted-foreground")}>
-              Capture
+              Record
             </span>
-          </Link>
+          </button>
 
           <button
             type="button"

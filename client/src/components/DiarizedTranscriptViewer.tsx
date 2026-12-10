@@ -3,6 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Users, Clock, ChevronDown, ChevronUp, EyeOff, Eye, Shield, ShieldAlert, X, AlertTriangle, FileText } from "lucide-react";
 import { PageView } from "@/components/PageView";
+import { ScrollBox } from "@/components/ScrollBox";
+import { useMediaQuery } from "@/hooks/use-mobile";
 import { transcriptPageHtml } from "@shared/transcriptPageHtml";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { findSecurityDetails } from "@shared/securityDetails";
@@ -164,6 +166,7 @@ export default function DiarizedTranscriptViewer({
   const [redactionMode, setRedactionMode] = useState(false);
   // Plain text on A4 pages, like an office document.
   const [pageView, setPageView] = useState(false);
+  const mobileShell = useMediaQuery("(max-width: 1023px)");
   const [tick, setTick] = useState(0);
   const [highlightedTimestamp, setHighlightedTimestamp] = useState<number | null>(null);
   const lastScrolledTimestamp = useRef<number | undefined>(undefined);
@@ -235,8 +238,8 @@ export default function DiarizedTranscriptViewer({
   if (!utterances || utterances.length === 0) {
     if (fallbackContent) {
       return (
-        <div
-          className="space-y-4 max-h-[min(70vh,720px)] overflow-y-auto overscroll-contain pr-1"
+        <ScrollBox
+          className="space-y-4 max-h-[min(70vh,720px)] overflow-y-auto overscroll-contain"
           data-testid="container-transcript-fallback"
         >
           <p className="text-xs text-muted-foreground sticky top-0 bg-card/95 backdrop-blur-sm py-1 z-10">
@@ -245,7 +248,7 @@ export default function DiarizedTranscriptViewer({
           <p className="text-foreground whitespace-pre-wrap break-words" data-testid="text-transcript-fallback">
             {fallbackContent}
           </p>
-        </div>
+        </ScrollBox>
       );
     }
     return (
@@ -282,8 +285,8 @@ export default function DiarizedTranscriptViewer({
 
   if (preferFullContent) {
     return (
-      <div
-        className="space-y-3 max-h-[min(70vh,720px)] overflow-y-auto overscroll-contain pr-1"
+      <ScrollBox
+        className="space-y-3 max-h-[min(70vh,720px)] overflow-y-auto overscroll-contain"
         data-testid="container-diarized-transcript"
       >
         <p className="text-xs text-muted-foreground sticky top-0 bg-card/95 backdrop-blur-sm py-1 z-10" data-testid="text-transcript-full-source-note">
@@ -297,7 +300,7 @@ export default function DiarizedTranscriptViewer({
         >
           {fallbackContent}
         </p>
-      </div>
+      </ScrollBox>
     );
   }
 
@@ -488,8 +491,8 @@ export default function DiarizedTranscriptViewer({
   };
 
   return (
-    <div
-      className="space-y-4 max-h-[min(70vh,720px)] overflow-y-auto overscroll-contain pr-1"
+    <ScrollBox
+      className="space-y-4 max-h-[min(70vh,720px)] overflow-y-auto overscroll-contain"
       data-testid="container-diarized-transcript"
     >
       {/* Sticky transcript controls header - sticks to top of its scroll container */}
@@ -684,9 +687,20 @@ export default function DiarizedTranscriptViewer({
 
       {pageView ? (
         <div className="overflow-x-auto py-2" data-testid="transcript-page-view">
-          <PageView
-            content={transcriptPageHtml(utterances, redactions, { showTimes: hasAudioTiming && showTimestamps })}
-          />
+          {/* Phones: one continuous page. A4 pages measured for a computer screen broke
+              paragraphs across pages and left blank gaps on a narrow screen. */}
+          {mobileShell ? (
+            <div
+              className="page-view-content ln-transcript-continuous"
+              dangerouslySetInnerHTML={{
+                __html: transcriptPageHtml(utterances, redactions, { showTimes: hasAudioTiming && showTimestamps }),
+              }}
+            />
+          ) : (
+            <PageView
+              content={transcriptPageHtml(utterances, redactions, { showTimes: hasAudioTiming && showTimestamps })}
+            />
+          )}
         </div>
       ) : (
       <div className={cn("space-y-3", !expandedView && "space-y-1")}>
@@ -861,6 +875,6 @@ export default function DiarizedTranscriptViewer({
         })}
       </div>
       )}
-    </div>
+    </ScrollBox>
   );
 }

@@ -4353,7 +4353,7 @@ export default function DocumentViewer({
           <div className={`flex gap-4 items-start min-w-0 max-w-full ${showComments || (attendanceNote && showGapPanel === attendanceNote.id) ? 'flex-col-reverse lg:flex-row' : ''}`}>
             <Card className={cn(
               showComments || (attendanceNote && showGapPanel === attendanceNote.id) ? 'flex-1' : 'w-full',
-              'min-w-0 max-w-full overflow-x-clip overscroll-x-none',
+              'ln-doc-card min-w-0 max-w-full overflow-x-clip overscroll-x-none',
             )} data-testid="attendance-note-card" data-correction-document-id={attendanceNote?.status === "draft" ? attendanceNote.id : undefined}>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -4609,7 +4609,7 @@ export default function DocumentViewer({
           <div className={`flex gap-4 items-start min-w-0 max-w-full ${showComments || (summary && showGapPanel === summary.id) ? 'flex-col-reverse lg:flex-row' : ''}`}>
             <Card className={cn(
               showComments || (summary && showGapPanel === summary.id) ? 'flex-1' : 'w-full',
-              'min-w-0 max-w-full overflow-x-clip',
+              'ln-doc-card min-w-0 max-w-full overflow-x-clip',
             )} data-testid="summary-note-card" data-correction-document-id={summary?.status === "draft" ? summary.id : undefined}>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -4857,7 +4857,7 @@ export default function DocumentViewer({
         </TabsContent>
 
         <TabsContent value="transcript" className={cn("mt-6", hideDocumentTabs && "hidden")}>
-          <Card>
+          <Card className="ln-doc-card">
             <CardHeader>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <CardTitle>Full Transcript</CardTitle>
@@ -4970,7 +4970,7 @@ export default function DocumentViewer({
                 </div>
               </div>
             )}
-            <Card className="min-w-0 max-w-full overflow-x-clip">
+            <Card className="ln-doc-card min-w-0 max-w-full overflow-x-clip">
               <CardHeader>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <CardTitle>Client Care Letter</CardTitle>
