@@ -428,18 +428,22 @@ export default function CaseListView({
 
               {/* Client name */}
               <div className="min-w-0">
-                <p className="font-medium text-foreground truncate text-sm">
-                  {caseItem.clientName}
-                </p>
-                {/* Mobile: show case title below client */}
-                <p className="text-xs text-muted-foreground truncate sm:hidden mt-0.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <p className="font-medium text-foreground truncate text-sm">
+                    {caseItem.clientName}
+                  </p>
+                  {/* Mobile: the badge sits by the name, so the matter gets the full width below */}
+                  {priorityBadge && <div className="sm:hidden shrink-0">{priorityBadge}</div>}
+                </div>
+                {/* Mobile: the matter below the client, on up to two lines */}
+                <p className="text-xs text-muted-foreground line-clamp-2 break-words sm:hidden mt-0.5" title={caseItem.title}>
                   {caseItem.title}
                 </p>
               </div>
 
               {/* Case title - desktop only */}
               <div className="hidden sm:block min-w-0">
-                <p className="text-sm text-muted-foreground truncate">
+                <p className="text-sm text-muted-foreground line-clamp-2 break-words" title={caseItem.title}>
                   {caseItem.title}
                 </p>
               </div>
@@ -498,10 +502,6 @@ export default function CaseListView({
 
               {/* Arrow indicator + mobile badge */}
               <div className="flex items-center gap-2 justify-end">
-                {/* Mobile priority badge */}
-                <div className="sm:hidden">
-                  {priorityBadge}
-                </div>
                 <ChevronRight className={cn(
                   "w-4 h-4 text-muted-foreground/50 transition-transform duration-150",
                   isExpanded && "rotate-90 text-foreground"
