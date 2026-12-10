@@ -268,10 +268,6 @@ export function HandwrittenPanel({
             )}
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Your own notes, kept exactly as written. The text beside each page is LegalNote&apos;s reading of it: check underlined words.
-          Pages switched on inform the attendance note as your notes, never as something said, and never go into a client letter.
-        </p>
       </CardHeader>
       <CardContent className="space-y-4">
         {pages.length === 0 ? (
