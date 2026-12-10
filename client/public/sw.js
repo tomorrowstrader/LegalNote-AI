@@ -1,7 +1,7 @@
 /* LegalNote PWA service worker - app-shell caching only.
  * API/audio/chunk requests always go to the network (never cached).
  */
-const CACHE_NAME = "legalnote-shell-v1";
+const CACHE_NAME = "legalnote-shell-v2"; // v2: black site icon (10 Dec)
 const PRECACHE_URLS = [
   "/",
   "/site.webmanifest",
