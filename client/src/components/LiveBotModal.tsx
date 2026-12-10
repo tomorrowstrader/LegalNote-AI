@@ -42,7 +42,9 @@ import {
   Trash2,
   FileText,
   Briefcase,
+  Info,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format } from "date-fns";
 import { MatterGrid } from "@/components/MatterGrid";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -213,8 +215,9 @@ export function LiveBotModal({
   const [consentScriptStarted, setConsentScriptStarted] = useState(false);
   const { toast } = useToast();
   const liveBotSession = useLiveBotSessionOptional();
+  // Always open on the meeting link: choosing a matter is optional and never comes first.
   const [step, setStep] = useState<Step>(
-    allocateLater || caseId ? "url" : "select_case",
+    "url",
   );
   const [meetingUrl, setMeetingUrl] = useState("");
   const [platform, setPlatform] = useState<string | null>(null);
@@ -269,7 +272,8 @@ export function LiveBotModal({
   /** When true, show the full matter list instead of the suggested confirm card. */
   const [browseAllCases, setBrowseAllCases] = useState(false);
   /** Join without a matter; assign the recording after the call. */
-  const [deferCaseAssignment, setDeferCaseAssignment] = useState(allocateLater);
+  const [deferCaseAssignment, setDeferCaseAssignment] = useState(allocateLater || !caseId);
+  const [linkInfoOpen, setLinkInfoOpen] = useState(false);
   const [leaveNoticeShown, setLeaveNoticeShown] = useState(false);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -392,7 +396,7 @@ export function LiveBotModal({
   // Cases for post-meeting assignment / matter picker (only fetched when needed)
   const { data: cases } = useQuery<Case[]>({
     queryKey: ["/api/cases"],
-    enabled: (step === "done" && !caseId) || step === "select_case",
+    enabled: (step === "done" && !caseId) || step === "select_case" || (open && step === "url" && !caseId && !!suggestedClientName),
   });
 
   const rankedCases = useMemo(() => {
@@ -431,10 +435,13 @@ export function LiveBotModal({
       setConsentMode("pre_confirmed");
       setConsentObtained(true);
       consentObtainedRef.current = true;
-      setStep(detected ? "url" : "url");
+      setStep("url");
       return;
     }
-    setStep(detected ? "consent" : "url");
+    setConsentMode("in_meeting");
+    setConsentObtained(false);
+    consentObtainedRef.current = false;
+    setStep("url");
   };
 
   const continueWithoutCase = () => {
@@ -443,8 +450,17 @@ export function LiveBotModal({
     setSelectedCaseTitle("");
     setIsCreatingCase(false);
     setBrowseAllCases(false);
-    const detected = detectPlatform(meetingUrl);
-    setStep(detected ? "consent" : "url");
+    setConsentMode("in_meeting");
+    setConsentObtained(false);
+    consentObtainedRef.current = false;
+    setStep("url");
+  };
+
+  /** Open the optional matter picker from the link step: the list, or straight into a new matter. */
+  const openMatterPicker = (create: boolean) => {
+    setBrowseAllCases(true);
+    setIsCreatingCase(create);
+    setStep("select_case");
   };
 
   const postAssignMutation = useMutation({
@@ -732,7 +748,7 @@ export function LiveBotModal({
     const url = (initialMeetingUrl || "").trim();
     setBrowseAllCases(false);
     setNewCaseClientObj(null);
-    setDeferCaseAssignment(allocateLater);
+    setDeferCaseAssignment(allocateLater || !caseId);
     if (allocateLater) {
       setSelectedCaseId(null);
       setSelectedCaseTitle("");
@@ -741,17 +757,15 @@ export function LiveBotModal({
       setSelectedCaseTitle(caseTitle || "");
     }
     if (!url) {
-      setStep(allocateLater || caseId ? "url" : "select_case");
+      setStep("url");
       return;
     }
     setMeetingUrl(url);
     const detected = detectPlatform(url);
     setPlatform(detected);
-    if (allocateLater || caseId) {
-      setStep(detected ? "consent" : "url");
-    } else {
-      setStep("select_case");
-    }
+    // A link from a scheduled meeting with its matter known goes straight to consent;
+    // otherwise show the link, with the matter as an optional choice.
+    setStep((allocateLater || caseId) && detected ? "consent" : "url");
   }, [open, initialMeetingUrl, caseId, caseTitle, suggestedClientName, allocateLater]);
 
   const handleClose = () => {
@@ -801,8 +815,8 @@ export function LiveBotModal({
     const url = (initialMeetingUrl || "").trim();
     const detected = url ? detectPlatform(url) : null;
     const skipCase = allocateLater;
-    setDeferCaseAssignment(skipCase);
-    setStep(skipCase || caseId ? (detected ? "consent" : "url") : "select_case");
+    setDeferCaseAssignment(skipCase || !caseId);
+    setStep((skipCase || caseId) && detected ? "consent" : "url");
     setMeetingUrl(url);
     setPlatform(detected);
     setConsentMode("in_meeting");
@@ -882,21 +896,17 @@ export function LiveBotModal({
         className={
           isSelectCaseStep
             ? "sm:max-w-3xl max-h-[88vh] gap-0 overflow-hidden p-0 flex flex-col"
-            : "max-w-lg"
+            : "max-w-lg grid-cols-[minmax(0,1fr)]"
         }
       >
         {isSelectCaseStep ? (
           <div className="px-6 pt-6 pb-3 pr-14">
             <div className="min-w-0">
               <DialogTitle className="ln-display text-[26px] leading-tight">
-                {showSuggestedConfirm ? "Confirm the matter" : "Which matter is this meeting for?"}
+                {showSuggestedConfirm ? "Confirm the matter" : isCreatingCase ? "New matter" : "Choose a matter"}
               </DialogTitle>
               <DialogDescription className="mt-1.5 text-sm text-[var(--ln-text)]">
-                {deferCaseAssignment
-                  ? "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."
-                  : caseTitle || selectedCaseTitle
-                    ? `Send LegalNote to join your video call and record it for "${caseTitle || selectedCaseTitle}"`
-                    : "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."}
+                The note from this call is filed here when it is ready.
               </DialogDescription>
             </div>
           </div>
@@ -908,7 +918,7 @@ export function LiveBotModal({
             </DialogTitle>
             <DialogDescription>
               {deferCaseAssignment
-                ? "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."
+                ? "Paste your meeting link and LegalNote joins the call."
                 : caseTitle || selectedCaseTitle
                   ? `Send LegalNote to join your video call and record it for "${caseTitle || selectedCaseTitle}"`
                   : "Send LegalNote to join your video call. You can assign the recording to a matter after the call ends."}
@@ -917,7 +927,7 @@ export function LiveBotModal({
         )}
 
         {isSelectCaseStep && (
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             {!isCreatingCase && !showSuggestedConfirm && (
               suggestedClientName ? (
                 <p className="px-6 pb-2 text-xs text-[var(--ln-text)]">
@@ -965,7 +975,7 @@ export function LiveBotModal({
             ) : !isCreatingCase ? (
               <>
                 <div
-                  className="min-h-0 flex-1 max-h-[min(30rem,58vh)] overflow-y-auto overscroll-contain"
+                  className="min-h-0 min-w-0 flex-1 max-h-[min(30rem,58vh)] overflow-y-auto overflow-x-hidden overscroll-contain"
                   data-testid="select-matter-scroll"
                 >
                   {rankedCases.length === 0 ? (
@@ -993,7 +1003,7 @@ export function LiveBotModal({
                     onClick={continueWithoutCase}
                     data-testid="button-allocate-matter-later"
                   >
-                    Join now, choose the matter later
+                    Back, choose the matter after the call
                   </Button>
                   <Button
                     variant="secondary"
@@ -1095,7 +1105,7 @@ export function LiveBotModal({
                   <Button
                     variant="outline"
                     className="flex-1 border-[#e8dfd2] bg-white hover:bg-[#fbf7ef] dark:border-border dark:bg-card dark:hover:bg-accent/20"
-                    onClick={() => setIsCreatingCase(false)}
+                    onClick={() => { setIsCreatingCase(false); setStep("url"); }}
                   >
                     Back
                   </Button>
@@ -1133,7 +1143,7 @@ export function LiveBotModal({
                     {createCaseMutation.isPending ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
-                      "Create & continue"
+                      "Create matter"
                     )}
                   </Button>
                 </div>
@@ -1143,30 +1153,99 @@ export function LiveBotModal({
         )}
 
         {step === "url" && (
-          <div className="space-y-5">
+          <div className="min-w-0 space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="meeting-url">Meeting link</Label>
+              <div className="flex items-center gap-1.5">
+                <Label htmlFor="meeting-url">Meeting link</Label>
+                <Popover open={linkInfoOpen} onOpenChange={setLinkInfoOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="How joining works"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--ln-text)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(176,138,69,.5)]"
+                      onMouseEnter={() => { if (window.matchMedia("(hover: hover)").matches) setLinkInfoOpen(true); }}
+                      onMouseLeave={() => { if (window.matchMedia("(hover: hover)").matches) setLinkInfoOpen(false); }}
+                      data-testid="button-meeting-link-info"
+                    >
+                      <Info className="h-3.5 w-3.5" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent side="bottom" align="start" collisionPadding={16} className="z-[80] w-[min(20rem,calc(100vw-2rem))] text-xs leading-relaxed text-[var(--ln-text)]">
+                    <p>
+                      LegalNote joins your call as a participant named <span className="font-medium text-foreground">LegalNote</span> and
+                      records audio only. When the call ends, your transcript and attendance note are produced.
+                    </p>
+                    <p className="mt-2 font-medium text-foreground">Nothing records until you press Send LegalNote to Call on the next step.</p>
+                  </PopoverContent>
+                </Popover>
+              </div>
               <Input
                 id="meeting-url"
-                placeholder="https://zoom.us/j/... or https://teams.microsoft.com/l/..."
+                placeholder="https://teams.microsoft.com/l/meetup-join/..."
                 value={meetingUrl}
                 onChange={(e) => setMeetingUrl(e.target.value)}
+                inputMode="url"
+                autoCapitalize="off"
+                autoCorrect="off"
                 data-testid="input-meeting-url"
               />
               {meetingUrl && (
                 <p className="text-xs text-muted-foreground">
                   {platform
                     ? <span className="text-green-600 dark:text-green-400">{PLATFORM_LABELS[platform]} detected</span>
-                    : <span className="text-destructive">Paste a Zoom, Teams, or Google Meet link</span>}
+                    : <span className="text-destructive">Paste a Teams, Zoom or Google Meet link</span>}
                 </p>
               )}
             </div>
 
-            <div className="p-3 bg-muted/40 rounded-md text-xs text-muted-foreground space-y-1">
-              <p className="font-medium text-foreground">How it works</p>
-              <p>LegalNote will join the call as a participant named "LegalNote". When the call ends, the recording is transcribed and your attendance note is produced automatically.</p>
-              <p className="font-medium text-amber-700 dark:text-amber-400 pt-1">Nothing is recording until you press Send LegalNote to Call on the next step.</p>
-            </div>
+            {!caseId && (
+              <div className="min-w-0 space-y-2" data-testid="join-matter-choice">
+                <p className="text-xs text-[var(--ln-text)]">
+                  Matter <span className="text-muted-foreground">(optional)</span>
+                </p>
+                {!deferCaseAssignment && selectedCaseId ? (
+                  <div className="flex min-w-0 items-center gap-2 rounded-xl border border-[#B08A45]/45 bg-[#fffaf0] px-3 py-2 dark:border-amber-500/40 dark:bg-amber-500/5">
+                    <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#9C6B43]" />
+                    <span className="min-w-0 flex-1 truncate text-sm" data-testid="text-join-matter">{selectedCaseTitle}</span>
+                    <button type="button" className="shrink-0 text-xs text-[var(--ln-text)] underline-offset-2 hover:underline" onClick={() => openMatterPicker(false)} data-testid="button-join-matter-change">
+                      Change
+                    </button>
+                    <button type="button" aria-label="Choose the matter after the call" className="shrink-0 rounded-full p-0.5 text-[var(--ln-text)] hover:text-foreground" onClick={continueWithoutCase} data-testid="button-join-matter-clear">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      Choose after the call, or pick one now and the note lands straight in it.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {suggestedCase && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="max-w-full gap-1.5"
+                          onClick={() => continueAfterCaseSelect(suggestedCase.id, suggestedCase.title, suggestedCase.matterKind)}
+                          data-testid="button-join-suggested-matter"
+                        >
+                          <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{suggestedCase.title}</span>
+                        </Button>
+                      )}
+                      <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => openMatterPicker(false)} data-testid="button-join-existing-matter">
+                        <Briefcase className="h-3.5 w-3.5" />
+                        Existing matter
+                      </Button>
+                      <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => openMatterPicker(true)} data-testid="button-join-new-matter">
+                        <PlusCircle className="h-3.5 w-3.5" />
+                        New matter
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             <Button
               className="w-full"

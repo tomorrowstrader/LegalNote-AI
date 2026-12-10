@@ -1,7 +1,7 @@
 import { ParkedRecordingsCard } from "@/components/ParkedRecordingsCard";
 import { InterruptedRecordingsCard, INTERRUPTED_RECORDINGS_CARD_ID } from "@/components/InterruptedRecordingsCard";
 import { useInterruptedRecordings } from "@/hooks/useInterruptedRecordings";
-import { startQuickRecord } from "@/hooks/useQuickRecordShortcut";
+import { openGlobalSearch } from "@/lib/mobileChromeEvents";
 import { DashboardPenLink } from "@/components/ink/PenBadge";
 import { UNFILED_KEY } from "@/components/ink/UnfiledPagesCard";
 import { openHandwriting } from "@/lib/mobileChromeEvents";
@@ -458,7 +458,7 @@ export default function Dashboard() {
               </p>
             )}
           </div>
-          {/* Phones: Record full width on top, the two meeting buttons side by side under it. */}
+          {/* Phones: search, then Capture, full width on top, the two meeting buttons side by side under it. */}
           <div className="flex w-full flex-col items-stretch gap-2.5 lg:w-auto lg:flex-shrink-0 lg:items-end">
             <div className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-wrap lg:items-center lg:justify-end">
               <Button
@@ -479,20 +479,20 @@ export default function Dashboard() {
                 <Phone className="w-4 h-4" />
                 Log a call
               </Button>
-              {/* Phones: the same red Record as the desktop bar, starting an in-person Quick Record. */}
-              <Button
-                variant="record"
-                onClick={() => startQuickRecord(() => setLocation('/capture'))}
-                className="col-span-2 row-start-1 gap-2.5 lg:hidden"
-                aria-label="Record now"
-                data-testid="button-record-dashboard-mobile"
+              {/* Phones: global search on top, a pill like the buttons below; it opens the full search. */}
+              <button
+                type="button"
+                onClick={() => openGlobalSearch()}
+                className="col-span-2 row-start-1 flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-full border border-[var(--ln-hair-soft)] bg-white/80 px-4 text-left text-sm text-[var(--ln-text)] shadow-[inset_0_1px_0_rgba(255,255,255,.8),0_4px_12px_-8px_rgba(70,45,25,.35)] dark:bg-card lg:hidden"
+                aria-label="Search matters, clients, anything said"
+                data-testid="button-search-dashboard-mobile"
               >
-                <span className="ln-rec-dot" aria-hidden="true" />
-                Record
-              </Button>
+                <Search className="h-4 w-4 shrink-0" />
+                <span className="truncate">Search matters, clients, anything said</span>
+              </button>
               <Button
                 onClick={() => setLocation('/capture')}
-                className="hidden lg:inline-flex gap-2.5"
+                className="col-span-2 row-start-2 gap-2.5 lg:col-span-1 lg:row-start-auto"
                 data-testid="button-capture"
               >
                 <span className="ln-orb" aria-hidden="true" />
