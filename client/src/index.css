@@ -2006,3 +2006,31 @@ nav.sticky {
 @media (prefers-reduced-motion: reduce) {
   .ln-login-drift, .ln-login-drift-b, .ln-login-shimmer { animation: none; }
 }
+
+/* Phones: read a note like a page on the phone, not a shrunken A4 sheet in a box.
+   Full width, larger type, left-aligned (justified text leaves gaps on a narrow column).
+   An alignment set by hand in the editor is an inline style and still wins. */
+@media (max-width: 1023px) {
+  .ln-editor-desk {
+    background: transparent;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  .ln-editor-desk .ProseMirror.rm-with-pagination {
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    padding: 8px 2px 32px !important;
+    font-family: 'Inter Tight', 'Inter', system-ui, -apple-system, sans-serif;
+    font-size: 17px;
+    line-height: 1.65;
+  }
+  .ln-editor-desk .ProseMirror :is(p, li, td, th, h1, h2, h3, strong) { font-family: inherit; }
+  .ln-editor-desk .ProseMirror p { margin-bottom: 0.9em; }
+  .ln-editor-desk .ProseMirror li { margin-bottom: 0.5em; }
+  .ln-editor-desk .ProseMirror :is(h1, h2) { font-size: 20px; line-height: 1.3; }
+  .ln-editor-desk .ProseMirror h3 { font-size: 18px; line-height: 1.35; }
+  .legal-document-justified .ln-editor-desk .ProseMirror :is(p, li, blockquote) { text-align: left; }
+}

@@ -52,7 +52,7 @@ export function TalkFooter() {
   return (
     <footer className="lnb-foot">
       <div className="lnb-in">
-        <span>LegalNote Technologies Ltd, 71–75 Shelton Street, London WC2H 9JQ</span>
+        <span>LegalNote Technologies Ltd, 71-75 Shelton Street, London WC2H 9JQ</span>
         <span>
           <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> ·{" "}
           <a href="/security" target="_blank" rel="noopener noreferrer">Security</a> ·{" "}

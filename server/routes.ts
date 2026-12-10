@@ -27,7 +27,7 @@ function getCanonicalBaseUrl(req: any): string {
   const replitDomain = process.env.REPLIT_DOMAINS?.split(',')[0]?.trim();
   if (replitDomain) return `https://${replitDomain}`;
   if (process.env.NODE_ENV === 'production') {
-    console.warn('[SECURITY] APP_URL is not set. Public URLs are derived from request host header — configure APP_URL in production to harden against host-header spoofing.');
+    console.warn('[SECURITY] APP_URL is not set. Public URLs are derived from request host header - configure APP_URL in production to harden against host-header spoofing.');
   }
   return `${req.protocol}://${req.get('host')}`;
 }
@@ -4890,7 +4890,7 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
       if (!result.success) {
         await storage.deleteShareLink(shareLink.id, userId);
         return res.status(500).json({ 
-          message: "Failed to send secure link email. The link was not created — please try again.",
+          message: "Failed to send secure link email. The link was not created - please try again.",
           error: result.error 
         });
       }
@@ -6829,7 +6829,7 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
       }
 
       if (!selectedText || typeof selectedText !== 'string' || !selectedText.trim()) {
-        return res.status(400).json({ message: "selectedText is required — the text being redacted must be provided" });
+        return res.status(400).json({ message: "selectedText is required - the text being redacted must be provided" });
       }
 
       if (reasonType === 'redaction_privilege') {
@@ -9874,7 +9874,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({
-          message: "Invalid request — provide a firmId or lead email",
+          message: "Invalid request - provide a firmId or lead email",
           errors: parsed.error.flatten().fieldErrors,
         });
       }
@@ -9990,7 +9990,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({
-          message: "Invalid request — provide a user email or userId",
+          message: "Invalid request - provide a user email or userId",
           errors: parsed.error.flatten().fieldErrors,
         });
       }
@@ -12449,7 +12449,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           // Deletion failed — do NOT mark discarded; inform caller so they can retry
           console.error(`[Discard] Storage deletion failed for import ${importData.id}:`, deleteErr.message);
           return res.status(500).json({
-            message: 'Could not delete recording from storage — import not discarded. Please try again.',
+            message: 'Could not delete recording from storage - import not discarded. Please try again.',
             retryable: true,
           });
         }
@@ -12981,7 +12981,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         const msg = err instanceof Error ? err.message : String(err);
         // Surface auth failures as a clear 503 so the frontend shows a readable message
         if (msg.includes('401') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('authentication')) {
-          return res.status(503).json({ message: 'Unable to connect to video conferencing service. The API key may be expired — please contact support.' });
+          return res.status(503).json({ message: 'Unable to connect to video conferencing service. The API key may be expired - please contact support.' });
         }
         console.error(`[Recall] Bot could not be created for ${platform}: ${msg.slice(0, 500)}`);
         // Never 502: the proxy in front of the app swaps a 502 for its own page, hiding the reason.
@@ -13185,7 +13185,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       if (botStatus === 'in_call_recording') {
         return res.status(409).json({
           message:
-            "Recording is in progress — use Stop to leave and produce the attendance note.",
+            "Recording is in progress - use Stop to leave and produce the attendance note.",
           botStatus,
           useStop: true,
         });
@@ -13289,7 +13289,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       // Nothing captured yet — cancel (discard) is the right action
       if (!botStatus || isCancellableBotStatus(botStatus)) {
         return res.status(409).json({
-          message: "Nothing has been recorded yet — use Cancel LegalNote instead.",
+          message: "Nothing has been recorded yet - use Cancel LegalNote instead.",
           botStatus,
           useCancel: true,
         });
@@ -13366,7 +13366,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
       const importRecord = await storage.getMeetingImportByBotId(botId);
       if (!importRecord) {
-        console.log(`[Recall webhook] No import found for bot ${botId} — ignoring`);
+        console.log(`[Recall webhook] No import found for bot ${botId} - ignoring`);
         return res.json({ received: true });
       }
 
@@ -13412,7 +13412,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       // Skip if solicitor already ejected the bot after consent was declined / cancelled
       if (event === 'bot.done' || statusCode === 'done') {
         if (alreadyDeclined || alreadyCancelled) {
-          console.log(`[Recall webhook] Import ${importRecord.id} declined/cancelled — skipping processing`);
+          console.log(`[Recall webhook] Import ${importRecord.id} declined/cancelled - skipping processing`);
         } else {
           const fresh = await storage.getMeetingImport(importRecord.id);
           const declinedAfter =
@@ -13423,7 +13423,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
             (typeof fresh?.errorMessage === 'string' &&
               fresh.errorMessage.toLowerCase().includes('cancelled'));
           if (declinedAfter || cancelledAfter) {
-            console.log(`[Recall webhook] Import ${importRecord.id} declined/cancelled — skipping processing`);
+            console.log(`[Recall webhook] Import ${importRecord.id} declined/cancelled - skipping processing`);
           } else {
             const { markAbandonedIfNeverRecorded, processBotRecording } = await import("./services/recallProcessing");
             const abandon = await markAbandonedIfNeverRecorded(fresh || importRecord, {

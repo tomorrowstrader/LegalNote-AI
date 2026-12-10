@@ -80,14 +80,14 @@ function FirmCompletenessChecklist({ firmProfile }: { firmProfile?: FirmProfile 
       <div className="flex items-center gap-2">
         <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-500 flex-shrink-0" />
         <p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-          {missing.length} field{missing.length !== 1 ? 's' : ''} incomplete — documents will still export but missing fields will be omitted from letterheads
+          {missing.length} field{missing.length !== 1 ? 's' : ''} incomplete - documents will still export but missing fields will be omitted from letterheads
         </p>
       </div>
       <ul className="space-y-1.5">
         {missing.map(f => (
           <li key={f.key} className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200" data-testid={`item-missing-${f.key}`}>
             <XCircle className="w-3.5 h-3.5 text-amber-500 mt-0.5 flex-shrink-0" />
-            <span><span className="font-medium">{f.label}</span> — {f.reason}</span>
+            <span><span className="font-medium">{f.label}</span> - {f.reason}</span>
           </li>
         ))}
         {complete.map(f => (
@@ -2013,7 +2013,7 @@ function GrowthSettings() {
                   ))}
                 </div>
                 {digest.totalIssues === 0 && (
-                  <p className="text-sm text-green-600 font-medium mt-3">No outstanding issues — all clear this week.</p>
+                  <p className="text-sm text-green-600 font-medium mt-3">No outstanding issues - all clear this week.</p>
                 )}
               </div>
             </>
@@ -2189,7 +2189,7 @@ function DemoDataControls() {
         <Alert>
           <Database className="h-4 w-4" />
           <AlertDescription>
-            Demo data creates 10 sample UK matters (matter references starting HART_) with transcripts, attendance notes and audit trail entries. Load, Reset and Clear only archive previous demo matters — your own matters are never touched.
+            Demo data creates 10 sample UK matters (matter references starting HART_) with transcripts, attendance notes and audit trail entries. Load, Reset and Clear only archive previous demo matters - your own matters are never touched.
           </AlertDescription>
         </Alert>
 
@@ -2392,7 +2392,7 @@ export default function Settings() {
                   <CardTitle>Demo Link Generator</CardTitle>
                 </div>
                 <CardDescription>
-                  Create personalised demo links to send to prospects — each link shows a live dashboard tailored to their practice area and firm name.
+                  Create personalised demo links to send to prospects - each link shows a live dashboard tailored to their practice area and firm name.
                 </CardDescription>
               </CardHeader>
               <CardContent>

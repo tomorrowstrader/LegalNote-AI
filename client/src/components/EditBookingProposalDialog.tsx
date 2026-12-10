@@ -169,7 +169,7 @@ export default function EditBookingProposalDialog({
                       <div className="min-w-0 text-sm">
                         <div className="font-medium">{format(start, "EEE d MMM yyyy")}</div>
                         <div className="text-muted-foreground">
-                          {format(start, "HH:mm")} – {format(end, "HH:mm")}
+                          {format(start, "HH:mm")} to {format(end, "HH:mm")}
                         </div>
                       </div>
                       <Button

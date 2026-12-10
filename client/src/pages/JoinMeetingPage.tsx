@@ -25,7 +25,7 @@ function formatWhen(startTime: string, endTime: string | null): string {
   const start = new Date(startTime);
   const startLabel = format(start, "EEEE d MMMM yyyy 'at' HH:mm");
   if (!endTime) return `${startLabel} (UK)`;
-  return `${startLabel}–${format(new Date(endTime), "HH:mm")} (UK)`;
+  return `${startLabel} to ${format(new Date(endTime), "HH:mm")} (UK)`;
 }
 
 export default function JoinMeetingPage() {

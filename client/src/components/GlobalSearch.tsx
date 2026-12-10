@@ -351,7 +351,7 @@ export default function GlobalSearch() {
       }
       return (
         <div className="p-4 text-sm text-muted-foreground text-center">
-          Type to search cases, transcripts, and documents...
+          Type to search matters, transcripts and documents
         </div>
       );
     }
@@ -372,7 +372,7 @@ export default function GlobalSearch() {
         <div className="py-2">
           <div className="px-3 pb-2 border-b">
             <span className="text-sm font-medium">
-              {searchResults.length} case{searchResults.length !== 1 ? 's' : ''} found
+              {searchResults.length} matter{searchResults.length !== 1 ? "s" : ""} found
             </span>
           </div>
           <ScrollArea className="max-h-80">

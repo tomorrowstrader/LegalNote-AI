@@ -50,8 +50,8 @@ type FormValues = z.infer<typeof schema>;
 
 const FIRM_SIZES = [
   { value: "solo", label: "Solo practice" },
-  { value: "small", label: "Small (2–5 solicitors)" },
-  { value: "medium", label: "Medium (6–20 solicitors)" },
+  { value: "small", label: "Small (2 to 5 solicitors)" },
+  { value: "medium", label: "Medium (6 to 20 solicitors)" },
   { value: "large", label: "Large (20+ solicitors)" },
 ];
 

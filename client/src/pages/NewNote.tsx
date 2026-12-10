@@ -1058,7 +1058,7 @@ export default function NewNote({ initialCaseId = null, captureBranding = false 
                     <Label htmlFor="costs-estimate">Costs Estimate (Optional)</Label>
                     <Input
                       id="costs-estimate"
-                      placeholder="e.g., £1,500 – £3,000 plus VAT and disbursements"
+                      placeholder="e.g., £1,500 to £3,000 plus VAT and disbursements"
                       value={costsEstimate}
                       onChange={(e) => setCostsEstimate(e.target.value)}
                       disabled={recordingLocked}

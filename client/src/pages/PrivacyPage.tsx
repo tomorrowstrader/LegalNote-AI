@@ -69,7 +69,7 @@ export default function PrivacyPage() {
             16788981; ICO Reg. ZC176177)
           </p>
           <p className={`text-sm ${legalMutedClass} mb-8`}>
-            Registered address: 71–75 Shelton Street, Covent Garden, London WC2H
+            Registered address: 71-75 Shelton Street, Covent Garden, London WC2H
             9JQ
           </p>
 
@@ -140,7 +140,7 @@ export default function PrivacyPage() {
                 3. Personal data we collect
               </h2>
               <h3 className={legalH3Class}>
-                3.1 Account data (solicitor and firm users) — LegalNote as
+                3.1 Account data (solicitor and firm users) - LegalNote as
                 controller
               </h3>
               <ul className="list-disc pl-6 space-y-2">
@@ -161,7 +161,7 @@ export default function PrivacyPage() {
               </ul>
 
               <h3 className={legalH3Class}>
-                3.2 Client and matter data — LegalNote as processor
+                3.2 Client and matter data - LegalNote as processor
               </h3>
               <ul className="list-disc pl-6 space-y-2">
                 <li>
@@ -786,7 +786,7 @@ export default function PrivacyPage() {
               </p>
               <p className="leading-relaxed mb-4">
                 LegalNote Technologies Ltd (No. 16788981; ICO Reg. ZC176177),
-                71–75 Shelton Street, Covent Garden, London WC2H 9JQ, United
+                71-75 Shelton Street, Covent Garden, London WC2H 9JQ, United
                 Kingdom.
               </p>
               <p className="leading-relaxed text-sm italic">

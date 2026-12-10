@@ -407,7 +407,7 @@ export async function produceDocumentVersion(params: {
 
       if (!attendanceVersion) {
         throw new ProduceDocumentVersionError(
-          "Could not produce further version — access denied or litigation hold",
+          "Could not produce further version - access denied or litigation hold",
           403,
           "version_create_failed",
         );
@@ -593,7 +593,7 @@ export async function produceDocumentVersion(params: {
 
       if (!newVersion) {
         throw new ProduceDocumentVersionError(
-          "Could not produce further version — access denied or litigation hold",
+          "Could not produce further version - access denied or litigation hold",
           403,
           "version_create_failed",
         );

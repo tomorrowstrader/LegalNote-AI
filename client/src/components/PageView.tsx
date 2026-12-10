@@ -17,7 +17,7 @@ import { isWholePiece, planPages, type PlanBlock, type PlanPiece, type PlanUnit 
 const PAGE_W    = 794;   // A4 width in px
 const MARGIN_H  = 96;    // left/right horizontal margin (1 inch)
 const MARGIN_V  = 96;    // top/bottom vertical margin per page (1 inch)
-const CONTENT_W = PAGE_W - 2 * MARGIN_H; // 602px – content column width
+const CONTENT_W = PAGE_W - 2 * MARGIN_H; // 602px to content column width
 const CONTENT_H = 930;   // usable content height per page (1122 - 96 - 96)
 
 // ---------------------------------------------------------------------------

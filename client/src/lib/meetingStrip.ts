@@ -133,6 +133,17 @@ export function openMeetingStripWindow(importId: string, caseTitle?: string | nu
   return !!win;
 }
 
+/** Phones and small tablets: no side-by-side windows, so the strip opens inside LegalNote's own tab. */
+export function stripOpensInTab(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(max-width: 1023px) and (pointer: coarse)").matches;
+}
+
+export function meetingStripPath(importId: string, caseTitle?: string | null): string {
+  const params = new URLSearchParams({ importId, ...(caseTitle ? { caseTitle } : {}), inapp: "1" });
+  return `/meeting-strip?${params.toString()}`;
+}
+
 export function closeMeetingStrip(): void {
   stripWindow?.close();
   setStripWindow(null);

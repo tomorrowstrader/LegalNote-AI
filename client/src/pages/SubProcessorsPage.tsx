@@ -282,7 +282,7 @@ export default function SubProcessorsPage() {
 
             <section>
               <p className="leading-relaxed mt-6 mb-4">
-                LegalNote Technologies Ltd (No. 16788981), 71–75 Shelton Street,
+                LegalNote Technologies Ltd (No. 16788981), 71-75 Shelton Street,
                 Covent Garden, London WC2H 9JQ, United Kingdom. Contact:{" "}
                 <a href="mailto:privacy@legalnote.ai" className={legalLinkClass}>
                   privacy@legalnote.ai

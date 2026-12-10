@@ -267,7 +267,7 @@ The solicitor advised that following issue of the C100, the matter will typicall
 The solicitor advised that once proceedings are issued, an automatic stay prevents either party from removing the children from the jurisdiction without the written consent of the other party or a court order. The client noted that the husband has mentioned a summer holiday to Portugal.
 
 5. Costs
-The solicitor provided a costs estimate. Court fee: £232. MIAM: approximately £100–£150. Solicitor fees to resolution at FHDRA: approximately £2,000–£3,000 plus VAT. Legal aid eligibility noted as unlikely given the absence of any domestic abuse history.
+The solicitor provided a costs estimate. Court fee: £232. MIAM: approximately £100 to £150. Solicitor fees to resolution at FHDRA: approximately £2,000 to £3,000 plus VAT. Legal aid eligibility noted as unlikely given the absence of any domestic abuse history.
 
 ACTION POINTS
 
@@ -682,7 +682,7 @@ KEY DISCUSSION POINTS
 The solicitor confirmed AML obligations. Client to provide: (a) 6 months' bank statements evidencing accumulation of savings; (b) signed gift letter from parents confirming gifted funds; (c) parental identity documents. Mortgage offer copy also required.
 
 2. Transaction Timeline
-Aim: exchange within 6–8 weeks; completion within 4 months to align with expiry of rental tenancy. Note: seller's onward new build purchase may add complexity - solicitor to make enquiries of seller's solicitors as to new build completion timetable.
+Aim: exchange within 6 to 8 weeks; completion within 4 months to align with expiry of rental tenancy. Note: seller's onward new build purchase may add complexity - solicitor to make enquiries of seller's solicitors as to new build completion timetable.
 
 3. Searches
 Local authority, drainage and water, environmental and chancel repair searches to be instructed. Solicitor flagged the Maple Avenue area sometimes returns drainage search issues (public sewer proximity). No action required unless confirmed.
@@ -875,7 +875,7 @@ Client's unmarried partner of three years wishes to reside in the UK as a depend
 4. Client to forward three payslips from current employer.
 5. Client to forward partner's passport and two years' relationship evidence.
 6. Solicitor to verify COS reference and commence application drafting.
-7. Target submission: 5–6 weeks from today.
+7. Target submission: 5 to 6 weeks from today.
 
 **10. Compliance Note**
 
@@ -1018,7 +1018,7 @@ Combined nil-rate bands available: up to £650,000 (2 × £325,000 - transferabl
 
 **5. Grant of Probate**
 
-Full grant of probate required. Cannot be obtained until IHT400 submitted and HMRC acknowledge. Estimated timeline: 4–6 weeks for HMRC acknowledgement, 4–6 weeks for grant. Total administration: 4–9 months.
+Full grant of probate required. Cannot be obtained until IHT400 submitted and HMRC acknowledge. Estimated timeline: 4 to 6 weeks for HMRC acknowledgement, 4 to 6 weeks for grant. Total administration: 4 to 9 months.
 
 **6. Urgent Actions for Client**
 
@@ -1171,7 +1171,7 @@ Prima facie breach of PUWER 1998 (Provision and Use of Work Equipment Regulation
 
 **5. Quantum (Preliminary)**
 
-Expert medical report required from consultant specialising in hand/upper limb injuries. General damages: £30,000–£100,000+ (TBC on prognosis). Special damages: lost wages (8 weeks), treatment costs, future loss of earnings (TBC). Schedule of loss to be prepared once medical evidence received.
+Expert medical report required from consultant specialising in hand/upper limb injuries. General damages: £30,000 to £100,000+ (TBC on prognosis). Special damages: lost wages (8 weeks), treatment costs, future loss of earnings (TBC). Schedule of loss to be prepared once medical evidence received.
 
 **6. Limitation**
 
@@ -1308,7 +1308,7 @@ Recording consent obtained at the outset.
 
 **2. Transaction Overview**
 
-100% share purchase of Meridian Tech Solutions Limited (Leeds). Agreed consideration: £2.4 million. Seller's solicitors: Whitfield Carey (Manchester). Target exchange: 6–8 weeks.
+100% share purchase of Meridian Tech Solutions Limited (Leeds). Agreed consideration: £2.4 million. Seller's solicitors: Whitfield Carey (Manchester). Target exchange: 6 to 8 weeks.
 
 **3. Structure - Share Purchase**
 
@@ -1335,14 +1335,14 @@ Funding: £1.2m company cash reserves + £1.2m HSBC acquisition facility (to be 
 | Week | Activity |
 |------|----------|
 | 1 | DD questionnaire issued; AML; accountant locked-box review |
-| 2–4 | DD review and issues log |
-| 4–5 | Draft SPA, disclosure letter, ancillary documents |
+| 2 to 4 | DD review and issues log |
+| 4 to 5 | Draft SPA, disclosure letter, ancillary documents |
 | 6 | Final negotiation |
-| 7–8 | Exchange |
+| 7 to 8 | Exchange |
 
 **9. Fees**
 
-Estimated professional fees: £18,000–£22,000 + VAT + disbursements (subject to DD complexity). Formal estimate in client care letter.
+Estimated professional fees: £18,000 to £22,000 + VAT + disbursements (subject to DD complexity). Formal estimate in client care letter.
 
 **10. Compliance Note**
 
@@ -1592,7 +1592,7 @@ const DEBT_RECOVERY_LEAD_MATTER: DemoLeadMatter = {
     { id: "drt28", speaker: "Client", timestamp: "00:08:05", text: "What is the realistic timescale if they don't pay after the LBA?" },
     { id: "drt29", speaker: "Solicitor", timestamp: "00:08:12", text: "The LBA gives 14 days to pay or respond. After that, if there's no payment or substantive engagement, we issue the claim at the County Court Business Centre - CCBC - online. For a claim of £42,380, you're in the Multi-Track, which means a more structured timetable and an allocation questionnaire. The court will list a case management conference, typically two to three months after issue. Directions will be set for exchange of witness statements, expert evidence if any, and disclosure. The trial, depending on the court's listing pressures, would typically be six to twelve months after issue. So the full litigation timetable from LBA to trial, if Dunmore refuse to pay, is approximately nine to fifteen months. Most defendants in commercial debt cases settle well before trial once they understand the strength of the claimant's case and the costs consequences of refusing a reasonable offer." },
     { id: "drt30", speaker: "Client", timestamp: "00:09:00", text: "And what about costs - will we recover our legal fees if we win?" },
-    { id: "drt31", speaker: "Solicitor", timestamp: "00:09:08", text: "Yes, subject to the court's discretion. In Multi-Track cases, costs follow the event - meaning the losing party typically pays the winning party's reasonable costs. However, the word 'reasonable' is important: costs are assessed and the court can reduce claimed costs if they consider them disproportionate to the value of the claim. For a claim of this size, my costs estimate from LBA to trial if contested would be in the range of £22,000 to £30,000 plus VAT. If we win, we'd expect to recover 70–80% of those costs from Dunmore on a standard basis assessment. There are also fixed costs provisions in some court tracks, but the Multi-Track allows for full costs recovery. The late payment statutory interest and compensation under the Late Payment of Commercial Debts Act also add to the deterrent and the recovery - at the current statutory rate of 8% above base, the interest on £42,380 over six months is approximately £2,100 and counting. That goes into the claim." },
+    { id: "drt31", speaker: "Solicitor", timestamp: "00:09:08", text: "Yes, subject to the court's discretion. In Multi-Track cases, costs follow the event - meaning the losing party typically pays the winning party's reasonable costs. However, the word 'reasonable' is important: costs are assessed and the court can reduce claimed costs if they consider them disproportionate to the value of the claim. For a claim of this size, my costs estimate from LBA to trial if contested would be in the range of £22,000 to £30,000 plus VAT. If we win, we'd expect to recover 70 to 80% of those costs from Dunmore on a standard basis assessment. There are also fixed costs provisions in some court tracks, but the Multi-Track allows for full costs recovery. The late payment statutory interest and compensation under the Late Payment of Commercial Debts Act also add to the deterrent and the recovery - at the current statutory rate of 8% above base, the interest on £42,380 over six months is approximately £2,100 and counting. That goes into the claim." },
     { id: "drt32", speaker: "Client", timestamp: "00:10:05", text: "I didn't know about the statutory interest. That's helpful. What's our next immediate step?" },
     { id: "drt33", speaker: "Solicitor", timestamp: "00:10:12", text: "Send me everything today - invoices, delivery notes, delivery photographs, and the Dunmore email. I'll review by tomorrow morning and have a draft LBA to you by tomorrow afternoon. Once you approve it, we issue immediately. My strong view is that Dunmore will respond within the 14-day LBA period - they're unlikely to want litigation when their defence is weak and the evidence record is so strong against them. Let's proceed. I'll issue the client care letter and fee agreement to you this afternoon. Thank you for coming in." },
     { id: "drt34", speaker: "Client", timestamp: "00:10:35", text: "One more thing - if they do pay, either in full or partially, do you handle the receipt of funds or does that come directly to us?" },
@@ -1613,7 +1613,7 @@ Recording consent obtained. Client confirmed willingness to proceed.
 
 **2. Background and Instructions**
 
-[Client Name] Ltd supplied Dunmore Supplies Ltd with industrial shelving units under a written purchase order. Total contract value: £38,400 + VAT. Delivery completed in three tranches (February–March), each evidenced by signed delivery notes. Three invoices raised - all overdue. Informal quality complaint raised by Dunmore but never formalised; goods in continuous use since delivery. Debtor unresponsive to emails and calls for approximately four months.
+[Client Name] Ltd supplied Dunmore Supplies Ltd with industrial shelving units under a written purchase order. Total contract value: £38,400 + VAT. Delivery completed in three tranches (February-March), each evidenced by signed delivery notes. Three invoices raised - all overdue. Informal quality complaint raised by Dunmore but never formalised; goods in continuous use since delivery. Debtor unresponsive to emails and calls for approximately four months.
 
 **3. Evidence Available**
 
@@ -1628,7 +1628,7 @@ Letter Before Action (LBA) required under the Pre-Action Protocol for Debt Claim
 
 **5. Late Payment Act - Interest and Compensation**
 
-Statutory interest at 8% per annum over Bank of England base rate under the Late Payment of Commercial Debts (Interest) Act 1998. Approximate interest: £1,200–£1,500 on £38,400 over 4 months. Fixed compensation: £100 per invoice for debts over £10,000.
+Statutory interest at 8% per annum over Bank of England base rate under the Late Payment of Commercial Debts (Interest) Act 1998. Approximate interest: £1,200 to £1,500 on £38,400 over 4 months. Fixed compensation: £100 per invoice for debts over £10,000.
 
 **6. County Court Process**
 
@@ -1640,7 +1640,7 @@ Solicitor to run Companies House and credit check on Dunmore Supplies Ltd as a p
 
 **8. Costs**
 
-Estimated legal fees: £2,000–£3,000 + VAT + Court fees (LBA to default judgment, undefended). Fee estimate to be confirmed in client care letter.
+Estimated legal fees: £2,000 to £3,000 + VAT + Court fees (LBA to default judgment, undefended). Fee estimate to be confirmed in client care letter.
 
 **9. Next Steps**
 

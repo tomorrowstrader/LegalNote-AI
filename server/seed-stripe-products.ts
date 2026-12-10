@@ -18,7 +18,7 @@ async function main() {
     found.data[0] ??
     (await stripe.products.create({
       name: "Boutique",
-      description: "LegalNote Boutique — per fee-earner seat.",
+      description: "LegalNote Boutique - per fee-earner seat.",
       metadata: { app: "legalnote-ai", plan: "boutique" },
     }));
   console.log(`Product: ${product.id}`);

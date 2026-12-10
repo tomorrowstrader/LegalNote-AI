@@ -433,7 +433,7 @@ const ReasoningGapNode = Node.create({
       "data-gap-label": encoded,
       contenteditable: "false",
       class: "inline-flex flex-wrap items-baseline gap-x-1 rounded border border-dashed border-amber-400 bg-amber-50 text-amber-800 text-[11px] px-2 py-0.5 align-baseline",
-    }, `Reasoning needed — “${citation}”`];
+    }, `Reasoning needed - “${citation}”`];
   },
   renderText({ node }) {
     return `{{RGAP:${encodeGapTokenLabel(node.attrs.label || "")}}}`;
@@ -628,7 +628,7 @@ function createTrackChangesPlugin(
       const author = userNameRef.current;
       for (const op of insertionRanges) {
         const text = newState.doc.textBetween(op.from, op.to, '\u0001', '\u0001');
-        if (!text) continue; // structure-only insert (e.g. Enter) — nothing to mark
+        if (!text) continue; // structure-only insert (e.g. Enter) - nothing to mark
         const from = tr.mapping.map(op.from, 1);
         const to = tr.mapping.map(op.to, -1);
         if (to <= from) continue;
@@ -2057,7 +2057,7 @@ export function RichTextEditor({
           {spellHint && !spellOpen && (
             <div className="flex items-center justify-between gap-2 px-3 pb-2" data-testid="notice-spellcheck-hint">
               <p className="text-[11px] text-muted-foreground">
-                Substantial edits — spell check can walk through any words that are not UK English, without changing the note.
+                Substantial edits - spell check can walk through any words that are not UK English, without changing the note.
               </p>
               <Button
                 type="button"

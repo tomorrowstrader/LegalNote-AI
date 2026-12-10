@@ -161,8 +161,11 @@ export default function SavedCases() {
         return 'Attendance Note';
       case 'summary':
         return 'Summary';
-      case 'case_field':
-        return fieldName ? fieldName.replace(/([A-Z])/g, ' $1').trim() : 'Case';
+      case 'case_field': {
+        if (!fieldName) return 'Matter';
+        const words = fieldName.replace(/([A-Z])/g, ' $1').trim().toLowerCase();
+        return words.charAt(0).toUpperCase() + words.slice(1);
+      }
       default:
         return type;
     }
@@ -247,9 +250,11 @@ export default function SavedCases() {
                 <div className="space-y-2">
                   {enhancedResults.filter((r) => activeCases.some((c) => c.id === r.case.id)).map((result) => (
                     <div key={result.case.id} className="space-y-1">
+                      {/* Collapsed by default so a phone shows many matters at once; the count opens the matches. */}
+                      <div className="flex items-stretch rounded-lg border border-border bg-card">
                       <button
                         onClick={() => setLocation(`/case/${result.case.id}`)}
-                        className="w-full text-left hover:bg-muted/50 transition-colors duration-150 grid grid-cols-[auto_1fr_auto] sm:grid-cols-[1fr_1fr_100px] gap-3 px-4 py-2.5 items-center rounded-lg border border-border bg-card"
+                        className="min-w-0 flex-1 text-left hover:bg-muted/50 transition-colors duration-150 grid grid-cols-1 sm:grid-cols-[1fr_1fr] gap-3 px-4 py-2.5 items-center rounded-l-lg"
                         data-testid={`row-search-result-${result.case.id}`}
                       >
                         <div className="min-w-0">
@@ -265,18 +270,23 @@ export default function SavedCases() {
                             {result.case.title}
                           </p>
                         </div>
-                        <div className="flex items-center justify-end">
-                          <Badge variant="secondary" className="text-xs">
-                            {result.matches.length} match{result.matches.length !== 1 ? 'es' : ''}
-                          </Badge>
-                        </div>
                       </button>
-                      {result.matches.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleExpandedCase(result.case.id)}
+                        disabled={result.matches.length === 0}
+                        aria-expanded={expandedCases.has(result.case.id)}
+                        className="flex min-h-11 shrink-0 items-center gap-1 rounded-r-lg border-l border-border px-3 text-xs text-muted-foreground hover:bg-muted/50"
+                        data-testid={`toggle-matches-${result.case.id}`}
+                      >
+                        {result.matches.length} match{result.matches.length !== 1 ? 'es' : ''}
+                        {result.matches.length > 0 && (expandedCases.has(result.case.id) ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
+                      </button>
+                      </div>
+                      {result.matches.length > 0 && expandedCases.has(result.case.id) && (
                         <div className="bg-muted/50 rounded-md p-2 space-y-1 ml-4">
                           {(() => {
-                            const isExpanded = expandedCases.has(result.case.id);
-                            const visibleMatches = isExpanded ? result.matches : result.matches.slice(0, 3);
-                            const hiddenCount = result.matches.length - 3;
+                            const visibleMatches = result.matches;
                             
                             return (
                               <>
@@ -306,29 +316,6 @@ export default function SavedCases() {
                                     </p>
                                   </button>
                                 ))}
-                                {hiddenCount > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      toggleExpandedCase(result.case.id);
-                                    }}
-                                    className="w-full px-2 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground hover-elevate flex items-center gap-1"
-                                    data-testid={`toggle-matches-${result.case.id}`}
-                                  >
-                                    {isExpanded ? (
-                                      <>
-                                        <ChevronUp className="w-3 h-3" />
-                                        Show fewer matches
-                                      </>
-                                    ) : (
-                                      <>
-                                        <ChevronDown className="w-3 h-3" />
-                                        +{hiddenCount} more match{hiddenCount !== 1 ? 'es' : ''}
-                                      </>
-                                    )}
-                                  </button>
-                                )}
                               </>
                             );
                           })()}

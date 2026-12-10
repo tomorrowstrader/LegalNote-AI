@@ -31,7 +31,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     practiceArea: 'Compliance',
     category: 'compliance',
     icon: ShieldCheck,
-    estimatedDuration: '30–60 min',
+    estimatedDuration: '30 to 60 min',
     consentLanguage: 'I would like to record this meeting to prepare an accurate attendance note and compliance record. The recording will be securely stored and deleted after 7 days. Do I have your consent to proceed?',
     documentSections: [
       'Identity Verification Status',
@@ -69,7 +69,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     description: 'First meeting with a new or existing client to understand their matter and provide initial advice.',
     practiceArea: 'General',
     icon: Users,
-    estimatedDuration: '30–60 min',
+    estimatedDuration: '30 to 60 min',
     consentLanguage: 'I would like to record this meeting to assist in preparing an accurate attendance note. The recording will be securely stored and deleted after 7 days. Do I have your consent to proceed?',
     documentSections: ['Purpose of Meeting', 'Client Background', 'Matter Overview', 'Advice Given', 'Next Steps', 'Client Confirmation'],
     suggestedActionItems: [
@@ -86,7 +86,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     description: 'Completion meeting for a residential or commercial property transaction.',
     practiceArea: 'Conveyancing',
     icon: Home,
-    estimatedDuration: '30–45 min',
+    estimatedDuration: '30 to 45 min',
     consentLanguage: 'I will be recording this meeting for the purposes of preparing an accurate attendance note. The recording is stored securely and deleted within 7 days under our data retention policy. Do you consent?',
     documentSections: ['Parties Present', 'Property Details', 'Financial Summary', 'Documentation Signed', 'Completion Arrangements', 'Post-Completion Actions'],
     suggestedActionItems: [
@@ -103,7 +103,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     description: 'Preparation meeting ahead of an employment tribunal hearing, covering strategy and evidence.',
     practiceArea: 'Employment',
     icon: Briefcase,
-    estimatedDuration: '60–90 min',
+    estimatedDuration: '60 to 90 min',
     consentLanguage: 'I would like to record this meeting to create a detailed attendance note for your file. The recording will be deleted after 7 days. Do you consent to this recording?',
     documentSections: ['Case Background', 'Claim Summary', 'Witness Evidence Review', 'Documentary Evidence', 'Hearing Strategy', 'Client Preparation Notes', 'Obligations'],
     suggestedActionItems: [
@@ -121,7 +121,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     description: 'Review meeting in divorce, financial remedy, or children proceedings.',
     practiceArea: 'Family',
     icon: Users,
-    estimatedDuration: '45–60 min',
+    estimatedDuration: '45 to 60 min',
     consentLanguage: 'With your permission, I would like to record this meeting to prepare an attendance note. The recording is securely stored and automatically deleted after 7 days. Do you agree?',
     documentSections: ['Current Position', 'Financial Disclosure Summary', 'Outstanding Issues', 'Without Prejudice Discussions', 'Next Court Date / Directions', 'Obligations'],
     suggestedActionItems: [
@@ -138,7 +138,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     description: 'Meeting to review, negotiate, or execute a commercial contract or agreement.',
     practiceArea: 'Commercial',
     icon: FileText,
-    estimatedDuration: '45–75 min',
+    estimatedDuration: '45 to 75 min',
     consentLanguage: 'I\'ll be recording this meeting to produce an accurate attendance note. The recording is held securely for 7 days then deleted. Are you happy to proceed on that basis?',
     documentSections: ['Parties and Background', 'Contract Summary', 'Key Terms Discussed', 'Negotiation Points', 'Risk Flags', 'Agreed Amendments', 'Execution Plan'],
     suggestedActionItems: [
@@ -155,7 +155,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     description: 'Interim case update meeting to review litigation progress and next steps.',
     practiceArea: 'Litigation',
     icon: Scale,
-    estimatedDuration: '30–45 min',
+    estimatedDuration: '30 to 45 min',
     consentLanguage: 'I would like to make a recording of our meeting today for attendance note purposes. It will be stored securely and deleted after 7 days. Is that acceptable?',
     documentSections: ['Current Proceedings Summary', 'Recent Developments', 'Case Timeline', 'Without Prejudice Position', 'Cost Position', 'Next Steps and Directions'],
     suggestedActionItems: [
@@ -173,7 +173,7 @@ const BUILT_IN_TEMPLATES: CaseTemplate[] = [
     practiceArea: 'Criminal Defence',
     category: 'compliance',
     icon: Gavel,
-    estimatedDuration: '30–60 min',
+    estimatedDuration: '30 to 60 min',
     consentLanguage: 'I would like to record this meeting to prepare an accurate attendance note for your legal aid file. The recording is stored securely and deleted after 7 days. Do you consent?',
     documentSections: [
       'Advice Given',

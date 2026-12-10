@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { buildCaseSummary } from "@shared/caseSummary";
 import { CONSENT_DISCLAIMER_TEXT } from "@shared/consent";
 
 const DEMO_ALLOWED_WRITE_PATHS = [
@@ -192,7 +193,7 @@ function getFamilyContent(clientName: string, solicitorName: string, firmName: s
     conflictCheckNote: null,
     clientCareLetterId: DEMO_DOC_CCL_ID,
     clientCareLetterSentAt: relDateTime(-44, "16:00"),
-    costsEstimate: "£2,000–£3,000 plus VAT to FHDRA",
+    costsEstimate: "£2,000 to £3,000 plus VAT to FHDRA",
     textNotes: null,
     reviewed: false,
     archived: false,
@@ -649,8 +650,8 @@ OUR CHARGES
 Our current hourly rate is £${rate} plus VAT at 20%.
 
 ESTIMATE OF COSTS
-To resolution at FHDRA: £2,000–£3,000 plus VAT
-If proceeding to DRA: £4,000–£7,000 plus VAT
+To resolution at FHDRA: £2,000 to £3,000 plus VAT
+If proceeding to DRA: £4,000 to £7,000 plus VAT
 Court fee to issue the C100: payable at the current HMCTS rate, confirmed on issue
 
 Yours sincerely,
@@ -1278,7 +1279,7 @@ If proceeding to tribunal hearing: £${rate} per hour plus VAT.
 
 ESTIMATE OF COSTS
 To ACAS stage (including ET1 if required): £1,500 + VAT
-Full tribunal representation (if required): £8,000–£15,000 + VAT (estimate only)
+Full tribunal representation (if required): £8,000 to £15,000 + VAT (estimate only)
 
 LIMITATION PERIOD
 We draw your attention to the strict three-month limitation period for employment tribunal claims. Time runs from the effective date of termination. Failure to comply may result in your claim being time-barred. We will take immediate steps to notify ACAS on your behalf.
@@ -1670,16 +1671,16 @@ Client status: First-time buyer
 KEY DISCUSSION POINTS
 
 1. Searches
-Full search pack to be ordered: local authority, drainage and water, environmental. Chancel repair indemnity insurance recommended and accepted by client (est. £30–50).
+Full search pack to be ordered: local authority, drainage and water, environmental. Chancel repair indemnity insurance recommended and accepted by client (est. £30 to 50).
 
 2. Title
 Draft contract pack reviewed. Title clean - registered freehold, no significant restrictions. Restrictive covenant re: no commercial use noted - irrelevant for residential purchaser.
 
 3. Survey - HomeBuyer Report
-Damp flagged in utility room. Client instructed to commission specialist damp survey (est. £100–200). Damp to be raised as specific enquiry in CPSE enquiries with seller's solicitors.
+Damp flagged in utility room. Client instructed to commission specialist damp survey (est. £100 to 200). Damp to be raised as specific enquiry in CPSE enquiries with seller's solicitors.
 
 4. Abortive Costs Insurance
-Risk of gazumping discussed. Client instructed to arrange abortive costs insurance (est. £35–60 premium). To be organised by solicitor.
+Risk of gazumping discussed. Client instructed to arrange abortive costs insurance (est. £35 to 60 premium). To be organised by solicitor.
 
 5. Stamp Duty Land Tax
 Standard SDLT at £385,000: £9,250. First-time buyer relief applies: £4,250. Saving: £5,000.
@@ -1756,7 +1757,7 @@ Land Registry registration fee: £270
 Local authority search: £200 (approx)
 Drainage and water search: £60 (approx)
 Environmental search: £55 (approx)
-Chancel repair indemnity insurance: £35–50
+Chancel repair indemnity insurance: £35 to 50
 SDLT (first-time buyer relief applied): £4,250
 Electronic transfer fee: £40 + VAT
 CHAPS fee (mortgage advance): £30
@@ -2490,11 +2491,22 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
     },
   ];
 
-  const qc = new QueryClient({
+  const qc: QueryClient = new QueryClient({
     defaultOptions: {
       queries: {
         queryFn: async ({ queryKey }) => {
           const key = Array.isArray(queryKey) ? queryKey[0] : queryKey;
+          // The matter row's quick facts, built from the showroom's own data as the server would.
+          if (Array.isArray(queryKey) && key === "/api/cases" && queryKey[2] === "summary") {
+            const id = String(queryKey[1]);
+            const list = (suffix: string): never[] => (qc.getQueryData([`/api/cases/${id}/${suffix}`]) as never[] | undefined) ?? [];
+            return buildCaseSummary({
+              sessions: list("sessions"),
+              recordings: list("audio-recordings"),
+              documents: list("documents"),
+              actionItems: list("action-items"),
+            });
+          }
           if (typeof key === "string") {
             if (key.endsWith("/sessions") || key.endsWith("/documents") || key.endsWith("/time-entries") || key.endsWith("/undertakings") || key.endsWith("/action-items") || key.endsWith("/quick-notes")) return [];
             if (key === "/api/cases" || key === "/api/notifications" || key === "/api/calendar/events" || key === "/api/firm/members" || key === "/api/audit/logs" || key === "/api/recall/imports/unassigned" || key === "/api/recall/imports/incomplete") return [];

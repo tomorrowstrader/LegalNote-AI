@@ -380,7 +380,7 @@ function AuthenticatedAppContent() {
       <main
         className={
           showAppChrome
-            ? "min-h-0 flex-1 overflow-y-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
+            ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
             : undefined
         }
       >

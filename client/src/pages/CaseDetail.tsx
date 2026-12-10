@@ -390,7 +390,7 @@ function SessionDetails({ sessionId, caseId, onOpenAttendanceNote, litigationHol
                 disabled={generateDocsMutation.isPending}
                 data-testid={`button-instructed-${sessionId}`}
               >
-                {generateDocsMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Instructed — produce the client documents"}
+                {generateDocsMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Instructed - produce the client documents"}
               </Button>
               <Button
                 size="sm"
@@ -399,7 +399,7 @@ function SessionDetails({ sessionId, caseId, onOpenAttendanceNote, litigationHol
                 disabled={generateDocsMutation.isPending}
                 data-testid={`button-enquiry-${sessionId}`}
               >
-                Not yet — produce the enquiry note
+                Not yet - produce the enquiry note
               </Button>
             </div>
           ) : data.transcript ? (
@@ -1249,7 +1249,7 @@ export default function CaseDetail() {
       doc.setFontSize(8);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(255, 255, 255);
-      doc.text('PI DEFENCE PACK — CONFIDENTIAL', margin, 8);
+      doc.text('PI DEFENCE PACK - CONFIDENTIAL', margin, 8);
       doc.text(`Produced: ${new Date(pack.generatedAt).toLocaleDateString('en-GB')}`, pageW - margin, 8, { align: 'right' });
       y = 20;
 
@@ -1269,7 +1269,7 @@ export default function CaseDetail() {
 
       addText('Sessions', 12, true);
       for (const s of pack.sessions) {
-        const label = `${s.recordingType?.replace(/_/g, ' ') ?? 'Session'}${s.sessionTitle ? ` — ${s.sessionTitle}` : ''}`;
+        const label = `${s.recordingType?.replace(/_/g, ' ') ?? 'Session'}${s.sessionTitle ? ` - ${s.sessionTitle}` : ''}`;
         const when = s.startedAt ? new Date(s.startedAt).toLocaleDateString('en-GB') : 'Date not recorded';
         addText(`${when}: ${label}`, 9);
       }
@@ -1278,7 +1278,7 @@ export default function CaseDetail() {
 
       addText('Consent', 12, true);
       for (const c of pack.consentLog) {
-        addText(`${c.consentGiven ? 'Consent given' : 'Consent not given'} (${c.consentModality ?? 'verbal'}) — ${c.consentTimestamp ? new Date(c.consentTimestamp).toLocaleDateString('en-GB') : 'Date not recorded'}`, 9);
+        addText(`${c.consentGiven ? 'Consent given' : 'Consent not given'} (${c.consentModality ?? 'verbal'}) - ${c.consentTimestamp ? new Date(c.consentTimestamp).toLocaleDateString('en-GB') : 'Date not recorded'}`, 9);
       }
       if (pack.consentLog.length === 0) addText('No consent log entries.', 9, false, [120, 110, 100]);
       y += 2; addLine();
@@ -1299,21 +1299,21 @@ export default function CaseDetail() {
           addText('No payment fraud warning found in a client care letter on this matter.', 9, false, [120, 110, 100]);
         }
         for (const m of ps.secureMessages ?? []) {
-          addText(`Secure message to ${m.recipientName} sent ${fmt(m.sentAt) ?? 'date unknown'} — ${m.lastOpenedAt ? `opened after SMS verification (${m.openCount} view${m.openCount === 1 ? '' : 's'}, last ${fmt(m.lastOpenedAt)})` : 'not yet opened'}.`, 9);
+          addText(`Secure message to ${m.recipientName} sent ${fmt(m.sentAt) ?? 'date unknown'} - ${m.lastOpenedAt ? `opened after SMS verification (${m.openCount} view${m.openCount === 1 ? '' : 's'}, last ${fmt(m.lastOpenedAt)})` : 'not yet opened'}.`, 9);
         }
         y += 2; addLine();
       }
 
       addText('Documents', 12, true);
       for (const d of pack.documents) {
-        addText(`${d.type?.replace(/_/g, ' ') ?? 'Document'} — created ${d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-GB') : 'unknown'}`, 9);
+        addText(`${d.type?.replace(/_/g, ' ') ?? 'Document'} - created ${d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-GB') : 'unknown'}`, 9);
       }
       if (pack.documents.length === 0) addText('No documents on record.', 9, false, [120, 110, 100]);
       y += 2; addLine();
 
       addText('Audit Highlights', 12, true);
       for (const a of pack.auditHighlights.slice(0, 20)) {
-        addText(`${a.timestamp ? new Date(a.timestamp).toLocaleDateString('en-GB') : ''} — ${a.eventType ?? ''}: ${a.description ?? ''}`, 8, false, [80, 70, 60]);
+        addText(`${a.timestamp ? new Date(a.timestamp).toLocaleDateString('en-GB') : ''} - ${a.eventType ?? ''}: ${a.description ?? ''}`, 8, false, [80, 70, 60]);
       }
       y += 4;
       addLine();
@@ -2219,7 +2219,7 @@ export default function CaseDetail() {
               <div className="p-4 rounded-md border bg-muted/40 border-border flex items-start gap-3" data-testid="alert-live-import-stalled">
                 <Clock className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-foreground">Processing — check back later</p>
+                  <p className="text-sm font-semibold text-foreground">Processing - check back later</p>
                   <p className="text-sm text-muted-foreground mt-0.5">Transcription is taking longer than expected. The page will update when it completes.</p>
                 </div>
               </div>
@@ -2254,7 +2254,7 @@ export default function CaseDetail() {
                     {liveImport.status === 'failed' && (liveImport.errorMessage || 'An error occurred during processing.')}
                     {liveImport.status === 'transcribing' && 'Transcript and documents will appear here when ready.'}
                     {(liveImport.status === 'pending' || (liveImport.status === 'live' && (liveImport.botStatus === 'done' || liveImport.botStatus === 'recording_done')))
-                      && 'The recording is available — click to transcribe and produce documents.'}
+                      && 'The recording is available - click to transcribe and produce documents.'}
                     {liveImport.status === 'live' && liveImport.botStatus !== 'done' && liveImport.botStatus !== 'recording_done'
                       && 'LegalNote is still in the meeting. Processing will start automatically once it finishes.'}
                   </p>
@@ -2366,7 +2366,7 @@ export default function CaseDetail() {
             <Alert className="bg-card border-muted" data-testid="alert-no-recording-consent">
               <FileText className="w-4 h-4" />
               <AlertDescription>
-                <span className="font-medium">Text notes only — recording consent declined</span>
+                <span className="font-medium">Text notes only - recording consent declined</span>
                 <p className="text-sm text-muted-foreground mt-0.5">Client declined audio recording consent.</p>
               </AlertDescription>
             </Alert>
@@ -2534,7 +2534,7 @@ export default function CaseDetail() {
                 {showDemoJustProducedBadge && (
                   <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-sm animate-in fade-in duration-300" data-testid="demo-just-produced-banner">
                     <Sparkles className="w-4 h-4 shrink-0" />
-                    <span>Just produced — your attendance notes are ready to review.</span>
+                    <span>Just produced - your attendance notes are ready to review.</span>
                   </div>
                 )}
                 <DocumentViewer
@@ -2683,7 +2683,7 @@ export default function CaseDetail() {
                                   )}
                                 </div>
                                 <p className="text-xs text-muted-foreground shrink-0">
-                                  {session.startedAt ? format(new Date(session.startedAt), "d MMM yyyy, HH:mm") : "—"}
+                                  {session.startedAt ? format(new Date(session.startedAt), "d MMM yyyy, HH:mm") : "-"}
                                   {session.durationSeconds != null && (
                                     <span className="ml-2">{Math.floor(session.durationSeconds / 60)}m {session.durationSeconds % 60}s</span>
                                   )}
@@ -2745,7 +2745,7 @@ export default function CaseDetail() {
                     <HandwrittenNoteEntry key={page.id} page={page} caseId={caseId!} />
                   ))}
                   {quickNotes.map((note) => {
-                    const isMeeting = note.content.startsWith("Meeting notes —");
+                    const isMeeting = /^Meeting notes [-\u2014] /.test(note.content);
                     return (
                       <article
                         key={note.id}
@@ -3052,7 +3052,7 @@ export default function CaseDetail() {
               Send Client Care Letter
             </DialogTitle>
             <DialogDescription>
-              Send a secure link to {caseData.clientName}. The email contains only the link — never the letter body or matter details.
+              Send a secure link to {caseData.clientName}. The email contains only the link - never the letter body or matter details.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">

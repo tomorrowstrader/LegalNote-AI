@@ -28,6 +28,33 @@ function refusalBody(error: unknown): RefusalBody | null {
   }
 }
 
+/** A new tab showing "Opening your meeting", with a way back to LegalNote. Null if blocked. */
+function openMeetingHoldingTab(): Window | null {
+  const tab = window.open("about:blank", "_blank");
+  if (!tab) return null;
+  try {
+    tab.document.write(
+      `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1">` +
+        `<title>Opening your meeting - LegalNote</title></head>` +
+        `<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;` +
+        `background:#FBF8F3;color:#2E221B;font:16px/1.5 -apple-system,system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">` +
+        `<div style="max-width:320px"><p style="font:28px/1.2 Georgia,serif;margin:0 0 12px">Opening your meeting</p>` +
+        `<p style="margin:0 0 28px;color:#6E5A4A">If it opened in its own app, come back to LegalNote for the consent script and your notes.</p>` +
+        `<button id="ln-back" type="button" style="appearance:none;border:0;border-radius:999px;padding:14px 28px;` +
+        `background:linear-gradient(180deg,#3A2B21,#2E221B);color:#F1DDB0;font:600 16px -apple-system,system-ui,sans-serif">Back to LegalNote</button>` +
+        `</div></body></html>`,
+    );
+    tab.document.close();
+    tab.document.getElementById("ln-back")?.addEventListener("click", () => {
+      tab.close();
+      window.focus();
+    });
+  } catch {
+    // The meeting replaces this page anyway.
+  }
+  return tab;
+}
+
 /**
  * One click from a meeting card or the meeting prompt: open the meeting and send
  * LegalNote in. The meeting opens first, inside the click, so pop-up blockers
@@ -63,7 +90,11 @@ export function useJoinWithLegalNote() {
     // a click one new window: the on-top strip used to take it, the meeting tab was blocked, and
     // the strip (opened before LegalNote's session existed) closed again at once, so nothing
     // opened. The strip is now offered afterwards ("Keep LegalNote beside meeting").
-    const meetingTab = openMeeting ? window.open(meetingUrl || "about:blank", "_blank") : null;
+    // A holding page first, then the meeting. On a phone the meeting link hands off to the Meet,
+    // Teams or Zoom app and this tab never loads: the solicitor came back to a blank white page.
+    // Now that tab explains itself and has one button back to LegalNote (it closes the tab).
+    const meetingTab = openMeeting ? openMeetingHoldingTab() : null;
+    if (meetingTab && meetingUrl) meetingTab.location.href = meetingUrl;
     const fallbackUrl = meetingUrl || meeting.meetingUrl || null;
     if (openMeeting && !meetingTab && fallbackUrl) {
       // Blocked even so: a fresh click is always allowed, so give one that stays until used.

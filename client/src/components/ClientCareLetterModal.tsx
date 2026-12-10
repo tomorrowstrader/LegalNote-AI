@@ -231,7 +231,7 @@ export default function ClientCareLetterModal({
             <Label htmlFor="ccl-costs">Costs Estimate</Label>
             <Input
               id="ccl-costs"
-              placeholder="e.g., £1,500 – £3,000 plus VAT and disbursements"
+              placeholder="e.g., £1,500 to £3,000 plus VAT and disbursements"
               value={costs}
               onChange={(e) => setCosts(e.target.value)}
               disabled={isGenerating || isPrefilling}

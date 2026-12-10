@@ -46,7 +46,7 @@ function formatSlotLabel(startsAt: string, endsAt: string): { date: string; time
   const end = new Date(endsAt);
   return {
     date: format(start, "EEEE d MMMM yyyy"),
-    time: `${format(start, "HH:mm")} – ${format(end, "HH:mm")}`,
+    time: `${format(start, "HH:mm")} to ${format(end, "HH:mm")}`,
   };
 }
 

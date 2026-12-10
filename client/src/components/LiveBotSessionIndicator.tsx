@@ -25,6 +25,8 @@ import {
   closeMeetingStrip,
   openMeetingStripOnTop,
   openMeetingStripWindow,
+  stripOpensInTab,
+  meetingStripPath,
   useMeetingStripOwner,
   useMeetingStripWindow,
 } from "@/lib/meetingStrip";
@@ -136,6 +138,11 @@ export function LiveBotSessionIndicator() {
   // On-top strip on Chrome and Edge; an ordinary window at the screen's right edge elsewhere.
   const handleOpenStrip = () => {
     if (!session) return;
+    // A phone can't show two windows side by side: open the notes in this tab, with a way back.
+    if (stripOpensInTab()) {
+      setLocation(meetingStripPath(session.importId, session.caseTitle));
+      return;
+    }
     void openMeetingStripOnTop().then((ok) => {
       if (ok) return;
       if (!openMeetingStripWindow(session.importId, session.caseTitle)) {
@@ -195,7 +202,7 @@ export function LiveBotSessionIndicator() {
       setPanelOpen(false);
       toast({
         title: "Producing in the background",
-        description: "Use the status pill bottom-right to check progress anytime.",
+        description: "Use the status pill at the bottom of the screen to check progress anytime.",
         duration: 5000,
       });
     }, 20_000);
@@ -687,7 +694,7 @@ export function LiveBotSessionIndicator() {
                 Continue in background
               </Button>
               <p className="text-center text-xs text-muted-foreground px-1">
-                This usually takes a couple of minutes. The dialog closes automatically so you can keep working - watch the status pill bottom-right.
+                This usually takes a couple of minutes. The dialog closes automatically so you can keep working - watch the status pill at the bottom of the screen.
               </p>
             </div>
           )}

@@ -89,7 +89,8 @@ const DialogHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col space-y-1.5 text-center sm:text-left",
+      // Left-aligned with room on the right, so a long title never runs under the close button.
+      "flex flex-col space-y-1.5 pr-10 text-left",
       className
     )}
     {...props}

@@ -155,7 +155,7 @@ export default function AdminBillingPage() {
                     <TableCell>
                       <Badge variant="secondary">{f.subscriptionStatus ?? "unknown"}</Badge>
                     </TableCell>
-                    <TableCell>{f.subscriptionSeatQuantity ?? "—"}</TableCell>
+                    <TableCell>{f.subscriptionSeatQuantity ?? "-"}</TableCell>
                     <TableCell>
                       <FirstMonthCell firm={f} onRefund={(firm, info) => setTarget({ firm, info })} />
                     </TableCell>

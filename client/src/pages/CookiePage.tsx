@@ -256,7 +256,7 @@ export default function CookiePage() {
                 .
               </p>
               <p className="leading-relaxed mb-4">
-                LegalNote Technologies Ltd (No. 16788981), 71–75 Shelton Street,
+                LegalNote Technologies Ltd (No. 16788981), 71-75 Shelton Street,
                 Covent Garden, London WC2H 9JQ, United Kingdom.
               </p>
               <p className="leading-relaxed text-sm italic">

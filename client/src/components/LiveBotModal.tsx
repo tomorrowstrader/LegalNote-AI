@@ -767,7 +767,7 @@ export function LiveBotModal({
         title: waiting ? "LegalNote still waiting" : "LegalNote still recording",
         description: waiting
           ? "LegalNote is still trying to join. Use Cancel LegalNote on the status pill if the meeting won’t start."
-          : "LegalNote is still recording. Watch the status pill in the bottom-right - it will update when the call ends and notes are produced.",
+          : "LegalNote is still recording. Watch the status pill at the bottom of the screen. It will update when the call ends and notes are produced.",
         duration: 6000,
       });
     }
@@ -971,7 +971,7 @@ export function LiveBotModal({
                   {rankedCases.length === 0 ? (
                     <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
                       <Briefcase className="mb-2 h-8 w-8 text-muted-foreground" />
-                      <p className="text-sm text-muted-foreground">No cases found</p>
+                      <p className="text-sm text-muted-foreground">No matters found</p>
                       <p className="mt-1 text-xs text-muted-foreground/70">
                         Create a new matter to continue
                       </p>
@@ -1537,7 +1537,7 @@ export function LiveBotModal({
               <div className="flex items-center gap-2 text-xs text-muted-foreground p-3 bg-muted/30 rounded-md">
                 <Clock className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  You can close this panel - LegalNote keeps recording. A status pill stays in the bottom-right and will open Meeting to Matter when the call ends.
+                  You can close this panel - LegalNote keeps recording. A status pill stays at the bottom of the screen and will open Meeting to Matter when the call ends.
                 </span>
               </div>
             )}

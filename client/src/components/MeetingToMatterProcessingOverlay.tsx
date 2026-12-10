@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Check } from "lucide-react";
+import { creepingPercent } from "@shared/processingProgress";
 
 export type ProcessingStep = "saving" | "uploading" | "processing" | "complete";
 
@@ -24,9 +26,18 @@ export default function MeetingToMatterProcessingOverlay({
     { key: "processing", label: "Producing the attendance note" },
   ];
 
-  // Coarse share of this hand-off stage; the matter page then shows the
-  // server's own percentage and step for transcription and drafting.
-  const pct = done ? 100 : Math.round(((current + 0.5) / steps.length) * 100);
+  // Coarse share of this hand-off stage; the matter page then shows the server's own percentage.
+  // The figure keeps edging forward while a step runs, so a long upload never looks frozen at 50%
+  // and then jumps; it stays inside the step's share and never goes backwards.
+  const stepStartRef = useRef({ step: processingStep, at: Date.now() });
+  if (stepStartRef.current.step !== processingStep) stepStartRef.current = { step: processingStep, at: Date.now() };
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (done) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [done]);
+  const pct = done ? 100 : creepingPercent(Math.max(0, current), steps.length, now - stepStartRef.current.at, 30000);
 
   return (
     <div className="py-6" data-testid="processing-overlay">
@@ -60,7 +71,7 @@ export default function MeetingToMatterProcessingOverlay({
           aria-label="Meeting to Matter progress"
         >
           <div
-            className="h-full rounded-full bg-[linear-gradient(90deg,#7A5522,#B08A45_40%,#E2C27E_60%,#B08A45_80%)] transition-all duration-700"
+            className="h-full rounded-full bg-[linear-gradient(90deg,#7A5522,#B08A45_40%,#E2C27E_60%,#B08A45_80%)] transition-all duration-1000 ease-linear"
             style={{ width: `${pct}%` }}
           />
         </div>

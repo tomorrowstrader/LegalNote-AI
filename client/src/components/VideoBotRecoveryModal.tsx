@@ -19,6 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLiveBotSessionOptional } from "@/contexts/LiveBotSessionContext";
 import type { AssignableRecording, SuggestedMatter } from "@shared/assignableRecording";
 import { UnassignedRecordingQueue } from "@/components/UnassignedRecordingQueue";
+import { botStillInMeeting, needsRecoveryPrompt } from "@shared/videoBotRecovery";
 
 export interface IncompleteVideoImport {
   importId: string;
@@ -217,7 +218,9 @@ export function VideoBotRecoveryModal({ open, onOpenChange }: VideoBotRecoveryMo
   const otherImports = useMemo(
     () =>
       filterUndismissed(
-        imports.filter((i) => i.status !== "awaiting_assignment" && i.importId !== activeSessionImportId),
+        imports.filter(
+          (i) => i.status !== "awaiting_assignment" && i.importId !== activeSessionImportId && needsRecoveryPrompt(i),
+        ),
       ),
     [imports, activeSessionImportId],
   );
@@ -321,7 +324,7 @@ export function VideoBotRecoveryModal({ open, onOpenChange }: VideoBotRecoveryMo
       toast({
         title: botStillLive ? "Resumed live meeting" : "Continuing video call recording",
         description: botStillLive
-          ? "Watch the status pill in the bottom-right. Meeting to Matter will open when the call ends."
+          ? "Watch the status pill at the bottom of the screen. Meeting to Matter will open when the call ends."
           : "LegalNote is producing (or resuming) your attendance note.",
         duration: 6000,
       });
@@ -480,7 +483,23 @@ export function useVideoBotRecovery(enabled: boolean = true) {
         const activeId = liveBotSession?.session?.importId;
         const rest = list.filter((i) => i.importId !== activeId);
         const assignment = rest.filter((i) => i.status === "awaiting_assignment");
-        const others = filterUndismissed(rest.filter((i) => i.status !== "awaiting_assignment"));
+        // LegalNote still in the call (the page was reloaded, or the phone came back from the meeting
+        // app): pick the live meeting back up quietly instead of asking about it.
+        const stillLive = rest.find((i) => botStillInMeeting(i) && !!i.botId);
+        if (stillLive && liveBotSession && !activeId) {
+          liveBotSession.startSession({
+            importId: stillLive.importId,
+            botId: stillLive.botId,
+            caseId: stillLive.caseId,
+            caseTitle: stillLive.caseTitle,
+            meetingUrl: stillLive.meetingUrl,
+            consentMode: stillLive.consentMode === "in_meeting" ? "in_meeting" : "pre_confirmed",
+            startedAt: new Date(stillLive.createdAt).getTime(),
+          });
+        }
+        const others = filterUndismissed(
+          rest.filter((i) => i.status !== "awaiting_assignment" && needsRecoveryPrompt(i)),
+        );
         const showAssignment = assignment.length > 0 && !isAssignmentQueueSnoozed();
 
         if (showAssignment || others.length > 0) {

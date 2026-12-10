@@ -139,7 +139,7 @@ export function ShareFlagCorrection({
                 data-testid="input-correction-quote"
               />
               <p className="text-[11px] text-muted-foreground">
-                Tip: highlight the passage in the note, then open this form — the quote fills in automatically.
+                Tip: highlight the passage in the note, then open this form - the quote fills in automatically.
               </p>
             </div>
 

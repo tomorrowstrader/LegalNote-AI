@@ -192,7 +192,7 @@ export default function Dashboard() {
     }
     const evidenceComplete = productivityStats.evidenceCompletePercent ?? 100;
     if (evidenceComplete < 100) {
-      return `${evidenceComplete}% of cases are fully protected`;
+      return `${evidenceComplete}% of matters are fully protected`;
     }
     return "All caught up today";
   }, [productivityStats, attentionStats]);
@@ -457,11 +457,13 @@ export default function Dashboard() {
               </p>
             )}
           </div>
-          <div className="flex flex-col items-end gap-2.5 flex-shrink-0">
-            <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {/* Phones: Capture full width on top, the two meeting buttons side by side under it. */}
+          <div className="flex w-full flex-col items-stretch gap-2.5 lg:w-auto lg:flex-shrink-0 lg:items-end">
+            <div className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-wrap lg:items-center lg:justify-end">
               <Button
                 variant="secondary"
                 onClick={() => setLocation('/capture?mode=join')}
+                className="min-w-0"
                 data-testid="button-join-meeting-dashboard"
               >
                 <Video className="w-4 h-4" />
@@ -470,6 +472,7 @@ export default function Dashboard() {
               <Button
                 variant="secondary"
                 onClick={() => setLocation('/capture?mode=phone')}
+                className="min-w-0"
                 data-testid="button-log-call-dashboard"
               >
                 <Phone className="w-4 h-4" />
@@ -477,7 +480,7 @@ export default function Dashboard() {
               </Button>
               <Button
                 onClick={() => setLocation('/capture')}
-                className="gap-2.5"
+                className="col-span-2 row-start-1 gap-2.5 lg:col-span-1 lg:row-start-auto"
                 data-testid="button-capture"
               >
                 <span className="ln-orb" aria-hidden="true" />
@@ -606,7 +609,7 @@ export default function Dashboard() {
                 type="button"
                 onClick={() => revealAttention(needsAttention.awaitingReviewLong, "review")}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 hover-elevate"
-                aria-label={`Show ${needsAttention.awaitingReviewLong.length} ${needsAttention.awaitingReviewLong.length === 1 ? "matter" : "matters"} awaiting review in the case list`}
+                aria-label={`Show ${needsAttention.awaitingReviewLong.length} ${needsAttention.awaitingReviewLong.length === 1 ? "matter" : "matters"} awaiting review in the matter list`}
                 data-testid="attention-review"
               >
                 <Clock className="w-3.5 h-3.5" />

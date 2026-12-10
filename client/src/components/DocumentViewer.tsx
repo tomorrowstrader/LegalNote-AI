@@ -943,7 +943,8 @@ function readableNoteBand(): { top: number; bottom: number } {
     const scroller = findScrollableAncestors(chrome)[0];
     const scrollerTop = scroller ? scroller.getBoundingClientRect().top : 0;
     const chromeHeight = chrome.getBoundingClientRect().height;
-    top = scrollerTop + (chromeHeight > 40 ? chromeHeight : 168) + 16;
+    const pinned = getComputedStyle(chrome).position === "sticky";
+    top = scrollerTop + (pinned ? (chromeHeight > 40 ? chromeHeight : 168) : 0) + 16;
   }
   const mobileNav = window.matchMedia("(max-width: 1023px)").matches ? 76 : 20;
   return { top, bottom: Math.max(top + 96, window.innerHeight - mobileNav) };
@@ -3878,7 +3879,9 @@ export default function DocumentViewer({
     headerObserver.current?.disconnect();
     headerObserver.current = null;
     if (!element) return;
-    const measure = () => setHeaderHeight(element.getBoundingClientRect().height);
+    // Not pinned (phones): nothing sits above the editing toolbar, so it sticks at the top.
+    const measure = () =>
+      setHeaderHeight(getComputedStyle(element).position === "sticky" ? element.getBoundingClientRect().height : 0);
     measure();
     headerObserver.current = new ResizeObserver(measure);
     headerObserver.current.observe(element);
@@ -3944,7 +3947,8 @@ export default function DocumentViewer({
         </div>
       )}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 max-w-full">
-        <div ref={stickyHeaderRef} data-doc-sticky-chrome="" className={`sticky top-0 z-40 pt-1 pb-3 ${focusMode ? 'print:hidden' : ''}`}>
+        {/* Phones: the panel scrolls away with the page, so the note gets the whole screen to read. */}
+        <div ref={stickyHeaderRef} data-doc-sticky-chrome="" className={`relative lg:sticky lg:top-0 z-40 pt-1 pb-3 ${focusMode ? 'print:hidden' : ''}`}>
           <div className="rounded-2xl border border-border/60 bg-card/95 backdrop-blur-sm shadow-sm px-4 pt-4 pb-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
             <div>

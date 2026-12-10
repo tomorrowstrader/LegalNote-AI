@@ -128,9 +128,10 @@ export function legalNoteEmailWordmarkUrl(): string {
  * Uses the same white-on-black wordmark as the website (quill-in-N, all-white type).
  */
 export function legalNoteTextLogoHtml(): string {
-  const wordmarkSrc = legalNoteEmailWordmarkUrl();
+  // Cream band with the dark wordmark, matching the app's light look.
+  const wordmarkSrc = legalNoteEmailWordmarkLightUrl();
   return `
-    <div style="margin:0 auto;text-align:center;line-height:1;background-color:#0a0a0a;">
+    <div style="margin:0 auto;text-align:center;line-height:1;background-color:#FBF8F3;">
       <img
         src="${wordmarkSrc}"
         alt="LegalNote"
@@ -138,7 +139,7 @@ export function legalNoteTextLogoHtml(): string {
         height="62"
         style="display:block;margin:0 auto;width:200px;max-width:100%;height:auto;border:0;outline:none;"
       />
-      <span style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:10px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#a3a3a3 !important;-webkit-text-fill-color:#a3a3a3 !important;display:block;margin-top:8px;">
+      <span style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:10px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#8a7d72 !important;-webkit-text-fill-color:#8a7d72 !important;display:block;margin-top:8px;">
         Meeting to Matter
       </span>
     </div>
@@ -148,7 +149,7 @@ export function legalNoteTextLogoHtml(): string {
 /** Full-width brand header for div-based email layouts. */
 export function legalNoteBrandHeaderHtml(): string {
   return `
-    <div style="text-align:center;padding:28px 24px 24px;background-color:#0a0a0a;border-bottom:1px solid #1f1f1f;">
+    <div style="text-align:center;padding:28px 24px 24px;background-color:#FBF8F3;border-bottom:1px solid #E8DFD0;">
       ${legalNoteTextLogoHtml()}
     </div>
   `;
@@ -158,7 +159,7 @@ export function legalNoteBrandHeaderHtml(): string {
 export function legalNoteBrandHeaderTableRow(): string {
   return `
     <tr>
-      <td align="center" style="background-color:#0a0a0a;padding:28px 24px 24px;border-bottom:1px solid #1f1f1f;">
+      <td align="center" style="background-color:#FBF8F3;padding:28px 24px 24px;border-bottom:1px solid #E8DFD0;">
         ${legalNoteTextLogoHtml()}
       </td>
     </tr>
@@ -228,7 +229,7 @@ export async function sendCaseEmail(params: SendCaseEmailParams): Promise<{ succ
   const shareUrl = `${baseUrl}/share/${shareLinkId}`;
 
   const defaultMessage =
-    'You have received a secure document. Use the button below to continue — SMS verification may be required before you can view it.';
+    'You have received a secure document. Use the button below to continue. SMS verification may be required before you can view it.';
 
   const escapeHtml = (value: string) =>
     value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -249,15 +250,15 @@ export async function sendCaseEmail(params: SendCaseEmailParams): Promise<{ succ
       ${legalNoteEmailHeadTags()}
       <title>Secure document access</title>
     </head>
-    <body style="margin:0;padding:0;background-color:#f3f3f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f3f3;">
+    <body style="margin:0;padding:0;background-color:#FBF8F3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FBF8F3;">
         <tr>
           <td align="center" style="padding:0;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;">
               ${firmBrandedEmailHeaderTableRow({ firmName: firmProfile?.firmName, logoUrl: firmProfile?.logoUrl })}
-              <!-- Light top band with firm name only (logo omitted — often broken / clipped in clients) -->
+              <!-- Light top band with firm name only (logo omitted - often broken / clipped in clients) -->
               <tr>
-                <td align="center" style="background-color:#f3f3f3;padding:40px 24px 56px;">
+                <td align="center" style="background-color:#FBF8F3;padding:40px 24px 56px;">
                   ${safeFirmName ? `
                     <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:400;line-height:1.3;color:#1a1a1a;text-align:center;">
                       ${safeFirmName}
@@ -268,8 +269,8 @@ export async function sendCaseEmail(params: SendCaseEmailParams): Promise<{ succ
 
               <!-- Black lower band; white card overlaps via negative margin -->
               <tr>
-                <td align="center" style="background-color:#000000;padding:0 20px 48px;">
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:-40px auto 0;background-color:#ffffff;border-radius:16px;">
+                <td align="center" style="background-color:#FBF8F3;padding:0 20px 48px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:-24px auto 0;background-color:#ffffff;border:1px solid #E8DFD0;border-radius:20px;">
                     <tr>
                       <td style="padding:40px 32px 36px;text-align:center;">
                         <div style="width:56px;height:56px;margin:0 auto 24px;border-radius:50%;background:linear-gradient(145deg,#f0e6dc 0%,#d4a574 55%,${LEGALNOTE_BRAND_ACCENT} 100%);line-height:56px;font-size:26px;color:#ffffff;">✓</div>
@@ -295,10 +296,9 @@ export async function sendCaseEmail(params: SendCaseEmailParams): Promise<{ succ
                         <!-- Black CTA with copper accent (email-safe table button) -->
                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
                           <tr>
-                            <td align="center" style="background-color:#000000;border-radius:8px;">
-                              <a href="${shareUrl}" style="display:block;padding:16px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.06em;text-decoration:none;color:#ffffff;text-transform:uppercase;">
-                                View Secure Document
-                                <span style="display:inline-block;margin-left:12px;padding-left:12px;border-left:2px solid ${LEGALNOTE_BRAND_ACCENT};line-height:1;">↓</span>
+                            <td align="center" style="background-color:#2E221B;background-image:linear-gradient(180deg,#3A2B21,#2E221B);border-radius:999px;">
+                              <a href="${shareUrl}" style="display:block;padding:16px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;text-decoration:none;color:#F1DDB0;">
+                                View secure document
                               </a>
                             </td>
                           </tr>
@@ -494,11 +494,12 @@ export async function sendRecordingConfirmationEmail(params: SendRecordingConfir
         }
         .cta-button {
           display: inline-block;
-          background-color: #000;
-          color: #fff;
+          background: #2E221B;
+          background-image: linear-gradient(180deg,#3A2B21,#2E221B);
+          color: #F1DDB0 !important;
           padding: 14px 35px;
           text-decoration: none;
-          border-radius: 6px;
+          border-radius: 999px;
           font-weight: bold;
           margin: 20px 0;
         }
@@ -708,8 +709,8 @@ export function buildPreConsentEmailHtml(params: SendPreConsentEmailParams): str
                         </p>
                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px auto 0;">
                           <tr>
-                            <td align="center" style="background-color:#141414;border-radius:8px;">
-                              <a href="${escapeHtmlPlain(consentUrl)}" style="display:block;padding:14px 24px;font-family:${sans};font-size:15px;font-weight:600;text-decoration:none;color:#ffffff;">
+                            <td align="center" style="background-color:#2E221B;background-image:linear-gradient(180deg,#3A2B21,#2E221B);border-radius:999px;">
+                              <a href="${escapeHtmlPlain(consentUrl)}" style="display:block;padding:14px 24px;font-family:${sans};font-size:15px;font-weight:600;text-decoration:none;color:#F1DDB0;">
                                 Review and respond
                               </a>
                             </td>
@@ -822,22 +823,22 @@ export async function sendMeetingBookingProposalEmail(params: {
       ${legalNoteEmailHeadTags()}
       <title>Choose a meeting time</title>
     </head>
-    <body style="margin:0;padding:0;background-color:#f3f3f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f3f3;">
+    <body style="margin:0;padding:0;background-color:#FBF8F3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FBF8F3;">
         <tr>
           <td align="center" style="padding:0;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;">
               ${firmBrandedEmailHeaderTableRow({ firmName: firmName || organiserName, logoUrl: firmLogoUrl })}
               <tr>
-                <td align="center" style="background-color:#f3f3f3;padding:36px 24px 48px;">
+                <td align="center" style="background-color:#FBF8F3;padding:36px 24px 48px;">
                   <p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:400;line-height:1.3;color:#1a1a1a;">
                     Choose a meeting time
                   </p>
                 </td>
               </tr>
               <tr>
-                <td align="center" style="background-color:#000000;padding:0 20px 48px;">
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:-36px auto 0;background-color:#ffffff;border-radius:16px;">
+                <td align="center" style="background-color:#FBF8F3;padding:0 20px 48px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:-36px auto 0;background-color:#ffffff;border:1px solid #E8DFD0;border-radius:20px;">
                     <tr>
                       <td style="padding:40px 32px 36px;text-align:left;">
                         <p style="margin:0 0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1a1a1a;">
@@ -851,10 +852,9 @@ export async function sendMeetingBookingProposalEmail(params: {
                         </ul>
                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
                           <tr>
-                            <td align="center" style="background-color:#000000;border-radius:8px;">
-                              <a href="${escapeHtmlPlain(bookingUrl)}" style="display:block;padding:16px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.06em;text-decoration:none;color:#ffffff;text-transform:uppercase;">
+                            <td align="center" style="background-color:#2E221B;background-image:linear-gradient(180deg,#3A2B21,#2E221B);border-radius:999px;">
+                              <a href="${escapeHtmlPlain(bookingUrl)}" style="display:block;padding:16px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;text-decoration:none;color:#F1DDB0;">
                                 Select a time
-                                <span style="display:inline-block;margin-left:12px;padding-left:12px;border-left:2px solid ${LEGALNOTE_BRAND_ACCENT};line-height:1;">→</span>
                               </a>
                             </td>
                           </tr>
@@ -868,7 +868,7 @@ export async function sendMeetingBookingProposalEmail(params: {
                   </table>
                   <p style="margin:28px 20px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:11px;line-height:1.5;color:#999999;text-align:center;">
                     If none of these times work, open the link and let them know.
-                    <br><br>Sent via LegalNote — Meeting to Matter.
+                    <br><br>Sent via LegalNote - Meeting to Matter.
                   </p>
                 </td>
               </tr>
@@ -951,22 +951,22 @@ export async function sendMeetingBookingProposalUpdatedEmail(params: {
       ${legalNoteEmailHeadTags()}
       <title>Updated meeting times</title>
     </head>
-    <body style="margin:0;padding:0;background-color:#f3f3f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f3f3;">
+    <body style="margin:0;padding:0;background-color:#FBF8F3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FBF8F3;">
         <tr>
           <td align="center" style="padding:0;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;">
               ${firmBrandedEmailHeaderTableRow({ firmName: firmName || organiserName, logoUrl: firmLogoUrl })}
               <tr>
-                <td align="center" style="background-color:#f3f3f3;padding:36px 24px 48px;">
+                <td align="center" style="background-color:#FBF8F3;padding:36px 24px 48px;">
                   <p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:400;line-height:1.3;color:#1a1a1a;">
                     Updated meeting times
                   </p>
                 </td>
               </tr>
               <tr>
-                <td align="center" style="background-color:#000000;padding:0 20px 48px;">
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:-36px auto 0;background-color:#ffffff;border-radius:16px;">
+                <td align="center" style="background-color:#FBF8F3;padding:0 20px 48px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:-36px auto 0;background-color:#ffffff;border:1px solid #E8DFD0;border-radius:20px;">
                     <tr>
                       <td style="padding:40px 32px 36px;text-align:left;">
                         <p style="margin:0 0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1a1a1a;">
@@ -983,10 +983,9 @@ export async function sendMeetingBookingProposalUpdatedEmail(params: {
                         </ul>
                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
                           <tr>
-                            <td align="center" style="background-color:#000000;border-radius:8px;">
-                              <a href="${escapeHtmlPlain(bookingUrl)}" style="display:block;padding:16px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.06em;text-decoration:none;color:#ffffff;text-transform:uppercase;">
+                            <td align="center" style="background-color:#2E221B;background-image:linear-gradient(180deg,#3A2B21,#2E221B);border-radius:999px;">
+                              <a href="${escapeHtmlPlain(bookingUrl)}" style="display:block;padding:16px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;text-decoration:none;color:#F1DDB0;">
                                 View updated times
-                                <span style="display:inline-block;margin-left:12px;padding-left:12px;border-left:2px solid ${LEGALNOTE_BRAND_ACCENT};line-height:1;">→</span>
                               </a>
                             </td>
                           </tr>
@@ -1000,7 +999,7 @@ export async function sendMeetingBookingProposalUpdatedEmail(params: {
                   </table>
                   <p style="margin:28px 20px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:11px;line-height:1.5;color:#999999;text-align:center;">
                     If none of these times work, open the link and let them know.
-                    <br><br>Sent via LegalNote — Meeting to Matter.
+                    <br><br>Sent via LegalNote - Meeting to Matter.
                   </p>
                 </td>
               </tr>
@@ -1090,7 +1089,7 @@ export async function sendMeetingBookingResponseNotification(params: {
     ? `Guest email added: ${meetingTitle}`
     : isBooked
       ? `Meeting booked: ${meetingTitle}`
-      : `Booking response: none of the times worked — ${meetingTitle}`;
+      : `Booking response: none of the times worked - ${meetingTitle}`;
 
   const messageSection = clientMessage
     ? `
@@ -1198,7 +1197,7 @@ export async function sendBrandedClientNoticeEmail(params: {
           <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:400;color:#3d3028;">${escapeHtmlPlain(heading)}</h1>
           <div style="font-size:15px;line-height:1.55;color:#333333;">${messageHtml}</div>
           <hr style="margin:32px 0;border:none;border-top:1px solid #e8e4df;">
-          <p style="margin:0;font-size:12px;color:#8a7d72;">Sent via LegalNote — Meeting to Matter.</p>
+          <p style="margin:0;font-size:12px;color:#8a7d72;">Sent via LegalNote - Meeting to Matter.</p>
         </div>
       </div>
     </body>
@@ -1393,11 +1392,12 @@ export async function sendWaitlistConfirmationEmail(to: string, firstName: strin
         }
         .cta-button {
           display: inline-block;
-          background: #c97d4d;
-          color: white;
+          background: #2E221B;
+          background-image: linear-gradient(180deg,#3A2B21,#2E221B);
+          color: #F1DDB0 !important;
           padding: 12px 24px;
           text-decoration: none;
-          border-radius: 6px;
+          border-radius: 999px;
           font-weight: 600;
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         }
@@ -1446,7 +1446,7 @@ export async function sendWaitlistConfirmationEmail(to: string, firstName: strin
         
           <div class="footer">
             <p>You received this email because you registered for early access to LegalNote.</p>
-            <p>LegalNote\u2122 \u2014 Compliance-first legal documentation</p>
+            <p>LegalNote\u2122 - Compliance-first legal documentation</p>
             <p>Registered Office: 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ</p>
           </div>
         </div>
@@ -1725,11 +1725,12 @@ export async function sendLeadMagnetEmail(
         }
         .cta-button {
           display: inline-block;
-          background: #b4523b;
-          color: #ffffff !important;
+          background: #2E221B;
+          background-image: linear-gradient(180deg,#3A2B21,#2E221B);
+          color: #F1DDB0 !important;
           padding: 14px 32px;
           text-decoration: none;
-          border-radius: 6px;
+          border-radius: 999px;
           font-weight: 500;
           margin: 20px 0;
         }
@@ -1893,7 +1894,7 @@ export async function sendAcknowledgementRequestEmail(
         .content { padding: 36px 40px; background: #fff; }
         .content h2 { font-size: 18px; margin: 0 0 8px; color: #1a1a2e; }
         .content p { margin: 0 0 16px; color: #555; font-size: 14px; }
-        .cta-btn { display: inline-block; background: #c0552a; color: #fff !important; padding: 14px 28px; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 15px; margin: 8px 0 24px; }
+        .cta-btn { display: inline-block; background: #2E221B; background-image: linear-gradient(180deg,#3A2B21,#2E221B); color: #F1DDB0 !important; padding: 14px 28px; border-radius: 999px; text-decoration: none; font-weight: 600; font-size: 15px; margin: 8px 0 24px; }
         .notice { background: #f8f6f3; border-left: 3px solid #c0552a; padding: 14px 18px; border-radius: 0 6px 6px 0; font-size: 13px; color: #555; margin: 24px 0 0; }
         .footer { padding: 20px 40px; background: #f5f5f5; font-size: 12px; color: #888; border-top: 1px solid #e8e8e8; }
         .url-fallback { word-break: break-all; color: #888; font-size: 12px; margin-top: 12px; }
@@ -1927,7 +1928,7 @@ export async function sendAcknowledgementRequestEmail(
     const result = await sendEmail({
       from: 'LegalNote <noreply@legalnote.ai>',
       to,
-      subject: `Action required: Please acknowledge your ${documentLabel} — ${caseTitle}`,
+      subject: `Action required: Please acknowledge your ${documentLabel} - ${caseTitle}`,
       html: emailHtml,
     });
 
@@ -1965,7 +1966,7 @@ export async function sendRiskDigestEmail(params: {
     </table>` : '';
 
   const upcomingSection = digest.upcomingUndertakings.length > 0 ? `
-    <h3 style="color:#d68910; margin:20px 0 10px;">Upcoming Undertakings — Next 7 Days (${digest.upcomingUndertakings.length})</h3>
+    <h3 style="color:#d68910; margin:20px 0 10px;">Upcoming Undertakings - Next 7 Days (${digest.upcomingUndertakings.length})</h3>
     <table style="width:100%; border-collapse:collapse;">
       ${digest.upcomingUndertakings.map(u => `
         <tr style="${rowStyle}">
@@ -1975,7 +1976,7 @@ export async function sendRiskDigestEmail(params: {
     </table>` : '';
 
   const amlSection = digest.highAmlCases.length > 0 ? `
-    <h3 style="color:#884ea0; margin:20px 0 10px;">High/Medium AML Risk — No Recent Review (${digest.highAmlCases.length})</h3>
+    <h3 style="color:#884ea0; margin:20px 0 10px;">High/Medium AML Risk - No Recent Review (${digest.highAmlCases.length})</h3>
     <table style="width:100%; border-collapse:collapse;">
       ${digest.highAmlCases.map(c => `
         <tr style="${rowStyle}">
@@ -2042,7 +2043,7 @@ export async function sendRiskDigestEmail(params: {
     const result = await sendEmail({
       from: 'LegalNote Compliance <noreply@legalnote.ai>',
       to,
-      subject: `Weekly Risk Digest — ${digest.totalIssues} item${digest.totalIssues !== 1 ? 's' : ''} — ${firmName}`,
+      subject: `Weekly Risk Digest - ${digest.totalIssues} item${digest.totalIssues !== 1 ? 's' : ''} - ${firmName}`,
       html: emailHtml,
     });
 
@@ -2102,7 +2103,7 @@ export async function sendInvitationEmail(params: SendInvitationEmailParams): Pr
         body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background: #f5f5f5; }
         .container { max-width: 600px; margin: 40px auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
         .body { padding: 32px; }
-        .cta-btn { display: inline-block; background: #c97d4d; color: #fff !important; text-decoration: none; padding: 14px 28px; border-radius: 6px; font-weight: 600; font-size: 15px; margin: 24px 0; }
+        .cta-btn { display: inline-block; background: #2E221B; background-image: linear-gradient(180deg,#3A2B21,#2E221B); color: #F1DDB0 !important; text-decoration: none; padding: 14px 28px; border-radius: 999px; font-weight: 600; font-size: 15px; margin: 24px 0; }
         .notice { background: #faf8f5; border-radius: 6px; padding: 16px; margin-top: 24px; font-size: 13px; color: #555; }
         .url-fallback { font-size: 12px; color: #888; word-break: break-all; margin-top: 16px; }
         .footer { padding: 20px 32px; background: #f8f8f8; border-top: 1px solid #eee; font-size: 12px; color: #999; text-align: center; }
@@ -2262,17 +2263,17 @@ export async function sendMeetingInviteConfirmationEmail(
           <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#4a3f35;">${intro}</p>
           <div style="background:#faf8f5;border:1px solid #e8e4df;border-radius:8px;padding:16px 18px;margin:0 0 24px;">
             <p style="margin:0 0 8px;font-size:15px;color:#3d3028;"><strong>${safeTitle}</strong></p>
-            <p style="margin:0;font-size:14px;color:#555555;">${escapeHtml(when)} (UK time)${endWhen ? ` – ${escapeHtml(endWhen)}` : ''}</p>
+            <p style="margin:0;font-size:14px;color:#555555;">${escapeHtml(when)} (UK time)${endWhen ? ` to ${escapeHtml(endWhen)}` : ''}</p>
             ${safePlatform ? `<p style="margin:8px 0 0;font-size:14px;color:#555555;">Platform: ${safePlatform}</p>` : ''}
           </div>
           <p style="margin:0 0 24px;">
-            <a href="${escapeHtml(safeJoinUrl)}" style="display:inline-block;background:#1e3a5f;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:600;font-size:15px;">
+            <a href="${escapeHtml(safeJoinUrl)}" style="display:inline-block;background:#2E221B;background-image:linear-gradient(180deg,#3A2B21,#2E221B);color:#F1DDB0;text-decoration:none;padding:12px 24px;border-radius:999px;font-weight:600;font-size:15px;">
               Join meeting${safePlatform ? ` (${safePlatform})` : ''}
             </a>
           </p>
           <p style="margin:0 0 8px;font-size:12px;color:#8a7d72;">If the button does not work, copy this link into your browser:</p>
           <p style="margin:0;font-size:12px;color:#555555;word-break:break-all;">
-            <a href="${escapeHtml(safeJoinUrl)}" style="color:#1e3a5f;">${escapeHtml(safeJoinUrl)}</a>
+            <a href="${escapeHtml(safeJoinUrl)}" style="color:#6B4E2E;">${escapeHtml(safeJoinUrl)}</a>
           </p>
           <hr style="margin:32px 0;border:none;border-top:1px solid #e8e4df;">
           <p style="margin:0;font-size:12px;color:#8a7d72;">Sent via LegalNote - Meeting to Matter. A calendar invitation may also arrive from ${firmName?.trim() ? `${escapeHtml(firmName.trim())}'s` : "the organiser's"} calendar provider.</p>
@@ -2347,9 +2348,9 @@ export async function sendMeetingReminderEmail(
   const subject = `Meeting in ${minutesBefore} minutes: ${meetingTitle}`;
 
   const joinBlock = meetingUrl
-    ? `<p style="margin: 24px 0;"><a href="${escapeHtml(meetingUrl)}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:600;">Join meeting${safePlatform ? ` (${safePlatform})` : ''}</a></p>
+    ? `<p style="margin: 24px 0;"><a href="${escapeHtml(meetingUrl)}" style="display:inline-block;background:#2E221B;background-image:linear-gradient(180deg,#3A2B21,#2E221B);color:#F1DDB0;text-decoration:none;padding:12px 24px;border-radius:999px;font-weight:600;">Join meeting${safePlatform ? ` (${safePlatform})` : ''}</a></p>
        <p style="font-size:12px;color:#888;word-break:break-all;">${escapeHtml(meetingUrl)}</p>`
-    : `<p style="color:#666;">No meeting link is stored yet — open LegalNote to add or check the calendar invite.</p>`;
+    : `<p style="color:#666;">No meeting link is stored yet - open LegalNote to add or check the calendar invite.</p>`;
 
   const emailHtml = `
     <!DOCTYPE html>
@@ -2371,7 +2372,7 @@ export async function sendMeetingReminderEmail(
             ${safeCase ? `<p style="margin: 8px 0 0; color: #555;">Matter: ${safeCase}</p>` : ''}
           </div>
           ${joinBlock}
-          <p style="margin-top: 24px;"><a href="${baseUrl}/" style="color: #1e3a5f;">Open LegalNote dashboard</a></p>
+          <p style="margin-top: 24px;"><a href="${baseUrl}/" style="color: #6B4E2E;">Open LegalNote dashboard</a></p>
         </div>
         <div style="padding: 16px 32px; background: #f8f8f8; font-size: 12px; color: #999; text-align: center;">
           You received this because the meeting is synced in LegalNote Upcoming Meetings.
@@ -2413,16 +2414,16 @@ export function firmBrandedEmailHeaderHtml(params: {
     const safeName = escapeHtml(firmName);
     const safeLogo = escapeHtml(logoUrl);
     return `
-      <div style="text-align:center;padding:28px 24px 20px;background-color:#0a0a0a;border-bottom:1px solid #1f1f1f;">
+      <div style="text-align:center;padding:28px 24px 20px;background-color:#FBF8F3;border-bottom:1px solid #E8DFD0;">
         <img src="${safeLogo}" alt="${safeName}" width="160" height="48" style="display:block;margin:0 auto;max-width:160px;max-height:48px;height:auto;border:0;" />
-        <p style="margin:12px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;color:#e5e5e5 !important;">${safeName}</p>
+        <p style="margin:12px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;color:#6B5A4C !important;">${safeName}</p>
       </div>
     `;
   }
   if (firmName) {
     return `
-      <div style="text-align:center;padding:28px 24px 20px;background-color:#0a0a0a;border-bottom:1px solid #1f1f1f;">
-        <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:18px;font-weight:600;color:#ffffff !important;">${escapeHtml(firmName)}</p>
+      <div style="text-align:center;padding:28px 24px 20px;background-color:#FBF8F3;border-bottom:1px solid #E8DFD0;">
+        <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:18px;font-weight:600;color:#2E221B !important;">${escapeHtml(firmName)}</p>
       </div>
     `;
   }
@@ -2441,9 +2442,9 @@ export function firmBrandedEmailHeaderTableRow(params: {
     const safeLogo = escapeHtml(logoUrl);
     return `
       <tr>
-        <td align="center" style="background-color:#0a0a0a;padding:28px 24px 20px;border-bottom:1px solid #1f1f1f;">
+        <td align="center" style="background-color:#FBF8F3;padding:28px 24px 20px;border-bottom:1px solid #E8DFD0;">
           <img src="${safeLogo}" alt="${safeName}" width="160" height="48" style="display:block;margin:0 auto;max-width:160px;max-height:48px;height:auto;border:0;" />
-          <p style="margin:12px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;color:#e5e5e5 !important;">${safeName}</p>
+          <p style="margin:12px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;color:#6B5A4C !important;">${safeName}</p>
         </td>
       </tr>
     `;
@@ -2451,8 +2452,8 @@ export function firmBrandedEmailHeaderTableRow(params: {
   if (firmName) {
     return `
       <tr>
-        <td align="center" style="background-color:#0a0a0a;padding:28px 24px 20px;border-bottom:1px solid #1f1f1f;">
-          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:18px;font-weight:600;color:#ffffff !important;">${escapeHtml(firmName)}</p>
+        <td align="center" style="background-color:#FBF8F3;padding:28px 24px 20px;border-bottom:1px solid #E8DFD0;">
+          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:18px;font-weight:600;color:#2E221B !important;">${escapeHtml(firmName)}</p>
         </td>
       </tr>
     `;
@@ -2522,7 +2523,7 @@ export async function sendClientMeetingReminderEmail(
             <p style="margin: 0 0 8px;"><strong>${safeTitle}</strong></p>
             <p style="margin: 0; color: #555;">${escapeHtml(when)} (UK time)</p>
           </div>
-          <p style="margin: 24px 0;"><a href="${escapeHtml(meetingUrl)}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:14px 28px;border-radius:6px;font-weight:600;font-size:16px;">${joinLabel}${safePlatform ? ` (${safePlatform})` : ''}</a></p>
+          <p style="margin: 24px 0;"><a href="${escapeHtml(meetingUrl)}" style="display:inline-block;background:#2E221B;background-image:linear-gradient(180deg,#3A2B21,#2E221B);color:#F1DDB0;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:600;font-size:16px;">${joinLabel}${safePlatform ? ` (${safePlatform})` : ''}</a></p>
           <p style="font-size:12px;color:#888;word-break:break-all;">${escapeHtml(meetingUrl)}</p>
         </div>
         <div style="padding: 16px 32px; background: #f8f8f8; font-size: 12px; color: #999; text-align: center;">
@@ -2687,7 +2688,7 @@ export function wrapLegalNoteBrandedEmail(opts: {
         </div>
         <div class="footer" style="padding:0 32px 32px;">
           <p>${opts.footerNote}</p>
-          <p>LegalNote\u2122 \u2014 Compliance-first legal documentation</p>
+          <p>LegalNote\u2122 - Compliance-first legal documentation</p>
           <p>LegalNote Technologies Ltd &bull; <a href="https://legalnote.ai" style="color:#8a7d72;">legalnote.ai</a></p>
           <p>Registered Office: 71-75 Shelton Street, Covent Garden, London, WC2H 9JQ</p>
         </div>
@@ -2726,7 +2727,7 @@ export async function sendDpaAcceptanceInviteEmail(params: {
 
   const emailHtml = wrapLegalNoteBrandedEmail({
     eyebrow: "Agreement acceptance",
-    footerNote: `This email was sent to ${safeTo}. For questions about acceptance, contact support@legalnote.ai — no reply is required.`,
+    footerNote: `This email was sent to ${safeTo}. For questions about acceptance, contact support@legalnote.ai - no reply is required.`,
     bodyHtml: `
       <h2>Review and accept LegalNote agreements</h2>
       <p>${greeting}</p>
@@ -2739,7 +2740,7 @@ export async function sendDpaAcceptanceInviteEmail(params: {
         <p style="margin:0 0 8px"><strong>Evaluation period:</strong> ${params.evaluationPeriodDays} days (from configuration date)</p>
         <p style="margin:0"><strong>Fee earners:</strong> up to ${params.feeEarnerCount}</p>
       </div>
-      <p>Use the link below to review both agreements and submit your firm details. You will then receive a separate confirmation email to complete acceptance — that step verifies your email address.</p>
+      <p>Use the link below to review both agreements and submit your firm details. You will then receive a separate confirmation email to complete acceptance - that step verifies your email address.</p>
       <p style="text-align:center;margin:28px 0;">
         <a href="${params.acceptanceUrl}" class="cta-btn">Review agreements</a>
       </p>
@@ -2757,7 +2758,7 @@ export async function sendDpaAcceptanceInviteEmail(params: {
       from: "LegalNote\u2122 <noreply@legalnote.ai>",
       to: params.to,
       replyTo: "support@legalnote.ai",
-      subject: "LegalNote — review and accept agreements",
+      subject: "LegalNote - review and accept agreements",
       html: emailHtml,
     });
     if (!result.success) {
@@ -2888,7 +2889,7 @@ export async function sendLegalAgreementAcceptedEmail(params: {
       replyTo: 'legal@legalnote.ai',
       subject: isSubscription
         ? 'LegalNote: your accepted DPA and Subscription Agreement'
-        : 'LegalNote — Executed DPA and Evaluation Agreement acceptance',
+        : 'LegalNote - Executed DPA and Evaluation Agreement acceptance',
       html: emailHtml,
     });
     if (!result.success) {
@@ -2998,7 +2999,7 @@ export async function sendGovernedEvaluationLoginInviteEmail(params: {
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: params.to,
       replyTo: 'jazz.dennis@legalnote.ai',
-      subject: 'LegalNote evaluation — your account is ready',
+      subject: 'LegalNote evaluation - your account is ready',
       html: emailHtml,
     });
     if (!result.success) {
@@ -3024,7 +3025,7 @@ function governedEvaluationHelpSectionHtml(baseUrl: string): string {
   return `
       <div class="notice">
         <strong>Need help during your evaluation?</strong><br><br>
-        Once signed in, open <strong>Help &amp; Support</strong> from the main menu — on desktop it is under your profile menu; on mobile, use the bottom navigation.<br><br>
+        Once signed in, open <strong>Help &amp; Support</strong> from the main menu - on desktop it is under your profile menu; on mobile, use the bottom navigation.<br><br>
         From there you can raise a support ticket in a few steps: choose a category, describe what happened (voice dictation works well), attach screenshots if useful, and track status until it is resolved.
       </div>
       <p style="text-align:center;margin:20px 0 0;">
@@ -3094,7 +3095,7 @@ export async function sendGovernedEvaluationConfirmedEmail(params: {
         <p style="margin:0 0 8px"><strong>Evaluation ends:</strong> ${escapeHtmlEmail(formatEvaluationCalendarDate(params.evaluationEndsAt, "end"))}</p>
         <p style="margin:0"><strong>Sign-in email:</strong> ${safeTo}</p>
       </div>
-      <p>Your evaluation period runs from the <strong>configuration date</strong> shown above, in line with your Governed Evaluation Agreement. Your existing account, firm details, and any matters you have already set up are <strong>unchanged</strong> — no further onboarding is required.</p>
+      <p>Your evaluation period runs from the <strong>configuration date</strong> shown above, in line with your Governed Evaluation Agreement. Your existing account, firm details, and any matters you have already set up are <strong>unchanged</strong> - no further onboarding is required.</p>
       <p style="text-align:center;margin:28px 0 0;">
         <a href="${loginUrl}" class="cta-btn">Open LegalNote</a>
       </p>
@@ -3109,7 +3110,7 @@ export async function sendGovernedEvaluationConfirmedEmail(params: {
       from: "LegalNote\u2122 <noreply@legalnote.ai>",
       to: params.to,
       replyTo: "support@legalnote.ai",
-      subject: "LegalNote evaluation — your evaluation is configured",
+      subject: "LegalNote evaluation - your evaluation is configured",
       html: emailHtml,
     });
     if (!result.success) {
@@ -3160,7 +3161,7 @@ export async function sendGovernedEvaluationDatesUpdatedEmail(params: {
     bodyHtml: `
       <h2>Your evaluation schedule has been updated</h2>
       <p>The governed evaluation schedule for <strong>${safeFirm}</strong> has been updated.</p>
-      <p>Your existing LegalNote account, firm details, and any matters you have already set up are <strong>unchanged</strong>. No further onboarding is required — continue using the same sign-in email as before.</p>
+      <p>Your existing LegalNote account, firm details, and any matters you have already set up are <strong>unchanged</strong>. No further onboarding is required - continue using the same sign-in email as before.</p>
       <div class="meta">
         ${detailLines.join("\n        ")}
       </div>
@@ -3179,7 +3180,7 @@ export async function sendGovernedEvaluationDatesUpdatedEmail(params: {
       from: "LegalNote\u2122 <noreply@legalnote.ai>",
       to: params.to,
       replyTo: "support@legalnote.ai",
-      subject: "LegalNote evaluation — schedule update",
+      subject: "LegalNote evaluation - schedule update",
       html: emailHtml,
     });
     if (!result.success) {
@@ -3220,7 +3221,7 @@ export async function sendEvaluationSetupEmail(params: {
     bodyHtml: `
       <h2>Next step: configure your evaluation</h2>
       <p>Dear ${escapeHtmlEmail(params.signerName)},</p>
-      <p>Thank you — <strong>${escapeHtmlEmail(params.firmName)}</strong> has accepted LegalNote&apos;s Data Processing Agreement and Governed Evaluation Agreement.</p>
+      <p>Thank you - <strong>${escapeHtmlEmail(params.firmName)}</strong> has accepted LegalNote&apos;s Data Processing Agreement and Governed Evaluation Agreement.</p>
       <p>The evaluation period (<strong>${params.evaluationPeriodDays} days</strong>, up to <strong>${params.feeEarnerCount} fee earner${params.feeEarnerCount === 1 ? '' : 's'}</strong>) starts on the <strong>configuration date</strong>, not the acceptance date. We need a few operational details before we can configure the account and book your guided first-use session.</p>
       <p style="text-align:center;margin:28px 0;">
         <a href="${setupUrl}" class="cta-btn">Complete evaluation setup</a>
@@ -3239,7 +3240,7 @@ export async function sendEvaluationSetupEmail(params: {
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: params.to,
       replyTo: 'jazz.dennis@legalnote.ai',
-      subject: 'LegalNote evaluation — setup details needed',
+      subject: 'LegalNote evaluation - setup details needed',
       html: emailHtml,
     });
     if (!result.success) {
@@ -3270,7 +3271,7 @@ export async function sendEvaluationSetupSubmittedAdminEmail(params: {
   preferredGoLive: string;
 }): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const emailHtml = wrapLegalNoteBrandedEmail({
-    eyebrow: 'Admin — evaluation setup received',
+    eyebrow: 'Admin - evaluation setup received',
     footerNote: 'Internal notification.',
     bodyHtml: `
       <h2>Setup submitted</h2>
@@ -3293,7 +3294,7 @@ export async function sendEvaluationSetupSubmittedAdminEmail(params: {
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: 'support@legalnote.ai',
       replyTo: params.onboardingOwnerEmail,
-      subject: `Evaluation setup received — ${params.firmName}`,
+      subject: `Evaluation setup received - ${params.firmName}`,
       html: emailHtml,
     });
     if (!result.success) {
@@ -3325,7 +3326,7 @@ export async function sendSupportTicketAdminNotification(params: {
     eyebrow: 'Support ticket',
     footerNote: 'LegalNote support queue.',
     bodyHtml: `
-      <h2>${escapeHtmlEmail(params.ticket.ticketRef)} — ${escapeHtmlEmail(severityLabel)}</h2>
+      <h2>${escapeHtmlEmail(params.ticket.ticketRef)} - ${escapeHtmlEmail(severityLabel)}</h2>
       <p><strong>${escapeHtmlEmail(params.ticket.title)}</strong></p>
       <div class="meta">
         <p style="margin:0 0 8px"><strong>From:</strong> ${escapeHtmlEmail(params.userName || 'User')} &lt;${escapeHtmlEmail(params.userEmail || 'unknown')}&gt;</p>
@@ -3375,7 +3376,7 @@ export async function sendSupportTicketReceivedEmail(params: {
     return await sendEmail({
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: params.userEmail,
-      subject: `Support request received — ${params.ticket.ticketRef}`,
+      subject: `Support request received - ${params.ticket.ticketRef}`,
       html: emailHtml,
     });
   } catch (error: any) {
@@ -3466,7 +3467,7 @@ export async function sendSupportTicketStatusEmail(params: {
     return await sendEmail({
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: params.userEmail,
-      subject: `${params.ticket.ticketRef} — ${headline}`,
+      subject: `${params.ticket.ticketRef} - ${headline}`,
       html: emailHtml,
     });
   } catch (error: any) {
@@ -3489,7 +3490,7 @@ export async function sendDemoMatterShareEmail(params: {
 
   const emailHtml = wrapLegalNoteBrandedEmail({
     eyebrow: 'Shared with you',
-    footerNote: 'Sent via LegalNote — Meeting to Matter.',
+    footerNote: 'Sent via LegalNote - Meeting to Matter.',
     bodyHtml: `
       <p>Hello,</p>
       <p><strong>${safeSender}</strong> at <strong>${safeFirm}</strong> has shared access to a matter record via LegalNote.</p>
@@ -3525,7 +3526,7 @@ export async function sendDemoColleagueLinkEmail(params: {
 
   const emailHtml = wrapLegalNoteBrandedEmail({
     eyebrow: 'Recommended for your firm',
-    footerNote: 'Sent via LegalNote — Meeting to Matter.',
+    footerNote: 'Sent via LegalNote - Meeting to Matter.',
     bodyHtml: `
       <p>Hello,</p>
       <p><strong>${safeSender}</strong> from <strong>${safeFirm}</strong> sent you this because they believe LegalNote is relevant to your firm's compliance obligations.</p>
@@ -3609,7 +3610,7 @@ export async function sendBoutiqueInvoiceRequestEmail(params: {
         ${params.promotionCode ? `<p style="margin:0 0 8px"><strong>Promotion code:</strong> ${escapeHtmlEmail(params.promotionCode)}</p>` : ''}
       </div>
       ${params.notes ? `<p><strong>Notes:</strong></p><p style="white-space:pre-wrap">${escapeHtmlEmail(params.notes)}</p>` : ''}
-      <p>Please raise a Stripe invoice (or offline invoice) and mark the firm as paid once settled — or reply to the requester with next steps.</p>
+      <p>Please raise a Stripe invoice (or offline invoice) and mark the firm as paid once settled - or reply to the requester with next steps.</p>
     `,
   });
 
@@ -3618,7 +3619,7 @@ export async function sendBoutiqueInvoiceRequestEmail(params: {
       from: 'LegalNote\u2122 <noreply@legalnote.ai>',
       to: ['jazz.dennis@legalnote.ai', 'support@legalnote.ai'],
       replyTo: params.requesterEmail,
-      subject: `Invoice request — ${params.firmName} (${params.seatQuantity} × Boutique)`,
+      subject: `Invoice request - ${params.firmName} (${params.seatQuantity} × Boutique)`,
       html: emailHtml,
     });
   } catch (error: any) {

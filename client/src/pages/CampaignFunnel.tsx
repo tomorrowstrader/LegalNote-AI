@@ -233,7 +233,7 @@ export default function CampaignFunnel() {
           </motion.div>
 
           <motion.p variants={fadeUp} custom={4} className="mt-6 text-xs text-muted-foreground">
-            For UK firms turning £750k–£1.5m · 30-day governed evaluation · No annual commitment
+            For UK firms turning £750k to £1.5m · 30-day governed evaluation · No annual commitment
           </motion.p>
         </motion.div>
 

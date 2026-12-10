@@ -108,7 +108,7 @@ export default function CaseDetailDrawer({ caseItem, open, onOpenChange }: CaseD
       : "Instructed";
 
   const attendanceNoteLabel = (() => {
-    if (!summary) return "—";
+    if (!summary) return "-";
     const { status, total, approved } = summary.attendanceNote;
     if (status === "none") return "Not yet produced";
     if (status === "approved") return total > 1 ? `All ${total} approved` : "Approved";
@@ -121,7 +121,7 @@ export default function CaseDetailDrawer({ caseItem, open, onOpenChange }: CaseD
   const audioExpiresSoon = !caseItem.litigationHold && audioDaysLeft !== null && audioDaysLeft <= 1;
   const audioLabel = (() => {
     if (caseItem.litigationHold) return "Kept: litigation hold";
-    if (!summary) return "—";
+    if (!summary) return "-";
     if (!summary.audio.hasAudio) return "No audio";
     if (summary.audio.allDeleted) return "Deleted";
     if (summary.audio.expiresAt) {
@@ -302,7 +302,7 @@ export default function CaseDetailDrawer({ caseItem, open, onOpenChange }: CaseD
                     ? summary.openActionItems === 0
                       ? "None open"
                       : `${summary.openActionItems} open`
-                    : "—"
+                    : "-"
                 }
               />
               <SummaryFact
