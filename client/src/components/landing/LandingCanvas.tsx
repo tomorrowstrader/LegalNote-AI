@@ -208,7 +208,11 @@ export function LandingCanvas({ v }: { v: Record<string, any> }) {
               <h2 className="disp" style={{ margin: "0", fontSize: "42px", lineHeight: "1.1", color: "var(--lv-2E221B,#2E221B)", fontWeight: "400" }}>Built for <em className="gilt">privileged conversations.</em></h2>
               <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "18px", fontFamily: "'Inter Tight',sans-serif", marginTop: "2px" }}>
                 <span className="cap">Works with the tools you already use</span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "7px" }}>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 23 23">
+                    <path fill="#F25022" d="M1 1h10v10H1z" /><path fill="#7FBA00" d="M12 1h10v10H12z" />
+                    <path fill="#00A4EF" d="M1 12h10v10H1z" /><path fill="#FFB900" d="M12 12h10v10H12z" />
+                  </svg>
                   <span style={{ fontSize: "15px", fontWeight: "500", color: "var(--lv-2E221B,#2E221B)", letterSpacing: "-0.005em" }}>Microsoft 365</span>
                 </span>
                 <span aria-hidden="true" style={{ width: "4px", height: "4px", borderRadius: "50%", background: "rgba(176,138,69,0.6)" }}>

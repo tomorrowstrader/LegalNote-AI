@@ -1,8 +1,16 @@
 /* The home page below 1024px wide. Same words and look as the desktop canvas, stacked for a phone,
  * with the screen loop, residency map and comparison redrawn for a phone in LandingMobileParts. */
 import { useEffect, useState } from "react";
-import { QUOTES, PRICE_FEATURES, RS_STEP_TEXT } from "./landingData";
-import { MomentsPlayer, ResidencyMapLoop, CompareMobile } from "./LandingMobileParts";
+import { PRICE_FEATURES, RS_STEP_TEXT } from "./landingData";
+import { MomentsPlayer, MomentsList, MeetingWave, ResidencyMapLoop, CompareMobile } from "./LandingMobileParts";
+
+/** The Microsoft four-square mark, beside the words Microsoft 365. */
+const MicrosoftMark = () => (
+  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 23 23">
+    <path fill="#F25022" d="M1 1h10v10H1z" /><path fill="#7FBA00" d="M12 1h10v10H12z" />
+    <path fill="#00A4EF" d="M1 12h10v10H1z" /><path fill="#FFB900" d="M12 12h10v10H12z" />
+  </svg>
+);
 
 const Arrow = () => (
   <span className="orb">
@@ -68,9 +76,7 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
           <a href={v.startHref} data-nav="start" className="cta">Get started<Arrow /></a>
           <a href="#how" data-nav="how" className="lm-ghost">See how it works</a>
         </div>
-        <figure className="lm-shot lv-light">
-          <img src="/assets/landing/screen-note-gap.jpg" alt="Attendance note with one reasoning gap flagged" loading="eager" />
-        </figure>
+        <MomentsPlayer />
       </section>
 
       <section className="lm-sec">
@@ -78,21 +84,16 @@ export function LandingMobile({ v }: { v: { startHref: string; dark: boolean; to
         <p className="lm-p">In the room or on Teams, Zoom and Google Meet. Consent comes first, and your client is told what it means: what the recording is for, and that it is deleted within 7 days. Their answer is sealed to the file.</p>
         <span className="cap lm-cap-sm">Works with the tools you already use</span>
         <div className="lm-tools">
-          <span className="lm-tool lm-tool-txt">Microsoft 365</span>
+          <span className="lm-tool lm-tool-ms" role="img" aria-label="Microsoft 365"><MicrosoftMark />Microsoft 365</span>
           <img src="/assets/landing/google-workspace.svg" alt="Google Workspace" className="lm-tool" />
-          <img src="/assets/landing/clio.png" alt="Clio" className="lm-tool" />
+          <img src="/assets/landing/clio.png" alt="Clio" className="lm-tool lm-tool-clio" />
         </div>
-        <ol className="lm-quotes">
-          {QUOTES.map((q) => (
-            <li key={q.t}><span className="mono">{q.t}</span><span>{q.q}</span></li>
-          ))}
-          <li className="lm-quote-end"><span className="mono">01:02 · MEETING ENDS</span><span>One record of what was said, ready to review.</span></li>
-        </ol>
+        <MeetingWave />
       </section>
 
       <section className="lm-sec" id="m-how">
         <h2 className="hd lm-h2">Attendance records that evidence <em className="gilt">professional judgement.</em></h2>
-        <MomentsPlayer />
+        <MomentsList />
       </section>
 
       <section className="lm-sec" id="m-security">

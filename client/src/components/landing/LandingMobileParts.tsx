@@ -2,7 +2,7 @@
  * Desktop never renders these (Home.tsx shows LandingMobile only below 1024px). */
 import { useEffect, useRef, useState } from "react";
 import { RS_LAND_PATH } from "./landingMapPath";
-import { STEPS, MOMENTS, SCREENS, RS_STEPS, RS_STEP_TEXT, rsCam, COMPARE, RIVAL_NAMES } from "./landingData";
+import { STEPS, MOMENTS, SCREENS, RS_STEPS, RS_STEP_TEXT, rsCam, COMPARE, RIVAL_NAMES, QUOTES, CONV, CONV_TURNS, CONV_W, CONV_END, convY, convSpeak } from "./landingData";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -37,6 +37,7 @@ function zoomFor(i: number) {
 }
 const pct = (n: number) => (n * 100).toFixed(2) + "%";
 
+/** The screen loop, shown in the phone hero. */
 export function MomentsPlayer() {
   const [ref, seen] = useInView<HTMLDivElement>(false, "0px");
   const [i, setI] = useState(0);
@@ -53,13 +54,14 @@ export function MomentsPlayer() {
 
   const st = STEPS[i];
   const r = st.r || [0.45, 0.45, 0.55, 0.55];
-  const [listRef, listIn] = useInView<HTMLOListElement>(true);
   return (
-    <>
       <div ref={ref} className="lm-player lv-light" aria-label="LegalNote in use: consent, the meeting, the note, the reasoning check and the transcript" role="img">
         <div className="lm-player-bar" aria-hidden="true">
           <span className="lm-player-dots"><i /><i /><i /></span>
-          <span className="lm-player-url">legalnote.ai</span>
+          <span className="lm-player-url">
+            <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="11" width="12" height="9" rx="2" /><path d="M9 11V8a3 3 0 0 1 6 0v3" /></svg>
+            legalnote.ai
+          </span>
         </div>
         <div className="lm-player-screen">
           <div className="lm-player-zoom" style={{ transform: zoomFor(i) }}>
@@ -77,16 +79,89 @@ export function MomentsPlayer() {
           {MOMENTS.map((m, k) => <span key={m.a} data-on={k === lastM ? "1" : k < lastM ? "past" : "0"} />)}
         </div>
       </div>
-      <ol ref={listRef} className="lm-moments" data-in={listIn ? "1" : "0"}>
-        {MOMENTS.map((m, k) => (
-          <li key={m.a} className="lm-moment" data-on={k === lastM ? "1" : "0"} style={{ transitionDelay: `${k * 110}ms` }}>
-            <span className="lm-moment-rule" aria-hidden="true"><span /></span>
-            <h3 className="hd">{m.a} <em className="gilt">{m.b}</em></h3>
-            <p className="lm-p">{m.d}</p>
-          </li>
-        ))}
-      </ol>
-    </>
+  );
+}
+
+/** The moments under "Attendance records that evidence professional judgement": all shown, no player beside them. */
+export function MomentsList() {
+  const [listRef, listIn] = useInView<HTMLOListElement>(true);
+  return (
+    <ol ref={listRef} className="lm-moments lm-moments-still" data-in={listIn ? "1" : "0"}>
+      {MOMENTS.map((m, k) => (
+        <li key={m.a} className="lm-moment" style={{ transitionDelay: `${k * 110}ms` }}>
+          <span className="lm-moment-rule" aria-hidden="true"><span /></span>
+          <h3 className="hd">{m.a} <em className="gilt">{m.b}</em></h3>
+          <p className="lm-p">{m.d}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* ---------- Built for privileged conversations: the meeting as two voice lines ---------- */
+
+const CONV_MS = 15000, CONV_HOLD_MS = 3500, MEET_SECS = 62;
+const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** The desktop's solicitor and client voice lines, drawn left to right in a loop, with the words being said beneath. */
+export function MeetingWave() {
+  const [ref, seen] = useInView<HTMLDivElement>(false, "0px");
+  const [hx, setHx] = useState<number>(() => (reduced() ? CONV_W : 0));
+  useEffect(() => {
+    if (reduced() || !seen) return;
+    let raf = 0;
+    const start = performance.now() - (hx / CONV_W) * CONV_MS;
+    const tick = (now: number) => {
+      const el = (now - start) % (CONV_MS + CONV_HOLD_MS);
+      setHx(Math.min(CONV_W, (el / CONV_MS) * CONV_W));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen]);
+
+  let turn = -1; CONV_TURNS.forEach((t, k) => { if (hx >= t[1]) turn = k; });
+  const ended = hx >= CONV_END + 20;
+  const who = turn >= 0 ? CONV_TURNS[turn][0] : 0;
+  const sA = ended ? 1 : convSpeak(hx, 0), cA = ended ? 1 : convSpeak(hx, 1);
+  const secs = Math.min(MEET_SECS, (hx / CONV_END) * MEET_SECS);
+  const q = !ended && turn >= 0 ? QUOTES[turn] : null;
+  return (
+    <div ref={ref} className="wg lm-conv" role="img" aria-label="A meeting drawn as two voice lines, solicitor and client, which join into one record when the meeting ends">
+      <div className="lm-conv-head" aria-hidden="true">
+        <span className="lm-conv-rec" data-on={ended ? "0" : "1"}><i />{ended ? "Recorded" : "Recording"}</span>
+        <span className="mono lm-conv-time">{mmss(secs)}</span>
+      </div>
+      <div className="lm-conv-stage" aria-hidden="true">
+        <span className="lm-conv-who" style={{ top: "2%", opacity: 0.5 + 0.5 * sA }}><i style={{ background: "#9C6B43" }} />Solicitor</span>
+        <span className="lm-conv-who" style={{ top: "50%", opacity: 0.5 + 0.5 * cA }}><i style={{ background: "#4E3E32" }} />Client</span>
+        <svg viewBox="0 40 880 250" preserveAspectRatio="none">
+          <defs><clipPath id="lmConvClip"><rect x="0" y="0" width={hx} height="340" /></clipPath></defs>
+          <g clipPath="url(#lmConvClip)">
+            <path d={CONV.b} fill="none" stroke="#4E3E32" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity="0.85" />
+            <path d={CONV.a} fill="none" stroke="#9C6B43" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <path d={CONV.g} fill="none" stroke="#B08A45" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className="lm-conv-gold" />
+          </g>
+        </svg>
+        {hx > 4 && hx < CONV_W - 2 ? (
+          <span className="lm-conv-head-dot" style={{ left: pct(hx / CONV_W), top: pct((convY(hx, hx >= CONV_END ? 0 : who) - 40) / 250) }} />
+        ) : null}
+      </div>
+      <div className="lm-conv-quote" aria-live="off">
+        {q ? (
+          <div key={turn} className="lm-conv-q">
+            <span className="mono">{q.t}</span>
+            <span className="lm-conv-said">{q.q}</span>
+          </div>
+        ) : ended ? (
+          <div key="end" className="lm-conv-q">
+            <span className="mono">01:02 · MEETING ENDS</span>
+            <span className="lm-conv-end">One record of what was said, ready to review.</span>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
