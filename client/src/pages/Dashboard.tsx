@@ -184,7 +184,7 @@ export default function Dashboard() {
     if (!productivityStats) return null;
     const awaitingReview = productivityStats.awaitingReview ?? 0;
     if (awaitingReview > 0) {
-      return `You have ${awaitingReview} case${awaitingReview === 1 ? '' : 's'} ready for review`;
+      return `You have ${awaitingReview} matter${awaitingReview === 1 ? '' : 's'} ready for review`;
     }
     const audioExpiring = attentionStats?.audioExpiringCount ?? 0;
     if (audioExpiring > 0) {
@@ -322,7 +322,7 @@ export default function Dashboard() {
       ids: ordered.map((c) => c.id),
       token: (prev?.token ?? 0) + 1,
       tone,
-      message: `${label}: ${shown}${extra}. Highlighted in the case list.`,
+      message: `${label}: ${shown}${extra}. Highlighted in the matter list.`,
     }));
   };
 
@@ -594,7 +594,7 @@ export default function Dashboard() {
                 type="button"
                 onClick={() => revealAttention(needsAttention.overdue, "overdue")}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-300 hover-elevate"
-                aria-label={`Show ${needsAttention.overdue.length} overdue ${needsAttention.overdue.length === 1 ? "matter" : "matters"} in the case list`}
+                aria-label={`Show ${needsAttention.overdue.length} overdue ${needsAttention.overdue.length === 1 ? "matter" : "matters"} in the matter list`}
                 data-testid="attention-overdue"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
@@ -918,7 +918,7 @@ export default function Dashboard() {
                       </div>
                     ) : (
                       <p className="text-sm text-muted-foreground">
-                        Showing {filteredAndSortedCases.length} {filteredAndSortedCases.length === 1 ? 'case' : 'cases'}
+                        Showing {filteredAndSortedCases.length} {filteredAndSortedCases.length === 1 ? 'matter' : 'matters'}
                         {searchQuery && ` matching "${searchQuery}"`}
                       </p>
                     )}
@@ -1064,7 +1064,7 @@ export default function Dashboard() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Archive {selectedCaseIds.size} {selectedCaseIds.size === 1 ? "case" : "cases"}?
+              Archive {selectedCaseIds.size} {selectedCaseIds.size === 1 ? "matter" : "matters"}?
             </AlertDialogTitle>
             <AlertDialogDescription>
               Selected cases will move to the Archived tab. You can restore them later from there.

@@ -185,7 +185,7 @@ export default function CaseCard({
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={(e) => handleAction('archive', e)} data-testid={`action-archive-${id}`}>
                 <Archive className="w-4 h-4 mr-2" />
-                Archive Case
+                Archive matter
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

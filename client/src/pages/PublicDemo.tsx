@@ -18,6 +18,7 @@ import { DemoBadge } from "@/demo/DemoBadge";
 import { DemoTour, DemoTourHandle } from "@/components/demo/DemoTour";
 import { LOCKED_CASE_IDS, DemoLockedOverlayManager } from "@/demo/DemoLockedOverlay";
 import TopNavigation from "@/components/TopNavigation";
+import MobileTopBar from "@/components/MobileTopBar";
 import Dashboard from "@/pages/Dashboard";
 import CaseDetail from "@/pages/CaseDetail";
 import { DemoMeetingSetupModal } from "@/demo/DemoMeetingSetupModal";
@@ -760,6 +761,9 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
         onGapIndicatorTap={handleGapIndicatorTap}
       />
       <div className="min-h-screen bg-background pb-16 overflow-x-hidden">
+        <div className="lg:hidden fixed inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top,0px)]">
+          <MobileTopBar variant="showroom" />
+        </div>
         <TopNavigation onRestartTour={handleRestartTour} />
         <DemoBadge />
         <DemoTour

@@ -47,6 +47,20 @@ body {
     display: none;
   }
 
+  /* Floating bars (recording player) sit just above the bottom tab bar, never under it. */
+  .ln-above-dock {
+    bottom: calc(4rem + env(safe-area-inset-bottom, 0px) + 0.5rem) !important;
+  }
+
+  html.ln-keyboard-open .ln-above-dock {
+    bottom: 0.75rem !important;
+  }
+
+  /* While the player shows, the end of the page can still scroll clear of it. */
+  html:has([data-testid="mini-audio-player"][aria-hidden="false"]) main {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px) + 6rem);
+  }
+
   html.ln-keyboard-open main {
     padding-bottom: 0.75rem;
   }

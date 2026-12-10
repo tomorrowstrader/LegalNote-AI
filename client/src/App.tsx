@@ -19,6 +19,7 @@ import { useCaptureShortcut } from "@/hooks/useCaptureShortcut";
 import { useQuickRecordShortcut } from "@/hooks/useQuickRecordShortcut";
 import TopNavigation from "@/components/TopNavigation";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import MobileTopBar from "@/components/MobileTopBar";
 import FirmSetupPrompt from "@/components/FirmSetupPrompt";
 import EvaluationPeriodBanner from "@/components/EvaluationPeriodBanner";
 import DisplayNameOnboarding from "@/components/DisplayNameOnboarding";
@@ -371,6 +372,7 @@ function AuthenticatedAppContent() {
           are never cut through; dialogs (also z-50, portalled later) still cover it. */}
       {showAppChrome && (
         <header className="relative shrink-0 z-50 max-lg:pt-[env(safe-area-inset-top,0px)]">
+          <MobileTopBar />
           <TopNavigation onRestartTour={handleRestartTour} />
           <EvaluationPeriodBanner />
         </header>

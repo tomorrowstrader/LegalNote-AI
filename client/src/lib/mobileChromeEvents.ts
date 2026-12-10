@@ -22,3 +22,10 @@ export const OPEN_HANDWRITING_EVENT = "legalnote:open-handwriting";
 export function openHandwriting() {
   window.dispatchEvent(new CustomEvent(OPEN_HANDWRITING_EVENT));
 }
+
+export const OPEN_MOBILE_MORE_EVENT = "legalnote:open-mobile-more";
+
+/** Opens the phone More sheet (account, settings, sign out) from the top bar's avatar. */
+export function openMobileMore() {
+  window.dispatchEvent(new CustomEvent(OPEN_MOBILE_MORE_EVENT));
+}

@@ -114,7 +114,7 @@ function PlayerBar({
 
   return (
     <div
-      className={`fixed bottom-5 left-1/2 z-40 w-[min(36rem,calc(100vw-8rem))] -translate-x-1/2 transition-all duration-300 ${
+      className={`ln-above-dock fixed bottom-5 left-1/2 z-40 w-[min(36rem,calc(100vw-8rem))] max-lg:w-[calc(100vw-1.5rem)] -translate-x-1/2 transition-all duration-300 ${
         shown ? "opacity-100 translate-y-0" : "pointer-events-none opacity-0 translate-y-3"
       }`}
       role="region"

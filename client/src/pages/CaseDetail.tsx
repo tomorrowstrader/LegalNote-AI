@@ -1608,7 +1608,7 @@ export default function CaseDetail() {
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className="gap-1.5" data-testid="button-case-actions">
             <MoreVertical className="w-3.5 h-3.5" />
-            Case Actions
+            Matter actions
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
@@ -1695,7 +1695,7 @@ export default function CaseDetail() {
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => archiveMutation.mutate(true)} className="text-destructive focus:text-destructive" data-testid="action-archive">
             <Archive className="w-4 h-4 mr-2" />
-            Archive Case
+            Archive matter
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -2979,7 +2979,7 @@ export default function CaseDetail() {
                   : "Set practice area"}
               </Badge>
             )}
-            {/* Conflict check and client care letter actions are in the Case Actions menu. */}
+            {/* Conflict check and client care letter actions are in the Matter actions menu. */}
             <div className="flex items-center gap-3 text-xs text-muted-foreground ml-auto">
               <span className="flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5" />

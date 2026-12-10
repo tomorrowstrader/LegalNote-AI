@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Home,
@@ -22,7 +22,7 @@ import {
   Bell,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { openGlobalSearch, openHandwriting, openNotifications } from "@/lib/mobileChromeEvents";
+import { OPEN_MOBILE_MORE_EVENT, openGlobalSearch, openHandwriting, openNotifications } from "@/lib/mobileChromeEvents";
 import { useAuth } from "@/hooks/useAuth";
 import { isFeatureVisible } from "@/lib/features";
 import { useFeatureVisibility } from "@/hooks/useFeatureVisibility";
@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useQuery } from "@tanstack/react-query";
+import { isNotificationStillUseful } from "@shared/notificationFreshness";
 import { applyTheme, getStoredTheme, type AppTheme } from "@/lib/theme";
 import { signOut } from "@/lib/authSession";
 
@@ -65,14 +66,20 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
   const firmComplianceDashboardVisible = useFeatureVisibility("firmComplianceDashboard");
   const [location, setLocation] = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpen = () => setMoreOpen(true);
+    window.addEventListener(OPEN_MOBILE_MORE_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_MOBILE_MORE_EVENT, onOpen);
+  }, []);
   const { user, isAdmin, isFirmAdmin, canAccessFirmCompliance } = useAuth();
   const { theme, toggle: toggleTheme } = useThemeToggle();
 
-  const { data: notifications = [] } = useQuery<{ readAt?: string }[]>({
+  const { data: notifications = [] } = useQuery<{ type: string; createdAt: string; readAt?: string | null }[]>({
     queryKey: ["/api/notifications"],
     refetchInterval: 30000,
   });
-  const unreadCount = notifications.filter((n) => !n.readAt).length;
+  const unreadCount = notifications.filter((n) => isNotificationStillUseful(n) && !n.readAt).length;
 
   const isHome = location === "/";
   const isCases = location === "/cases" || location.startsWith("/case/");
@@ -87,7 +94,7 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
   const tabClass = (active: boolean) =>
     cn(
       "flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[44px] min-w-0 px-1 py-1",
-      "text-[10px] font-medium tracking-tight transition-colors",
+      "text-[11px] font-medium tracking-tight transition-colors",
       active ? "text-foreground" : "text-muted-foreground",
     );
 
@@ -106,7 +113,7 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
 
           <Link href="/cases" className={tabClass(isCases)} data-testid="mobile-tab-cases">
             <FolderOpen className={cn("w-5 h-5", isCases && "text-foreground")} strokeWidth={isCases ? 2.25 : 1.75} />
-            <span>Cases</span>
+            <span>Matters</span>
           </Link>
 
           <Link
@@ -117,13 +124,13 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
             <span
               className={cn(
                 "flex h-14 w-14 items-center justify-center rounded-full shadow-lg border-4 border-background",
-                "bg-red-600 text-white",
-                isCapture && "ring-2 ring-red-600/40",
+                "bg-[linear-gradient(180deg,#3A2B21,#2E221B)] text-[#F1DDB0] dark:bg-[linear-gradient(180deg,#E9D3A4,#C9A25A)] dark:text-[#2E221B]",
+                isCapture && "ring-2 ring-[rgba(176,138,69,.55)]",
               )}
             >
               <Mic className="w-6 h-6" />
             </span>
-            <span className={cn("text-[10px] font-medium mt-0.5", isCapture ? "text-foreground" : "text-muted-foreground")}>
+            <span className={cn("text-[11px] font-medium mt-0.5", isCapture ? "text-foreground" : "text-muted-foreground")}>
               Capture
             </span>
           </Link>
@@ -147,11 +154,7 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
           >
             <span className="relative">
               <MoreHorizontal className={cn("w-5 h-5", moreActive && "text-foreground")} strokeWidth={moreActive ? 2.25 : 1.75} />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1.5 -right-2 min-w-[14px] h-3.5 px-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
-                  {unreadCount > 9 ? "9+" : unreadCount}
-                </span>
-              )}
+              {/* The unread count now shows on the top bar bell. */}
             </span>
             <span>More</span>
           </button>
@@ -183,7 +186,7 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
               <span className="relative">
                 <Bell className="w-5 h-5 text-muted-foreground" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-0.5 bg-[#9A3A24] text-white text-[10px] font-bold rounded-full flex items-center justify-center">
                     {unreadCount > 9 ? "9+" : unreadCount}
                   </span>
                 )}

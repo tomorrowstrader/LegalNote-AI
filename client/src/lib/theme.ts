@@ -3,7 +3,7 @@
 export type AppTheme = "light" | "dark";
 
 const LIGHT_THEME_COLOR = "#faf7f2";
-const DARK_THEME_COLOR = "#0b1220";
+const DARK_THEME_COLOR = "#1E1611";
 
 export function getStoredTheme(): AppTheme {
   if (typeof window === "undefined") return "light";
