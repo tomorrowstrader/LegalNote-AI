@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useQuery } from "@tanstack/react-query";
 import { isNotificationStillUseful } from "@shared/notificationFreshness";
-import { QUICK_RECORD_SHORTCUT_EVENT } from "@/hooks/useQuickRecordShortcut";
+import { startQuickRecord } from "@/hooks/useQuickRecordShortcut";
 import { applyTheme, getStoredTheme, type AppTheme } from "@/lib/theme";
 import { signOut } from "@/lib/authSession";
 
@@ -80,15 +80,7 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
     queryKey: ["/api/notifications"],
     refetchInterval: 30000,
   });
-  const startQuickRecord = () => {
-    // Quick Record is mounted (hidden) in the desktop bar on every app page; its countdown,
-    // consent and controls open over the page. While it runs the button is gone: nothing to do.
-    if (document.querySelector('[data-testid="button-quick-record"]')) {
-      window.dispatchEvent(new CustomEvent(QUICK_RECORD_SHORTCUT_EVENT));
-    } else if (!document.querySelector('[data-testid="button-stop-quick-record"], [data-testid="button-cancel-countdown"]')) {
-      setLocation("/capture");
-    }
-  };
+  const recordNow = () => startQuickRecord(() => setLocation("/capture"));
 
   const unreadCount = notifications.filter((n) => isNotificationStillUseful(n) && !n.readAt).length;
 
@@ -131,7 +123,7 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
               Join a meeting and Log a call stay on the dashboard. */}
           <button
             type="button"
-            onClick={startQuickRecord}
+            onClick={recordNow}
             className="relative flex flex-1 flex-col items-center justify-end min-h-[44px] -mt-5 pb-1"
             aria-label="Record now"
             data-testid="mobile-tab-capture"
@@ -139,8 +131,10 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
             <span
               className={cn(
                 "flex h-14 w-14 items-center justify-center rounded-full shadow-lg border-4 border-background",
-                "bg-[linear-gradient(180deg,#3A2B21,#2E221B)] text-[#F1DDB0] dark:bg-[linear-gradient(180deg,#E9D3A4,#C9A25A)] dark:text-[#2E221B]",
-                isCapture && "ring-2 ring-[rgba(176,138,69,.55)]",
+                // Same red as the desktop Record button (.ln-btn-signal).
+                "text-[#FFF7F2] bg-[linear-gradient(180deg,#DE4430_0%,#C42A1C_52%,#A31F12_100%)]",
+                "shadow-[inset_0_1px_1px_-0.5px_rgba(255,235,225,.45),inset_0_-8px_14px_-8px_rgba(80,0,0,.35),0_6px_16px_-6px_rgba(196,42,28,.55)]",
+                isCapture && "ring-2 ring-[rgba(196,42,28,.45)]",
               )}
             >
               <Mic className="w-6 h-6" />

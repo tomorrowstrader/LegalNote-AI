@@ -3,6 +3,17 @@ import { useEffect, useCallback } from "react";
 /** Dispatched so QuickRecordButton can start the same flow as the red mic. */
 export const QUICK_RECORD_SHORTCUT_EVENT = "legalnote-quick-record";
 
+/** Start Quick Record (in person) from a phone control. Quick Record is mounted, hidden, in the desktop bar on
+ * every app page and opens its countdown, consent and controls over the page. While it runs its button is gone,
+ * so a second tap does nothing; where it is not mounted, open Capture instead. */
+export function startQuickRecord(openCapture: () => void) {
+  if (document.querySelector('[data-testid="button-quick-record"]')) {
+    window.dispatchEvent(new CustomEvent(QUICK_RECORD_SHORTCUT_EVENT));
+  } else if (!document.querySelector('[data-testid="button-stop-quick-record"], [data-testid="button-cancel-countdown"]')) {
+    openCapture();
+  }
+}
+
 /**
  * Global Control+L (Mac Control / Windows Ctrl) → Quick Record.
  * Uses capture phase + event.code so layout quirks and browser chrome

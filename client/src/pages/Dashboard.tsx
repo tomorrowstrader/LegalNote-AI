@@ -1,6 +1,7 @@
 import { ParkedRecordingsCard } from "@/components/ParkedRecordingsCard";
 import { InterruptedRecordingsCard, INTERRUPTED_RECORDINGS_CARD_ID } from "@/components/InterruptedRecordingsCard";
 import { useInterruptedRecordings } from "@/hooks/useInterruptedRecordings";
+import { startQuickRecord } from "@/hooks/useQuickRecordShortcut";
 import { DashboardPenLink } from "@/components/ink/PenBadge";
 import { UNFILED_KEY } from "@/components/ink/UnfiledPagesCard";
 import { openHandwriting } from "@/lib/mobileChromeEvents";
@@ -457,7 +458,7 @@ export default function Dashboard() {
               </p>
             )}
           </div>
-          {/* Phones: Capture full width on top, the two meeting buttons side by side under it. */}
+          {/* Phones: Record full width on top, the two meeting buttons side by side under it. */}
           <div className="flex w-full flex-col items-stretch gap-2.5 lg:w-auto lg:flex-shrink-0 lg:items-end">
             <div className="grid grid-cols-2 gap-2.5 lg:flex lg:flex-wrap lg:items-center lg:justify-end">
               <Button
@@ -478,9 +479,20 @@ export default function Dashboard() {
                 <Phone className="w-4 h-4" />
                 Log a call
               </Button>
+              {/* Phones: the same red Record as the desktop bar, starting an in-person Quick Record. */}
+              <Button
+                variant="record"
+                onClick={() => startQuickRecord(() => setLocation('/capture'))}
+                className="col-span-2 row-start-1 gap-2.5 lg:hidden"
+                aria-label="Record now"
+                data-testid="button-record-dashboard-mobile"
+              >
+                <span className="ln-rec-dot" aria-hidden="true" />
+                Record
+              </Button>
               <Button
                 onClick={() => setLocation('/capture')}
-                className="col-span-2 row-start-1 gap-2.5 lg:col-span-1 lg:row-start-auto"
+                className="hidden lg:inline-flex gap-2.5"
                 data-testid="button-capture"
               >
                 <span className="ln-orb" aria-hidden="true" />

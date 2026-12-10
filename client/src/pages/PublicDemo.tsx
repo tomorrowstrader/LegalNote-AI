@@ -47,6 +47,7 @@ export function useDemoMode() {
 
 const DEMO_CLICK_GUARDS: Record<string, string> = {
   "button-capture": "Recording is available in your firm's live account, follow the walkthrough to continue.",
+  "button-record-dashboard-mobile": "Recording is available in your firm's live account, follow the walkthrough to continue.",
   "button-new-note": "Recording is available in your firm's live account, follow the walkthrough to continue.",
   "button-log-call-dashboard": "Call logging is available in your firm's live account.",
   "button-record-new-session": "Recording is available in your firm's live account.",
