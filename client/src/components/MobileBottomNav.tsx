@@ -20,6 +20,12 @@ import {
   LogOut,
   PenLine,
   Bell,
+  CalendarPlus,
+  LifeBuoy,
+  Building2,
+  FileSignature,
+  FileCheck,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { OPEN_MOBILE_MORE_EVENT, openGlobalSearch, openHandwriting, openNotifications } from "@/lib/mobileChromeEvents";
@@ -49,6 +55,19 @@ const moreNavLinks = [
   { path: "/clients", label: "Clients", icon: Users },
   { path: "/time-summary", label: "Summary", icon: BarChart3 },
   { path: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+/** Admin pages, matching the desktop user menu (which is hidden below lg). */
+const adminMoreLinks = [
+  { path: "/admin", label: "Admin Dashboard", icon: Shield, testId: "mobile-more-admin" },
+  { path: "/admin/booking-links", label: "Booking Links", icon: CalendarPlus, testId: "mobile-more-booking-links" },
+  { path: "/admin/support-tickets", label: "Support queue", icon: LifeBuoy, testId: "mobile-more-support-tickets" },
+  { path: "/admin/provision-firm", label: "Provision evaluation firm", icon: Building2, testId: "mobile-more-provision-firm" },
+  { path: "/admin/dpa-mint", label: "Mint DPA Link", icon: FileSignature, testId: "mobile-more-dpa-mint" },
+  { path: "/admin/dpa-acceptances", label: "DPA Acceptances", icon: FileCheck, testId: "mobile-more-dpa-acceptances" },
+  { path: "/audit-logs", label: "Audit Logs", icon: ScrollText, testId: "mobile-more-audit-logs" },
+  { path: "/app/security", label: "Security & Compliance", icon: Shield, testId: "mobile-more-security" },
+  { path: "/demo-generator", label: "Demo Link Generator", icon: Link2, testId: "mobile-more-demo" },
 ] as const;
 
 function useThemeToggle() {
@@ -315,28 +334,22 @@ export default function MobileBottomNav({ onRestartTour }: MobileBottomNavProps)
                 </button>
               </>
             )}
-            {isAdmin && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => go("/admin")}
-                  className="flex items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium min-h-[44px] hover:bg-muted"
-                  data-testid="mobile-more-admin"
-                >
-                  <Shield className="w-5 h-5 text-muted-foreground" />
-                  Admin Dashboard
-                </button>
-                <button
-                  type="button"
-                  onClick={() => go("/demo-generator")}
-                  className="flex items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium min-h-[44px] hover:bg-muted"
-                  data-testid="mobile-more-demo"
-                >
-                  <Link2 className="w-5 h-5 text-muted-foreground" />
-                  Demo Link Generator
-                </button>
-              </>
-            )}
+            {isAdmin &&
+              adminMoreLinks.map((link) => {
+                const Icon = link.icon;
+                return (
+                  <button
+                    key={link.path}
+                    type="button"
+                    onClick={() => go(link.path)}
+                    className="flex items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium min-h-[44px] hover:bg-muted"
+                    data-testid={link.testId}
+                  >
+                    <Icon className="w-5 h-5 text-muted-foreground" />
+                    {link.label}
+                  </button>
+                );
+              })}
           </div>
 
           <Separator className="my-2" />
