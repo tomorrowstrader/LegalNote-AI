@@ -30,6 +30,7 @@ interface AdminStatistics {
   documentGenerationCostsUSD: number;
   successfulProcessing: number;
   failedProcessing: number;
+  notProcessed?: number;
   successRate: number;
   averageProcessingTimeMinutes: number;
   casesLast30Days: number;
@@ -296,6 +297,7 @@ export default function AdminDashboard() {
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {stats?.successfulProcessing || 0} successful / {stats?.failedProcessing || 0} failed
+              {stats?.notProcessed ? ` · ${stats.notProcessed} not processed` : ""}
             </p>
           </CardContent>
         </Card>

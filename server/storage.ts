@@ -1,3 +1,4 @@
+import { processingSuccessRate } from "@shared/processingSuccessRate";
 import { 
   type User, type InsertUser, type UpsertUser,
   type AuthIdentity,
@@ -369,6 +370,8 @@ export interface AdminStatistics {
   documentGenerationCostsUSD: number;
   successfulProcessing: number;
   failedProcessing: number;
+  /** Cases neither successful nor failed: still in progress, or never used. */
+  notProcessed: number;
   successRate: number;
   averageProcessingTimeMinutes: number;
   casesLast30Days: number;
@@ -2230,7 +2233,8 @@ export class MemStorage implements IStorage {
       documentGenerationCostsUSD: totalDocumentCosts,
       successfulProcessing,
       failedProcessing,
-      successRate: allCases.length > 0 ? (successfulProcessing / allCases.length) * 100 : 0,
+      notProcessed: allCases.length - successfulProcessing - failedProcessing,
+      successRate: processingSuccessRate(successfulProcessing, failedProcessing),
       averageProcessingTimeMinutes: processedCasesWithTime > 0 ? totalProcessingTimeMinutes / processedCasesWithTime : 0,
       casesLast30Days: allCases.filter(c => c.createdAt >= thirtyDaysAgo).length,
       casesLast7Days: allCases.filter(c => c.createdAt >= sevenDaysAgo).length,
@@ -4992,7 +4996,8 @@ export class DbStorage implements IStorage {
       documentGenerationCostsUSD: totalDocumentCosts,
       successfulProcessing,
       failedProcessing,
-      successRate: allCases.length > 0 ? (successfulProcessing / allCases.length) * 100 : 0,
+      notProcessed: allCases.length - successfulProcessing - failedProcessing,
+      successRate: processingSuccessRate(successfulProcessing, failedProcessing),
       averageProcessingTimeMinutes: processedCasesWithTime > 0 ? totalProcessingTimeMinutes / processedCasesWithTime : 0,
       casesLast30Days,
       casesLast7Days,
