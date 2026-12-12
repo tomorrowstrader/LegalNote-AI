@@ -50,7 +50,8 @@ import AmlTriggerBanner from "@/components/AmlTriggerBanner";
 import SharedHistoryViewer from "@/components/SharedHistoryViewer";
 import ActiveShareLinks from "@/components/ActiveShareLinks";
 import ClientFeedbackPanel from "@/components/ClientFeedbackPanel";
-import ActionItemsViewer from "@/components/ActionItemsViewer";
+import ActionItemsViewer, { type ObligationItem } from "@/components/ActionItemsViewer";
+import { MeetingObligationsStrip } from "@/components/MeetingObligationsStrip";
 import PreMeetingBriefing from "@/components/PreMeetingBriefing";
 import HandoverModal from "@/components/HandoverModal";
 import ExternalDocumentRefs from "@/components/ExternalDocumentRefs";
@@ -598,6 +599,10 @@ export default function CaseDetail() {
     );
   }, [urlSearchTerm, urlTab, urlSessionId]);
 
+  // Obligations: which meeting's list is shown, and a "Hear it" waiting for its meeting's audio.
+  const [obligationsMeetingFilter, setObligationsMeetingFilter] = useState<string>("all");
+  const [pendingHear, setPendingHear] = useState<{ sessionId: string | null; ms: number } | null>(null);
+
   const handleTranscriptTimestampClick = (timeMs: number) => {
     audioPlayerRef.current?.seekTo(timeMs);
   };
@@ -661,7 +666,7 @@ export default function CaseDetail() {
   });
   const outstandingUndertakingsCount = undertakingsData.filter(u => u.status === 'outstanding').length;
 
-  const { data: actionItems = [] } = useQuery<Array<{ id: string; status: string }>>({
+  const { data: actionItems = [] } = useQuery<Array<{ id: string; status: string; meetingSessionId?: string | null }>>({
     queryKey: [`/api/cases/${caseId}/action-items`],
     enabled: !!caseId && (caseData?.status === 'review_required' || caseData?.status === 'completed'),
   });
@@ -800,6 +805,29 @@ export default function CaseDetail() {
   const audioLoading =
     caseAudioLoading || sessionsLoading || (!!viewedSessionId && audioEnabled && viewedSessionAudioLoading);
 
+  // Play a waiting "Hear it" once the right meeting's recording is on the page.
+  useEffect(() => {
+    if (!pendingHear || audioLoading) return;
+    if (pendingHear.sessionId && viewedSessionId !== pendingHear.sessionId) return;
+    const player = audioPlayerRef.current;
+    const playable = !!audioData?.filePath && !audioData?.deletedAt;
+    if (!player || !playable) {
+      setPendingHear(null);
+      toast({
+        title: "Recording not available",
+        description: "This meeting's recording can no longer be played.",
+      });
+      return;
+    }
+    const { ms } = pendingHear;
+    setPendingHear(null);
+    void player.playFrom(ms, "obligation").then((played) => {
+      if (!played) {
+        toast({ title: "Could not play the recording", description: "Press play on the player above to listen." });
+      }
+    });
+  }, [pendingHear, audioLoading, viewedSessionId, audioData?.filePath, audioData?.deletedAt]);
+
   type ReadinessCriterion = { key: string; label: string; status: "green" | "amber" | "red"; detail: string; sraRef: string; actionRoute: string | null; externalNote: string | null };
   type ReadinessData = { overall: "green" | "amber" | "red"; outstandingCount: number; criteria: ReadinessCriterion[]; disclaimer: string };
   const { data: sraReadiness, isLoading: readinessLoading } = useQuery<ReadinessData>({
@@ -882,6 +910,7 @@ export default function CaseDetail() {
     if (processingStatus?.status && terminalStatuses.includes(processingStatus.status) && caseData?.status === 'processing') {
       queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}`] });
       queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/documents`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/action-items`] });
       queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/transcript`] });
       queryClient.invalidateQueries({
         predicate: (q) =>
@@ -900,6 +929,7 @@ export default function CaseDetail() {
     prevCaseStatusRef.current = caseData?.status;
     if (prev === "processing" && caseData?.status && caseData.status !== "processing") {
       void queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/documents`] });
+      void queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/action-items`] });
       void queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/transcript`] });
       void queryClient.invalidateQueries({
         predicate: (q) =>
@@ -1436,6 +1466,26 @@ export default function CaseDetail() {
       RECORDING_TYPE_LABELS[activeSession.recordingType as RecordingType] ||
       activeSession.recordingType
     : null;
+
+  // Meetings as the obligations list names them, oldest first: "Quick Record, 10 Dec".
+  const obligationMeetings = sessionsChronological.map((session) => {
+    const name =
+      session.sessionTitle ||
+      RECORDING_TYPE_LABELS[session.recordingType as RecordingType] ||
+      session.recordingType ||
+      "Meeting";
+    return {
+      id: session.id,
+      label: session.startedAt ? `${name}, ${format(new Date(session.startedAt), "d MMM")}` : name,
+    };
+  });
+
+  const handleHearIt = (item: ObligationItem) => {
+    if (typeof item.sourceStartMs !== "number") return;
+    const sessionId = item.meetingSessionId ?? null;
+    if (sessionId && sessionId !== viewedSessionId) setFocusSessionId(sessionId);
+    setPendingHear({ sessionId, ms: item.sourceStartMs });
+  };
 
   const notesCount = quickNotes.length + handwrittenNotes.length + (caseData.textNotes?.trim() ? 1 : 0);
 
@@ -2537,6 +2587,19 @@ export default function CaseDetail() {
                     <span>Just produced - your attendance notes are ready to review.</span>
                   </div>
                 )}
+                {(caseData.status === 'review_required' || caseData.status === 'completed') && (
+                  <MeetingObligationsStrip
+                    items={actionItems}
+                    meetingId={sessionTotal > 0 ? activeSessionId : null}
+                    meetingCount={sessionTotal}
+                    hasTranscript={!!transcript?.content}
+                    noun={normalizeMatterKind(caseData.matterKind) === "internal" ? "action point" : "obligation"}
+                    onOpen={() => {
+                      setObligationsMeetingFilter(sessionTotal > 1 && activeSessionId ? activeSessionId : "all");
+                      setActiveSection('obligations');
+                    }}
+                  />
+                )}
                 <DocumentViewer
                   caseId={caseId!}
                   documents={documents as any}
@@ -2578,7 +2641,7 @@ export default function CaseDetail() {
           })()}
 
           {activeSection === 'obligations' && (
-            <div className="max-w-3xl">
+            <div>
               <ActionItemsViewer
                 caseId={caseId!}
                 hasTranscript={!!transcript?.content}
@@ -2587,6 +2650,16 @@ export default function CaseDetail() {
                   noteRoleTitle(user ?? {}),
                   [user?.firstName, user?.lastName].filter(Boolean).join(" "),
                 )}
+                meetings={obligationMeetings}
+                meetingFilter={obligationsMeetingFilter}
+                onMeetingFilterChange={(meetingId) => {
+                  setObligationsMeetingFilter(meetingId);
+                  // Picking a meeting brings its recording and transcript up too.
+                  if (meetingId !== "all") setFocusSessionId(meetingId);
+                }}
+                transcriptMeetingId={transcript?.content ? (transcript.meetingSessionId ?? null) : null}
+                // The showroom has no recordings to play, so it does not offer "Hear it".
+                onHearIt={caseData.sourceType === 'audio' && !window.location.pathname.startsWith('/demo/') ? handleHearIt : undefined}
               />
             </div>
           )}

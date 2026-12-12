@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { buildCaseSummary } from "@shared/caseSummary";
+import { sourceStartMs, type SourceUtterance } from "@shared/obligationSource";
 import { CONSENT_DISCLAIMER_TEXT } from "@shared/consent";
 
 const DEMO_ALLOWED_WRITE_PATHS = [
@@ -2550,7 +2551,22 @@ export function createDemoQueryClient(params: DemoParams): { qc: QueryClient; re
   setData([`/api/cases/${DEMO_CASE_ID}/time-entries`], demoTimeEntries);
   setData(["/api/cases", DEMO_CASE_ID, "time-entries"], demoTimeEntries);
   setData([`/api/cases/${DEMO_CASE_ID}/undertakings`], demoUndertakings);
-  setData([`/api/cases/${DEMO_CASE_ID}/action-items`], demoActionItems ?? []);
+  // As the live list route returns them: each obligation's meeting and the moment it was said.
+  const demoTranscriptsById = new Map<string, { meetingSessionId?: string | null; utterances?: SourceUtterance[] }>();
+  for (const t of [transcript1, demoSessionWithDetails2?.transcript, demoSessionWithDetails3?.transcript]) {
+    if (t?.id) demoTranscriptsById.set(t.id, t);
+  }
+  setData(
+    [`/api/cases/${DEMO_CASE_ID}/action-items`],
+    (demoActionItems ?? []).map((item: any) => {
+      const t = item.transcriptId ? demoTranscriptsById.get(item.transcriptId) : undefined;
+      return {
+        ...item,
+        meetingSessionId: t?.meetingSessionId ?? null,
+        sourceStartMs: sourceStartMs(t?.utterances, item.sourceUtteranceIndex),
+      };
+    }),
+  );
   setData([`/api/cases/${DEMO_CASE_ID}/processing-status`], null);
   setData([`/api/cases/${DEMO_CASE_ID}/live-import`], null);
   setData([`/api/cases/${DEMO_CASE_ID}/sra-readiness`], demoSraReadiness);

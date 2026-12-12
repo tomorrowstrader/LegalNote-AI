@@ -7723,7 +7723,9 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       }
       
       const items = await storage.getActionItemsByCase(caseId, userId);
-      res.json(items);
+      // Each obligation's meeting and the moment it was said, for filtering and "Hear it".
+      const { withObligationSources } = await import("./services/meetingObligations");
+      res.json(await withObligationSources(storage, caseId, items));
     } catch (error: any) {
       next(error);
     }
@@ -8900,14 +8902,26 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         return res.status(403).json({ message: "Not authorized" });
       }
       
-      const transcript = await storage.getTranscriptByCase(caseId, userId);
-      if (!transcript) {
-        return res.status(400).json({ message: "No transcript found for this case" });
+      // A named meeting's transcript, or the latest one. The meeting must be on this matter.
+      const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : null;
+      let transcript;
+      if (sessionId) {
+        const session = await storage.getMeetingSession(sessionId);
+        if (!session || session.caseId !== caseId) {
+          return res.status(404).json({ message: "Meeting not found on this matter" });
+        }
+        transcript = await storage.getTranscriptBySession(sessionId);
+      } else {
+        transcript = await storage.getTranscriptByCase(caseId, userId);
+      }
+      if (!transcript || transcript.caseId !== caseId) {
+        return res.status(400).json({ message: "No transcript found for this meeting" });
       }
 
-      // Idempotency: skip extraction if obligations already exist
+      // Idempotency: each meeting is extracted once.
       const existingItems = await storage.getActionItemsByCase(caseId, userId);
-      if (existingItems.length > 0) {
+      const { meetingHasObligations } = await import("./services/meetingObligations");
+      if (await meetingHasObligations(storage, existingItems, transcript)) {
         return res.json({ items: existingItems, extractionCost: 0, skipped: true });
       }
       
@@ -8931,6 +8945,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       
       const result = await documentService.extractActionItems(transcript.content, metadata, {
         internalMeeting: matterKind === "internal" || matterKind === "firm",
+        utterances: Array.isArray(transcript.utterances) ? (transcript.utterances as any[]) : undefined,
       });
       
       // Store extracted action items with originalDescription for audit trail
@@ -8945,6 +8960,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           dueDate: item.dueDate ? new Date(item.dueDate) : undefined,
           priority: item.priority || "medium",
           status: 'draft', // All AI-extracted items start as draft
+          sourceUtteranceIndex: item.sourceUtteranceIndex ?? undefined,
         });
         createdItems.push(created);
       }
@@ -8953,6 +8969,8 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         caseId,
         metadata: {
           itemCount: createdItems.length,
+          transcriptId: transcript.id,
+          meetingSessionId: transcript.meetingSessionId ?? null,
           cost: result.cost,
           inputTokens: result.inputTokens,
           outputTokens: result.outputTokens,

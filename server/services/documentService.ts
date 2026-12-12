@@ -31,6 +31,7 @@ import { enrichContentWithGapEvidence, suppressStatedReasoningGaps } from '@shar
 import { insertPaymentSafetySection, resolvePaymentSafetyNotice } from '@shared/paymentSafety';
 import { findReleaseBlockers } from "./documentGovernanceGate";
 import { withholdSecurityDetails } from "@shared/securityDetails";
+import { formatNumberedTranscript, resolveObligationSource } from "@shared/obligationSource";
 
 /**
  * Post-process document content to ensure known section headings are bold.
@@ -2025,9 +2026,19 @@ ${transcript}`,
   async extractActionItems(
     transcript: string,
     metadata: CaseMetadata,
-    options?: { internalMeeting?: boolean },
+    options?: {
+      internalMeeting?: boolean;
+      /** The meeting's lines with start times. When given, each obligation records the line it was said in. */
+      utterances?: Array<{ speaker: string; text: string; start: number }>;
+    },
   ): Promise<{ items: ExtractedActionItem[], cost: number, inputTokens: number, outputTokens: number }> {
     const internalMeeting = options?.internalMeeting === true;
+    const utterances = options?.utterances && options.utterances.length > 0 ? options.utterances : null;
+    const sourceShape = utterances
+      ? `,
+      "sourceLine": the [#number] of the line where it was said,
+      "sourceQuote": "four to ten words copied exactly from that line"`
+      : "";
     const who = internalMeeting
       ? `Who should do it: the person's name if the conversation names them, otherwise "Unassigned". Do not use Solicitor or Client.`
       : `Who should do it (${actionSideLabel(metadata)}, Client, or a specific name if mentioned)`;
@@ -2049,7 +2060,7 @@ IMPORTANT RULES:
 - Do not invent or assume action items not mentioned in the transcript
 - Capture follow-up calls, document requests, deadline commitments, research tasks
 - Be conservative - when in doubt, mark as "medium" priority
-${internalMeeting ? "- This is not a client attendance. Name the person who took the action. Do not invent a client or a solicitor.\n" : ""}
+${utterances ? "- Each transcript line starts with [#number]. For each item give that number as sourceLine and copy four to ten words exactly from that line as sourceQuote. Never mention line numbers or speaker labels in the description.\n" : ""}${internalMeeting ? "- This is not a client attendance. Name the person who took the action. Do not invent a client or a solicitor.\n" : ""}
 OUTPUT FORMAT: Return a JSON object with an "items" array:
 {
   "items": [
@@ -2057,7 +2068,7 @@ OUTPUT FORMAT: Return a JSON object with an "items" array:
       "description": "Brief description of the action item",
       ${assigneeShape},
       "dueDate": "YYYY-MM-DD" | null,
-      "priority": "high" | "medium" | "low"
+      "priority": "high" | "medium" | "low"${sourceShape}
     }
   ]
 }
@@ -2074,7 +2085,7 @@ Client: ${metadata.clientName}
 ${metadata.matterReference ? `Reference: ${metadata.matterReference}` : ''}
 
 TRANSCRIPT:
-${transcript}
+${utterances ? formatNumberedTranscript(utterances) : transcript}
 
 Return the action items as a JSON object with an "items" array:`;
 
@@ -2103,7 +2114,16 @@ Return the action items as a JSON object with an "items" array:`;
         items = [];
       }
       // A deadline before the meeting (or years after it) is a misread date: keep the item, drop the date.
-      items = items.map((item) => ({ ...item, dueDate: believableDeadline(item.dueDate, meetingIso) }));
+      items = items.map((item) => {
+        const raw = item as ExtractedActionItem & { sourceLine?: unknown; sourceQuote?: unknown };
+        const { sourceLine, sourceQuote, ...rest } = raw;
+        return {
+          ...rest,
+          dueDate: believableDeadline(item.dueDate, meetingIso),
+          // Only a line whose quoted words are really in it counts as the source.
+          sourceUtteranceIndex: utterances ? resolveObligationSource(utterances, sourceLine, sourceQuote) : null,
+        };
+      });
 
       console.log(`Extracted ${items.length} action items. Cost: $${cost.toFixed(4)}`);
 
@@ -2310,6 +2330,8 @@ export interface ExtractedActionItem {
   assignee: string | null;
   dueDate: string | null;
   priority: 'high' | 'medium' | 'low';
+  /** The transcript line it was said in, when confirmed. */
+  sourceUtteranceIndex?: number | null;
 }
 
 export interface ExtractedUndertaking {

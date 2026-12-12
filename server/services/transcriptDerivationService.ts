@@ -6,6 +6,7 @@ import { parseInstructionStatus, resolveInstructionsTaken } from "@shared/instru
 import { DocumentService, type CaseMetadata } from "./documentService";
 import { formatDiarizedTranscript, type SpeakerUtterance } from "./assemblyAIService";
 import { logDocumentGovernanceViolations } from "./documentGovernanceGate";
+import { meetingHasObligations } from "./meetingObligations";
 import {
   extractAndComputeRelationshipDurations,
   practiceAreaNeedsRelationshipDurations,
@@ -663,8 +664,9 @@ export async function deriveDocumentsFromTranscript(
     }
 
     try {
+      // Each meeting gets its own obligations; only skip one that already has them.
       const existingItems = await storage.getActionItemsByCase(caseId, userId);
-      if (existingItems.length === 0) {
+      if (!(await meetingHasObligations(storage, existingItems, transcript))) {
         const obligationResult = await documentService.extractActionItems(transcriptForDocGen, {
           title: caseData.title,
           clientName: caseData.clientName,
@@ -673,7 +675,7 @@ export async function deriveDocumentsFromTranscript(
           recordingDateIso: metadata.recordingDateIso,
           feeEarnerName: metadata.feeEarnerName,
           feeEarnerTitle: metadata.feeEarnerTitle,
-        }, { internalMeeting: recordingType === "internal_meeting" });
+        }, { internalMeeting: recordingType === "internal_meeting", utterances: transcriptUtterances });
         for (const item of obligationResult.items) {
           await storage.createActionItem({
             caseId,
@@ -685,6 +687,7 @@ export async function deriveDocumentsFromTranscript(
             priority: item.priority || "medium",
             status: "draft",
             completed: false,
+            sourceUtteranceIndex: item.sourceUtteranceIndex ?? undefined,
           } as InsertActionItem);
         }
       }

@@ -34,6 +34,8 @@ function getEffectiveDuration(elementDuration: number, knownDurationSeconds?: nu
 
 export interface AudioPlayerHandle {
   seekTo: (timeMs: number) => void;
+  /** Jump to a moment and play from there (e.g. "Hear it" on an obligation). False if it cannot play. */
+  playFrom: (timeMs: number, source: string) => Promise<boolean>;
 }
 
 interface AudioPlayerProps {
@@ -121,7 +123,37 @@ export function AudioPlayer({
         severity: "info",
       });
     },
-  }), [isPlaybackBlocked, caseId, audioRecordingId]);
+    playFrom: async (timeMs: number, source: string) => {
+      const el = audioRef.current;
+      if (!el || isPlaybackBlocked || !audioUrl) return false;
+      const timeSeconds = timeMs / 1000;
+      if (!isFinite(timeSeconds) || timeSeconds < 0) return false;
+      const previousTime = el.currentTime;
+      el.currentTime = timeSeconds;
+      setCurrentTime(timeSeconds);
+      try {
+        await el.play();
+      } catch {
+        return false;
+      }
+      setIsPlaying(true);
+      await logAuditEvent({
+        eventType: "audio_seeked",
+        caseId,
+        audioRecordingId,
+        metadata: { from: previousTime, to: timeSeconds, duration: el.duration, source },
+        severity: "info",
+      });
+      await logAuditEvent({
+        eventType: "audio_playback_started",
+        caseId,
+        audioRecordingId,
+        metadata: { startedAt: timeSeconds, duration: el.duration, source },
+        severity: "info",
+      });
+      return true;
+    },
+  }), [isPlaybackBlocked, caseId, audioRecordingId, audioUrl]);
 
   useEffect(() => {
     setIsPastRetentionExpiry(false);

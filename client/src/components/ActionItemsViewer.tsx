@@ -7,8 +7,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { 
   ListTodo, 
   Sparkles, 
@@ -22,9 +20,10 @@ import {
   Plus,
   PenLine,
   X,
-  Maximize2,
   Scale,
   Users,
+  Volume2,
+  Mic,
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -32,11 +31,44 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { ActionItem } from "@shared/schema";
 
+/** An obligation with the meeting it was said in and where, as the list route returns it. */
+export type ObligationItem = ActionItem & {
+  meetingSessionId?: string | null;
+  sourceStartMs?: number | null;
+};
+
+export type ObligationMeeting = { id: string; label: string };
+
 interface ActionItemsViewerProps {
   caseId: string;
   hasTranscript: boolean;
   matterKind?: string;
   professionalLabel?: string;
+  /** The matter's meetings, oldest first. */
+  meetings?: ObligationMeeting[];
+  /** "all", or the meeting whose obligations to show. */
+  meetingFilter?: string;
+  onMeetingFilterChange?: (meetingId: string) => void;
+  /** The meeting on screen, when its transcript is loaded (so it can be searched for obligations). */
+  transcriptMeetingId?: string | null;
+  /** Play the moment an obligation was said. */
+  onHearIt?: (item: ObligationItem) => void;
+}
+
+const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
+/** Waiting for approval first, then open, then done; within those, most urgent first. */
+function sortObligations(items: ObligationItem[]): ObligationItem[] {
+  const stage = (i: ObligationItem) => ((i as any).status !== "approved" ? 0 : i.completed ? 2 : 1);
+  return [...items].sort((a, b) => {
+    const byStage = stage(a) - stage(b);
+    if (byStage !== 0) return byStage;
+    const byPriority = (PRIORITY_ORDER[a.priority] ?? 1) - (PRIORITY_ORDER[b.priority] ?? 1);
+    if (byPriority !== 0) return byPriority;
+    const aDue = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+    const bDue = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+    return aDue - bDue;
+  });
 }
 
 type ObligationParty = "solicitor" | "client";
@@ -91,8 +123,10 @@ function ObligationItemRow({
   approvePending,
   deletePending,
   compact = false,
+  meetingLabel,
+  onHearIt,
 }: {
-  item: ActionItem;
+  item: ObligationItem;
   idx: number;
   testIdPrefix: string;
   onToggle: (id: string, completed: boolean) => void;
@@ -102,8 +136,12 @@ function ObligationItemRow({
   approvePending: boolean;
   deletePending?: boolean;
   compact?: boolean;
+  /** Which meeting it came from, shown when obligations from several meetings are listed together. */
+  meetingLabel?: string | null;
+  onHearIt?: (item: ObligationItem) => void;
 }) {
   const status = (item as any).status as string | null;
+  const canHear = !!onHearIt && typeof item.sourceStartMs === "number";
   const showSpecificAssignee =
     !!item.assignee &&
     !/^solicitor$/i.test(item.assignee.trim()) &&
@@ -178,6 +216,27 @@ function ObligationItemRow({
               Completed {format(new Date(item.completedAt), "dd MMM")}
             </div>
           )}
+
+          {meetingLabel && (
+            <div className="flex items-center gap-1 text-xs text-muted-foreground" data-testid={`text-meeting-${testIdPrefix}-${idx}`}>
+              <Mic className="w-3 h-3" />
+              {meetingLabel}
+            </div>
+          )}
+
+          {canHear && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 px-1.5 gap-1 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => onHearIt!(item)}
+              title="Play the moment this was said"
+              data-testid={`button-hear-${testIdPrefix}-${idx}`}
+            >
+              <Volume2 className="w-3 h-3" />
+              Hear it
+            </Button>
+          )}
         </div>
       </div>
 
@@ -227,11 +286,13 @@ function ObligationColumn({
   togglePending,
   approvePending,
   deletePending,
+  meetingLabelFor,
+  onHearIt,
 }: {
   title: string;
   subtitle: string;
   icon: typeof Scale;
-  items: ActionItem[];
+  items: ObligationItem[];
   emptyLabel: string;
   testIdPrefix: string;
   onToggle: (id: string, completed: boolean) => void;
@@ -240,6 +301,8 @@ function ObligationColumn({
   togglePending: boolean;
   approvePending: boolean;
   deletePending: boolean;
+  meetingLabelFor?: (item: ObligationItem) => string | null;
+  onHearIt?: (item: ObligationItem) => void;
 }) {
   const completedCount = items.filter((i) => i.completed).length;
 
@@ -261,7 +324,8 @@ function ObligationColumn({
         </Badge>
       </div>
 
-      <ScrollArea className="h-[320px]">
+      {/* Grows with its items: the page scrolls, not a box inside it. */}
+      <div>
         <div className="space-y-2 p-3">
           {items.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
@@ -281,11 +345,13 @@ function ObligationColumn({
                 togglePending={togglePending}
                 approvePending={approvePending}
                 deletePending={deletePending}
+                meetingLabel={meetingLabelFor?.(item) ?? null}
+                onHearIt={onHearIt}
               />
             ))
           )}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }
@@ -295,6 +361,11 @@ export default function ActionItemsViewer({
   hasTranscript,
   matterKind,
   professionalLabel,
+  meetings = [],
+  meetingFilter = "all",
+  onMeetingFilterChange,
+  transcriptMeetingId = null,
+  onHearIt,
 }: ActionItemsViewerProps) {
   const internal = matterKind === "internal";
   const sideLabel = professionalLabel?.trim() || "Fee earner";
@@ -306,36 +377,41 @@ export default function ActionItemsViewer({
   const [newDescription, setNewDescription] = useState("");
   const [newAssignee, setNewAssignee] = useState("Solicitor");
   const [newPriority, setNewPriority] = useState("medium");
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const { toast } = useToast();
   const actionItemsQueryKey = [`/api/cases/${caseId}/action-items`] as const;
   
-  const { data: items, isLoading } = useQuery<ActionItem[]>({
+  const { data: items, isLoading } = useQuery<ObligationItem[]>({
     queryKey: actionItemsQueryKey,
   });
 
-  const markItemsApproved = (current: ActionItem[] | undefined, ids: Set<string>) => {
+  const markItemsApproved = (current: ObligationItem[] | undefined, ids: Set<string>) => {
     if (!current) return current;
     const approvedAt = new Date().toISOString();
     return current.map((item) =>
       ids.has(item.id)
-        ? { ...item, status: 'approved', approvedAt } as ActionItem
+        ? ({ ...item, status: 'approved', approvedAt } as unknown as ObligationItem)
         : item
     );
   };
 
   const extractMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (sessionId: string | null) => {
       setIsExtracting(true);
-      const response = await apiRequest('POST', `/api/cases/${caseId}/extract-action-items`);
+      const response = await apiRequest(
+        'POST',
+        `/api/cases/${caseId}/extract-action-items`,
+        sessionId ? { sessionId } : undefined,
+      );
       return response;
     },
     onSuccess: (data: any) => {
       setIsExtracting(false);
       queryClient.invalidateQueries({ queryKey: actionItemsQueryKey });
       toast({
-        title: "Obligations Extracted",
-        description: `Found ${data.items?.length || 0} obligations from the transcript.`,
+        title: data?.skipped ? "Already done" : "Obligations found",
+        description: data?.skipped
+          ? "This meeting's obligations are already listed."
+          : `Found ${data.items?.length || 0} obligations in this meeting.`,
       });
     },
     onError: (error: any) => {
@@ -354,8 +430,8 @@ export default function ActionItemsViewer({
     },
     onMutate: async ({ id, completed }) => {
       await queryClient.cancelQueries({ queryKey: actionItemsQueryKey });
-      const previous = queryClient.getQueryData<ActionItem[]>(actionItemsQueryKey);
-      queryClient.setQueryData<ActionItem[]>(actionItemsQueryKey, (current) =>
+      const previous = queryClient.getQueryData<ObligationItem[]>(actionItemsQueryKey);
+      queryClient.setQueryData<ObligationItem[]>(actionItemsQueryKey, (current) =>
         current?.map((item) =>
           item.id === id
             ? {
@@ -389,8 +465,8 @@ export default function ActionItemsViewer({
     },
     onMutate: async (id: string) => {
       await queryClient.cancelQueries({ queryKey: actionItemsQueryKey });
-      const previous = queryClient.getQueryData<ActionItem[]>(actionItemsQueryKey);
-      queryClient.setQueryData<ActionItem[]>(actionItemsQueryKey, (current) =>
+      const previous = queryClient.getQueryData<ObligationItem[]>(actionItemsQueryKey);
+      queryClient.setQueryData<ObligationItem[]>(actionItemsQueryKey, (current) =>
         markItemsApproved(current, new Set([id]))
       );
       return { previous };
@@ -423,13 +499,13 @@ export default function ActionItemsViewer({
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: actionItemsQueryKey });
-      const previous = queryClient.getQueryData<ActionItem[]>(actionItemsQueryKey);
+      const previous = queryClient.getQueryData<ObligationItem[]>(actionItemsQueryKey);
       const pendingIds = new Set(
         (previous || [])
           .filter((item) => (item as any).status !== 'approved')
           .map((item) => item.id)
       );
-      queryClient.setQueryData<ActionItem[]>(actionItemsQueryKey, (current) =>
+      queryClient.setQueryData<ObligationItem[]>(actionItemsQueryKey, (current) =>
         markItemsApproved(current, pendingIds)
       );
       return { previous, pendingCount: pendingIds.size };
@@ -437,8 +513,12 @@ export default function ActionItemsViewer({
     onSuccess: (data, _vars, context) => {
       if (data.items?.length) {
         const approvedById = new Map(data.items.map((item) => [item.id, item]));
-        queryClient.setQueryData<ActionItem[]>(actionItemsQueryKey, (current) =>
-          current?.map((item) => approvedById.get(item.id) ?? item)
+        queryClient.setQueryData<ObligationItem[]>(actionItemsQueryKey, (current) =>
+          // Keep the meeting and moment: the approve route returns plain rows.
+          current?.map((item) => {
+            const approved = approvedById.get(item.id);
+            return approved ? { ...item, ...approved } : item;
+          })
         );
       }
       queryClient.invalidateQueries({ queryKey: actionItemsQueryKey });
@@ -529,12 +609,47 @@ export default function ActionItemsViewer({
     );
   }
 
-  const completedCount = items?.filter(i => i.completed).length || 0;
-  const totalCount = items?.length || 0;
-  const draftItems = items?.filter(i => (i as any).status !== 'approved') || [];
-  const approvedCount = items?.filter(i => (i as any).status === 'approved').length || 0;
-  const solicitorItems = (items || []).filter((item) => getObligationParty(item) === "solicitor");
-  const clientItems = (items || []).filter((item) => getObligationParty(item) === "client");
+  const allItems = items || [];
+  // Meetings that have obligations, plus the one on screen, oldest first.
+  const meetingsWithItems = meetings.filter(
+    (m) => m.id === transcriptMeetingId || allItems.some((i) => i.meetingSessionId === m.id),
+  );
+  const meetingLabelById = new Map(meetings.map((m) => [m.id, m.label]));
+  const activeFilter =
+    meetingFilter !== "all" && meetings.some((m) => m.id === meetingFilter) ? meetingFilter : "all";
+  const shownItems = sortObligations(
+    activeFilter === "all" ? allItems : allItems.filter((i) => i.meetingSessionId === activeFilter),
+  );
+  const showMeetingFilter = meetings.length > 1 && !!onMeetingFilterChange;
+  // On the list of all meetings, say which meeting each obligation came from.
+  const meetingLabelFor =
+    meetings.length > 1 && activeFilter === "all"
+      ? (item: ObligationItem) => (item.meetingSessionId ? meetingLabelById.get(item.meetingSessionId) ?? null : null)
+      : undefined;
+
+  const completedCount = shownItems.filter(i => i.completed).length;
+  const totalCount = shownItems.length;
+  const shownDraftCount = shownItems.filter(i => (i as any).status !== 'approved').length;
+  // Approve all acts on the whole matter, so it counts every draft, shown or not.
+  const draftItems = allItems.filter(i => (i as any).status !== 'approved');
+  const solicitorItems = shownItems.filter((item) => getObligationParty(item) === "solicitor");
+  const clientItems = shownItems.filter((item) => getObligationParty(item) === "client");
+
+  // The meeting to search for obligations: the one on screen, when it has a transcript and none yet.
+  // A matter with no meetings keeps the old rule: search when there are no obligations at all.
+  const extractMeetingId =
+    transcriptMeetingId && (activeFilter === "all" || activeFilter === transcriptMeetingId)
+      ? transcriptMeetingId
+      : null;
+  const canExtract = hasTranscript && (
+    meetings.length === 0
+      ? allItems.length === 0
+      : !!extractMeetingId && !allItems.some((i) => i.meetingSessionId === extractMeetingId)
+  );
+  const extractLabel =
+    extractMeetingId && meetings.length > 1
+      ? `Find obligations in ${meetingLabelById.get(extractMeetingId) ?? "this meeting"}`
+      : "Find obligations";
 
   const handleToggle = (id: string, completed: boolean) => {
     toggleMutation.mutate({ id, completed });
@@ -554,16 +669,15 @@ export default function ActionItemsViewer({
                 <Badge variant="secondary" data-testid="badge-action-item-count">
                   {completedCount}/{totalCount} complete
                 </Badge>
-                {approvedCount > 0 && (
-                  <Badge variant="outline" className="text-xs bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800" data-testid="badge-approved-count">
-                    <ShieldCheck className="w-3 h-3 mr-1" />
-                    {approvedCount}/{totalCount} approved
-                  </Badge>
-                )}
-                {draftItems.length > 0 && (
+                {shownDraftCount > 0 ? (
                   <Badge variant="outline" className="text-xs bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800" data-testid="badge-draft-count">
                     <FileEdit className="w-3 h-3 mr-1" />
-                    {draftItems.length} draft
+                    {shownDraftCount} to approve
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-xs bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800" data-testid="badge-approved-count">
+                    <ShieldCheck className="w-3 h-3 mr-1" />
+                    All approved
                   </Badge>
                 )}
               </div>
@@ -584,28 +698,30 @@ export default function ActionItemsViewer({
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4 mr-1" />
-                    Approve All ({draftItems.length})
+                    {draftItems.length > shownDraftCount
+                      ? `Approve all ${draftItems.length} on this matter`
+                      : `Approve all (${draftItems.length})`}
                   </>
                 )}
               </Button>
             )}
-            {hasTranscript && totalCount === 0 && (
+            {canExtract && (
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => extractMutation.mutate()}
+                onClick={() => extractMutation.mutate(meetings.length === 0 ? null : extractMeetingId)}
                 disabled={isExtracting}
                 data-testid="button-extract-action-items"
               >
                 {isExtracting ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                    Extracting...
+                    Searching the meeting...
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4 mr-1" />
-                    Extract
+                    {extractLabel}
                   </>
                 )}
               </Button>
@@ -628,19 +744,30 @@ export default function ActionItemsViewer({
                 </>
               )}
             </Button>
-            {items && items.length > 0 && (
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-7 w-7"
-                onClick={() => setIsModalOpen(true)}
-                data-testid="button-expand-action-items"
-              >
-                <Maximize2 className="h-4 w-4" />
-              </Button>
-            )}
           </div>
         </div>
+        {showMeetingFilter && (
+          <div className="flex items-center gap-1.5 flex-wrap pt-2" role="group" aria-label="Show obligations from" data-testid="filter-obligation-meetings">
+            {[{ id: "all", label: "All meetings" }, ...meetingsWithItems].map((m) => {
+              const count = m.id === "all" ? allItems.length : allItems.filter((i) => i.meetingSessionId === m.id).length;
+              const selected = activeFilter === m.id;
+              return (
+                <Button
+                  key={m.id}
+                  size="sm"
+                  variant={selected ? "default" : "outline"}
+                  className="h-7 rounded-full px-3 text-xs"
+                  aria-pressed={selected}
+                  onClick={() => onMeetingFilterChange?.(m.id)}
+                  data-testid={`filter-meeting-${m.id}`}
+                >
+                  {m.label}
+                  <span className={cn("ml-1.5 tabular-nums", selected ? "opacity-80" : "text-muted-foreground")}>{count}</span>
+                </Button>
+              );
+            })}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-3">
         {showAddForm && (
@@ -737,24 +864,26 @@ export default function ActionItemsViewer({
           </div>
         )}
 
-        {(!items || items.length === 0) && !showAddForm && (
+        {totalCount === 0 && !showAddForm && (
           <div className="text-center py-6 text-muted-foreground">
             <ListTodo className="w-8 h-8 mx-auto mb-2 opacity-50" />
-            <p className="text-sm">No obligations found.</p>
-            {hasTranscript && (
-              <p className="text-xs mt-1">Click "Extract" to identify obligations from the transcript.</p>
+            <p className="text-sm">
+              {activeFilter === "all" ? "No obligations found." : "No obligations from this meeting yet."}
+            </p>
+            {canExtract && (
+              <p className="text-xs mt-1">Click "{extractLabel}" to search the meeting for them.</p>
             )}
             <p className="text-xs mt-1">Or click "Add" to create one manually.</p>
           </div>
         )}
 
-        {items && items.length > 0 && (
-          <div className={internal ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 md:grid-cols-2 gap-3"}>
+        {totalCount > 0 && (
+          <div className={internal ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 lg:grid-cols-2 gap-3 items-start"}>
             <ObligationColumn
               title={professionalColumnTitle}
               subtitle={professionalSubtitle}
               icon={Scale}
-              items={internal ? (items || []) : solicitorItems}
+              items={internal ? shownItems : solicitorItems}
               emptyLabel={professionalEmpty}
               testIdPrefix="solicitor-obligation"
               onToggle={handleToggle}
@@ -763,6 +892,8 @@ export default function ActionItemsViewer({
               togglePending={toggleMutation.isPending}
               approvePending={approveMutation.isPending}
               deletePending={deleteMutation.isPending}
+              meetingLabelFor={meetingLabelFor}
+              onHearIt={onHearIt}
             />
             {!internal && (
             <ObligationColumn
@@ -778,59 +909,13 @@ export default function ActionItemsViewer({
               togglePending={toggleMutation.isPending}
               approvePending={approveMutation.isPending}
               deletePending={deleteMutation.isPending}
+              meetingLabelFor={meetingLabelFor}
+              onHearIt={onHearIt}
             />
             )}
           </div>
         )}
       </CardContent>
-
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="max-w-5xl max-h-[85vh] flex flex-col" data-testid="modal-action-items-expanded">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ListTodo className="w-4 h-4" />
-              Obligations
-              {items && items.length > 0 && (
-                <Badge variant="secondary" className="ml-2">
-                  {items.filter(i => i.completed).length}/{items.length} complete
-                </Badge>
-              )}
-            </DialogTitle>
-          </DialogHeader>
-          <div className={internal ? "grid grid-cols-1 gap-3 flex-1 min-h-0 overflow-hidden" : "grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 min-h-0 overflow-hidden"}>
-            <ObligationColumn
-              title={professionalColumnTitle}
-              subtitle={professionalSubtitle}
-              icon={Scale}
-              items={internal ? (items || []) : solicitorItems}
-              emptyLabel={professionalEmpty}
-              testIdPrefix="modal-solicitor-obligation"
-              onToggle={handleToggle}
-              onApprove={(id) => approveMutation.mutate(id)}
-              onDelete={(id) => deleteMutation.mutate(id)}
-              togglePending={toggleMutation.isPending}
-              approvePending={approveMutation.isPending}
-              deletePending={deleteMutation.isPending}
-            />
-            {!internal && (
-            <ObligationColumn
-              title="Client Obligations"
-              subtitle="Actions for the client"
-              icon={Users}
-              items={clientItems}
-              emptyLabel="No client obligations"
-              testIdPrefix="modal-client-obligation"
-              onToggle={handleToggle}
-              onApprove={(id) => approveMutation.mutate(id)}
-              onDelete={(id) => deleteMutation.mutate(id)}
-              togglePending={toggleMutation.isPending}
-              approvePending={approveMutation.isPending}
-              deletePending={deleteMutation.isPending}
-            />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
     </Card>
   );
 }
