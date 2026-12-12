@@ -27,6 +27,8 @@ export type AttachedAudio = {
   title?: string;
   caseId?: string;
   audioRecordingId?: string;
+  /** The recording's length when the audio element cannot tell (e.g. browser-recorded WebM). */
+  knownDuration?: number;
   inView: boolean;
 };
 let attached: AttachedAudio | null = null;

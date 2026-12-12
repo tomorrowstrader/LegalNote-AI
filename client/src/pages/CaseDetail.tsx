@@ -179,8 +179,9 @@ function SessionDetails({ sessionId, caseId, onOpenAttendanceNote, litigationHol
 
   const [pendingType, setPendingType] = useState<string | null>(null);
   const changeTypeMutation = useMutation({
-    mutationFn: async (recordingType: string) =>
-      (await apiRequest("PATCH", `/api/sessions/${sessionId}`, { recordingType })).json() as Promise<{ regenerating?: boolean }>,
+    // apiRequest already returns the parsed body.
+    mutationFn: (recordingType: string) =>
+      apiRequest<{ regenerating?: boolean }>("PATCH", `/api/sessions/${sessionId}`, { recordingType }),
     onSuccess: (result) => {
       setPendingType(null);
       toast({

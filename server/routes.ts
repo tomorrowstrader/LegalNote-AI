@@ -17028,6 +17028,12 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           sessionDocs.find((d) => d.type === "attendance_note" || d.type === "meeting_notes")?.id ?? null;
       }
 
+      // Nothing to change (e.g. a repeat click asking for the type already set): answer
+      // with the session as it stands instead of sending an empty update to the database.
+      if (Object.keys(updates).length === 0) {
+        return res.json(session);
+      }
+
       const updated = await storage.updateMeetingSession(sessionId, updates);
       if (!updated) return res.status(404).json({ message: "Session not found" });
 

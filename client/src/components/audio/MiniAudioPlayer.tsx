@@ -290,7 +290,7 @@ export function MiniAudioPlayer() {
   return (
     <PlayerBar
       el={attached.el}
-      meta={{ title: attached.title, caseId: attached.caseId, audioRecordingId: attached.audioRecordingId }}
+      meta={{ title: attached.title, caseId: attached.caseId, audioRecordingId: attached.audioRecordingId, knownDuration: attached.knownDuration }}
       shown={started && !attached.inView}
       showMatterLink={false}
     />

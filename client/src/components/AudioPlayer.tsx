@@ -165,19 +165,20 @@ export function AudioPlayer({
     const el = audioRef.current;
     const root = rootRef.current;
     if (!el || !root || !audioUrl) return;
-    miniAudio.attach({ el, title, caseId, audioRecordingId });
+    // Browser-recorded audio often has no length the browser can read: pass the known one.
+    miniAudio.attach({ el, title, caseId, audioRecordingId, knownDuration: knownDurationSeconds });
     const io = new IntersectionObserver(([entry]) => miniAudio.setInView(el, entry.isIntersecting), { threshold: 0 });
     io.observe(root);
     return () => {
       io.disconnect();
       miniAudio.detach(el);
     };
-  }, [audioUrl, title, caseId, audioRecordingId]);
+  }, [audioUrl, title, caseId, audioRecordingId, knownDurationSeconds]);
 
   // Carry playback on in the mini player when this page is left mid-playback, and take it
   // back when the same recording is shown here again.
-  const handoffRef = useRef({ audioUrl, audioRecordingId, caseId, title, expiresAt, litigationHold });
-  handoffRef.current = { audioUrl, audioRecordingId, caseId, title, expiresAt, litigationHold };
+  const handoffRef = useRef({ audioUrl, audioRecordingId, caseId, title, expiresAt, litigationHold, knownDurationSeconds });
+  handoffRef.current = { audioUrl, audioRecordingId, caseId, title, expiresAt, litigationHold, knownDurationSeconds };
   useEffect(() => {
     const el = audioRef.current;
     const back = miniAudio.takeOver(audioRecordingId, audioUrl);
@@ -199,7 +200,7 @@ export function AudioPlayer({
         caseId: h.caseId,
         title: h.title,
         startAt: el.currentTime,
-        duration: isFinite(el.duration) ? el.duration : undefined,
+        duration: getEffectiveDuration(el.duration, h.knownDurationSeconds) || undefined,
         expiresAt: h.expiresAt,
         litigationHold: h.litigationHold,
       });
