@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Search, History, FileText, MessageSquare, ClipboardList, Clock, User, Loader2, ChevronRight, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  PopoverAnchor,
 } from "@/components/ui/popover";
 import {
   Dialog,
@@ -32,7 +33,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { OPEN_GLOBAL_SEARCH_EVENT } from "@/lib/mobileChromeEvents";
+import { OPEN_GLOBAL_SEARCH_EVENT, focusSearchProxy, releaseSearchFocusProxy } from "@/lib/mobileChromeEvents";
 import type { SearchHistory, Case } from "@shared/schema";
 
 interface SearchMatch {
@@ -99,6 +100,8 @@ export default function GlobalSearch() {
   const [resultsOpen, setResultsOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expandedCases, setExpandedCases] = useState<Set<string>>(new Set());
+  const desktopAnchorRef = useRef<HTMLDivElement>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const onOpen = () => setMobileOpen(true);
@@ -495,29 +498,38 @@ export default function GlobalSearch() {
     <>
       {/* Desktop search bar - visible on xl screens */}
       <div className="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-end">
+        {/* Anchor, not trigger: the box keeps focus so the first click types. */}
         <Popover open={resultsOpen} onOpenChange={setResultsOpen}>
-          <PopoverTrigger asChild>
-            <div 
+          <PopoverAnchor asChild>
+            <div
+              ref={desktopAnchorRef}
               className="relative min-w-[150px] w-full max-w-[320px] cursor-text"
-              onClick={() => setResultsOpen(true)}
             >
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-800 dark:text-foreground/70 z-10 pointer-events-none" />
               <Input
                 type="search"
                 placeholder="Search matters, clients, anything said"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => setResultsOpen(true)}
-                onClick={(e) => {
-                  e.stopPropagation();
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
                   setResultsOpen(true);
                 }}
+                onFocus={() => setResultsOpen(true)}
+                onClick={() => setResultsOpen(true)}
                 className="global-search-input pl-10 border-border !bg-white text-black placeholder:text-neutral-800 dark:border-white/50 dark:!bg-[hsl(var(--background)/0.5)] dark:text-foreground dark:placeholder:text-muted-foreground"
                 data-testid="input-global-search"
               />
             </div>
-          </PopoverTrigger>
-          <PopoverContent className="w-96 p-0" align="start">
+          </PopoverAnchor>
+          <PopoverContent
+            className="w-96 p-0"
+            align="start"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onInteractOutside={(e) => {
+              // Clicking back into the box should not close and reopen the results.
+              if (desktopAnchorRef.current?.contains(e.target as Node)) e.preventDefault();
+            }}
+          >
             <ResultsContent />
           </PopoverContent>
         </Popover>
@@ -551,12 +563,20 @@ export default function GlobalSearch() {
             variant="ghost"
             size="icon"
             className="hidden lg:inline-flex xl:hidden text-foreground"
+            onClick={focusSearchProxy}
             data-testid="button-search"
           >
             <Search className="w-5 h-5" />
           </Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-hidden flex flex-col">
+        <DialogContent
+          className="sm:max-w-[600px] max-h-[80vh] overflow-hidden flex flex-col"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            mobileInputRef.current?.focus({ preventScroll: true });
+            releaseSearchFocusProxy();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Search</DialogTitle>
           </DialogHeader>
@@ -570,7 +590,7 @@ export default function GlobalSearch() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 text-left"
                 data-testid="input-mobile-search"
-                autoFocus
+                ref={mobileInputRef}
               />
             </div>
             
