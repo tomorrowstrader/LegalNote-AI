@@ -10,6 +10,8 @@ import {
 import {
   PERSONAL_LINK_DURATIONS,
   PERSONAL_LINK_EXPIRY_DAYS,
+  PERSONAL_LINK_MAX_TIMES,
+  expandOfferedTimes,
   freeOfBusy,
   type PersonalLinkMode,
 } from "@shared/personalBookingLinks";
@@ -33,7 +35,7 @@ import {
  * Personal booking links: LegalNote's own team sends one person a link that books a
  * call in the same /talk style. Three modes:
  *   personal_open   – the guest picks any free time in the owner's diary
- *   personal_choose – the guest picks one of 2–5 times the owner offered
+ *   personal_choose – the guest picks one of the times or windows the owner offered
  *   personal_fixed  – a time already agreed; no page, the invite goes straight out
  *
  * Only the /talk owner (DISCOVERY_BOOKING_OWNER_EMAIL) can create them, because the
@@ -110,8 +112,10 @@ export type CreatePersonalLinkInput = {
   note?: string | null;
   durationMinutes: number;
   recordCall: boolean;
-  /** "choose" mode: 2–5 start times. */
+  /** "choose" mode: single start times (older clients). */
   slots?: Date[];
+  /** "choose" mode: single times (no end) or windows (start and end). */
+  windows?: Array<{ start: Date; end?: Date | null }>;
   /** "fixed" mode: the agreed start. */
   startsAt?: Date;
   /** Email the link (open/choose) to guestEmail. */
@@ -180,10 +184,10 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
 
   let slotTimes: Date[] = [];
   if (input.mode === "choose") {
-    slotTimes = (input.slots ?? [])
-      .filter((d) => d.getTime() > now.getTime())
-      .sort((a, b) => a.getTime() - b.getTime());
-    if (slotTimes.length < 2 || slotTimes.length > 5) throw httpError(400, "Offer between 2 and 5 future times.");
+    const offered = [...(input.windows ?? []), ...(input.slots ?? []).map((start) => ({ start }))];
+    slotTimes = expandOfferedTimes(offered, input.durationMinutes, now);
+    if (slotTimes.length < 2) throw httpError(400, "Offer at least 2 future times, or a window long enough for 2 starts.");
+    if (slotTimes.length > PERSONAL_LINK_MAX_TIMES) throw httpError(400, "That's too many times for one link. Offer shorter windows.");
   }
   if (input.sendEmail && !guestEmail) throw httpError(400, "Add the guest's email to send the link, or copy it instead.");
 

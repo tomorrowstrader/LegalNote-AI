@@ -11,6 +11,12 @@ import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
+import {
+  PERSONAL_LINK_MAX_TIMES,
+  PERSONAL_LINK_MAX_WINDOWS,
+  PERSONAL_LINK_WINDOW_STEP_MINUTES,
+  expandOfferedTimes,
+} from "@shared/personalBookingLinks";
 
 /** Personal booking links: send one person a /talk-style link in a few clicks. */
 
@@ -36,7 +42,7 @@ type CreateResult =
 const DURATIONS = [15, 20, 30, 45, 60];
 const MODES: Array<{ value: Mode; label: string; hint: string }> = [
   { value: "open", label: "Any free time", hint: "They pick from your real availability." },
-  { value: "choose", label: "Pick from my times", hint: "You offer 2 to 5 times; they choose one." },
+  { value: "choose", label: "Pick from my times", hint: "You offer times or windows; they choose one." },
   { value: "fixed", label: "Agreed time", hint: "Already agreed: the invitation goes straight out." },
 ];
 
@@ -54,6 +60,19 @@ const fmt = (iso: string) =>
 /** datetime-local value (UK wall time on this machine) → ISO. */
 const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
 
+/** One offered row: a single start, or a window when "until" is set (same day). */
+type OfferRow = { at: string; until: string };
+const emptyRow = (): OfferRow => ({ at: "", until: "" });
+
+function rowToWindow(r: OfferRow): { start: Date; end: Date | null } | null {
+  if (!r.at) return null;
+  const start = new Date(r.at);
+  if (Number.isNaN(start.getTime())) return null;
+  if (!r.until) return { start, end: null };
+  const end = new Date(`${r.at.slice(0, 10)}T${r.until}`);
+  return Number.isNaN(end.getTime()) ? null : { start, end };
+}
+
 export default function AdminBookingLinksPage() {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -64,7 +83,7 @@ export default function AdminBookingLinksPage() {
   const [note, setNote] = useState("");
   const [duration, setDuration] = useState(30);
   const [recordCall, setRecordCall] = useState(false);
-  const [slots, setSlots] = useState<string[]>(["", ""]);
+  const [rows, setRows] = useState<OfferRow[]>([emptyRow()]);
   const [fixedAt, setFixedAt] = useState("");
   const [result, setResult] = useState<CreateResult | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -85,7 +104,13 @@ export default function AdminBookingLinksPage() {
         note: note.trim() || null,
         durationMinutes: duration,
         recordCall,
-        slots: mode === "choose" ? slots.filter(Boolean).map(toIso) : undefined,
+        windows:
+          mode === "choose"
+            ? rows
+                .map(rowToWindow)
+                .filter((w): w is { start: Date; end: Date | null } => !!w)
+                .map((w) => ({ start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null }))
+            : undefined,
         startsAt: mode === "fixed" ? toIso(fixedAt) : undefined,
         sendEmail,
       }),
@@ -118,7 +143,7 @@ export default function AdminBookingLinksPage() {
     setGuestName("");
     setGuestEmail("");
     setNote("");
-    setSlots(["", ""]);
+    setRows([emptyRow()]);
     setFixedAt("");
   }
 
@@ -140,10 +165,16 @@ export default function AdminBookingLinksPage() {
   }
 
   const emailValid = /\S+@\S+\.\S+/.test(guestEmail);
+  const windows = rows.map(rowToWindow);
+  const badWindow = rows.some((r, i) => !!r.until && (!windows[i] || windows[i]!.end! <= windows[i]!.start));
+  const offeredCount =
+    mode === "choose"
+      ? expandOfferedTimes(windows.filter((w): w is { start: Date; end: Date | null } => !!w), duration, new Date()).length
+      : 0;
   const ready =
     guestName.trim().length >= 2 &&
     title.trim().length >= 2 &&
-    (mode !== "choose" || slots.filter(Boolean).length >= 2) &&
+    (mode !== "choose" || (!badWindow && offeredCount >= 2 && offeredCount <= PERSONAL_LINK_MAX_TIMES)) &&
     (mode !== "fixed" || (!!fixedAt && emailValid));
 
   return (
@@ -230,22 +261,56 @@ export default function AdminBookingLinksPage() {
 
             {mode === "choose" && (
               <div className="space-y-2">
-                <Label>Times to offer (2 to 5)</Label>
-                {slots.map((value, i) => (
-                  <div key={i} className="flex gap-2">
-                    <Input type="datetime-local" value={value} onChange={(e) => setSlots(slots.map((s, j) => (j === i ? e.target.value : s)))} />
-                    {slots.length > 2 && (
-                      <Button type="button" variant="ghost" size="icon" onClick={() => setSlots(slots.filter((_, j) => j !== i))} aria-label="Remove time">
+                <Label>Times to offer</Label>
+                <p className="text-xs text-muted-foreground">
+                  Add a single time, or set "until" to offer a window: they can start any time inside it, every{" "}
+                  {PERSONAL_LINK_WINDOW_STEP_MINUTES} minutes, and anything already in your diary is hidden.
+                </p>
+                {rows.map((r, i) => (
+                  <div key={i} className="flex flex-wrap items-center gap-2">
+                    <Input
+                      type="datetime-local"
+                      value={r.at}
+                      onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, at: e.target.value } : x)))}
+                      className="w-auto min-w-[14rem]"
+                      aria-label="From"
+                    />
+                    <span className="text-sm text-muted-foreground">until</span>
+                    <Input
+                      type="time"
+                      value={r.until}
+                      onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, until: e.target.value } : x)))}
+                      className="w-auto"
+                      aria-label="Until (optional)"
+                    />
+                    {r.until && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setRows(rows.map((x, j) => (j === i ? { ...x, until: "" } : x)))}>
+                        Single time
+                      </Button>
+                    )}
+                    {rows.length > 1 && (
+                      <Button type="button" variant="ghost" size="icon" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Remove">
                         <X className="w-4 h-4" />
                       </Button>
                     )}
                   </div>
                 ))}
-                {slots.length < 5 && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => setSlots([...slots, ""])}>
-                    <Plus className="w-4 h-4 mr-1" /> Add a time
-                  </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  {rows.length < PERSONAL_LINK_MAX_WINDOWS && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setRows([...rows, emptyRow()])}>
+                      <Plus className="w-4 h-4 mr-1" /> Add another
+                    </Button>
+                  )}
+                  <span className="text-xs text-muted-foreground" data-testid="offered-count">
+                    {badWindow
+                      ? "An \"until\" time must be after the start."
+                      : offeredCount > PERSONAL_LINK_MAX_TIMES
+                        ? "Too many times for one link. Use shorter windows."
+                        : offeredCount < 2
+                          ? "Offer at least 2 start times."
+                          : `They can choose from ${offeredCount} start times, less any already in your diary.`}
+                  </span>
+                </div>
               </div>
             )}
 

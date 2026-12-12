@@ -14564,6 +14564,10 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         durationMinutes: z.number().int(),
         recordCall: z.boolean(),
         slots: z.array(z.string().datetime()).max(5).optional(),
+        windows: z
+          .array(z.object({ start: z.string().datetime(), end: z.string().datetime().nullable().optional() }))
+          .max(10)
+          .optional(),
         startsAt: z.string().datetime().optional(),
         sendEmail: z.boolean().optional(),
       });
@@ -14577,6 +14581,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         ...parsed.data,
         guestEmail: parsed.data.guestEmail || null,
         slots: parsed.data.slots?.map((d) => new Date(d)),
+        windows: parsed.data.windows?.map((w) => ({ start: new Date(w.start), end: w.end ? new Date(w.end) : null })),
         startsAt: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
         baseUrl: getCanonicalBaseUrl(req),
       });

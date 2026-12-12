@@ -14,3 +14,41 @@ export function freeOfBusy<T extends { startsAt: Date; endsAt: Date }>(
 ): T[] {
   return slots.filter((s) => !busy.some((b) => b.start < s.endsAt && b.end > s.startsAt));
 }
+
+/** "Pick from my times": a window's start times move in steps of this many minutes. */
+export const PERSONAL_LINK_WINDOW_STEP_MINUTES = 15;
+/** Most rows (single times or windows) the owner can offer on one link. */
+export const PERSONAL_LINK_MAX_WINDOWS = 10;
+/** Most start times one link can offer once windows are expanded. */
+export const PERSONAL_LINK_MAX_TIMES = 200;
+
+/**
+ * Turn what the owner offered into start times. A row with no end is a single
+ * time; a row with an end is a window, and every start that lets the whole call
+ * finish by the end is offered, `stepMinutes` apart. Past times are dropped,
+ * duplicates removed, and the result is sorted.
+ */
+export function expandOfferedTimes(
+  windows: Array<{ start: Date; end?: Date | null }>,
+  durationMinutes: number,
+  now: Date,
+  stepMinutes = PERSONAL_LINK_WINDOW_STEP_MINUTES,
+): Date[] {
+  const seen = new Set<number>();
+  const durationMs = durationMinutes * 60_000;
+  const stepMs = stepMinutes * 60_000;
+  for (const w of windows) {
+    const start = w.start.getTime();
+    if (Number.isNaN(start)) continue;
+    const end = w.end ? w.end.getTime() : null;
+    if (end === null || Number.isNaN(end)) {
+      seen.add(start);
+      continue;
+    }
+    for (let t = start; t + durationMs <= end && seen.size <= PERSONAL_LINK_MAX_TIMES; t += stepMs) seen.add(t);
+  }
+  return Array.from(seen)
+    .filter((t) => t > now.getTime())
+    .sort((a, b) => a - b)
+    .map((t) => new Date(t));
+}
