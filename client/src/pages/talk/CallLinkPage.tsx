@@ -142,9 +142,7 @@ export default function CallLinkPage() {
               </a>
             )}
           </div>
-          <HostCard>
-            <p className="lnb-sm">Founder of LegalNote, the attendance-note platform for UK solicitors.</p>
-          </HostCard>
+          <HostCard />
         </section>
 
         <div className="lnb-in"><div className="lnb-rule" aria-hidden><span /><i /><span /></div></div>

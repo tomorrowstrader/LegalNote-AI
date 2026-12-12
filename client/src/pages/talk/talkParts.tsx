@@ -35,6 +35,12 @@ export function TalkHeader({ showroom = true }: { showroom?: boolean }) {
   );
 }
 
+/** Jazz's bio, the same on /talk and every booking link. */
+export const HOST_BIO =
+  "I've spent my career in technology inside law firms and regulated institutions, including Clifford Chance, " +
+  "Charles Russell Speechlys, Coutts and Lloyd's of London. I'm not a solicitor, so I'll ask how your process works " +
+  "rather than tell you how to run it.";
+
 export function HostCard({ children }: { children?: React.ReactNode }) {
   return (
     <aside className="lnb-wg lnb-host">
@@ -43,6 +49,7 @@ export function HostCard({ children }: { children?: React.ReactNode }) {
         <h2 className="lnb-disp lnb-h3">Jazz Dennis</h2>
         <span className="lnb-cap">Founder, LegalNote</span>
       </div>
+      <p className="lnb-sm">{HOST_BIO}</p>
       {children}
     </aside>
   );
