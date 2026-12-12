@@ -10,9 +10,12 @@ import {
 import {
   PERSONAL_LINK_DURATIONS,
   PERSONAL_LINK_EXPIRY_DAYS,
+  PERSONAL_LINK_MAX_EXTRA_GUESTS,
   PERSONAL_LINK_MAX_TIMES,
   expandOfferedTimes,
   freeOfBusy,
+  normaliseExtraGuests,
+  type ExtraGuest,
   type PersonalLinkMode,
 } from "@shared/personalBookingLinks";
 import { db } from "../db";
@@ -116,6 +119,8 @@ export type CreatePersonalLinkInput = {
   slots?: Date[];
   /** "choose" mode: single times (no end) or windows (start and end). */
   windows?: Array<{ start: Date; end?: Date | null }>;
+  /** Other people invited to the call besides the main guest. */
+  extraGuests?: Array<{ name?: string | null; email: string }>;
   /** "fixed" mode: the agreed start. */
   startsAt?: Date;
   /** Email the link (open/choose) to guestEmail. */
@@ -127,11 +132,48 @@ export type CreatePersonalLinkResult =
   | { mode: "open" | "choose"; url: string; token: string; emailed: boolean; expiresAt: string }
   | { mode: "fixed"; startsAt: string; endsAt: string; platform: "teams" | "meet" };
 
-export async function createPersonalLink(owner: Owner, input: CreatePersonalLinkInput): Promise<CreatePersonalLinkResult> {
-  if (!PERSONAL_LINK_DURATIONS.includes(input.durationMinutes as (typeof PERSONAL_LINK_DURATIONS)[number])) {
+function checkDuration(durationMinutes: number) {
+  if (!PERSONAL_LINK_DURATIONS.includes(durationMinutes as (typeof PERSONAL_LINK_DURATIONS)[number])) {
     throw httpError(400, "Choose a call length of 15, 20, 30, 45 or 60 minutes.");
   }
+}
+
+function extrasFor(owner: Owner, guestEmail: string | null, extra: CreatePersonalLinkInput["extraGuests"]): ExtraGuest[] {
+  const list = normaliseExtraGuests(extra, [guestEmail, owner.email]);
+  if (list.length > PERSONAL_LINK_MAX_EXTRA_GUESTS) {
+    throw httpError(400, `Invite up to ${PERSONAL_LINK_MAX_EXTRA_GUESTS} other people on one call.`);
+  }
+  return list;
+}
+
+/** "choose" mode: what was offered, as entered and as bookable start times. */
+function offeredFor(input: Pick<CreatePersonalLinkInput, "windows" | "slots" | "durationMinutes">, now: Date) {
+  const offered: Array<{ start: Date; end?: Date | null }> = [
+    ...(input.windows ?? []),
+    ...(input.slots ?? []).map((start) => ({ start })),
+  ];
+  const times = expandOfferedTimes(offered, input.durationMinutes, now);
+  if (times.length < 2) throw httpError(400, "Offer at least 2 future times, or a window long enough for 2 starts.");
+  if (times.length > PERSONAL_LINK_MAX_TIMES) throw httpError(400, "That's too many times for one link. Offer shorter windows.");
+  const windows = offered
+    .filter((w) => !Number.isNaN(w.start.getTime()))
+    .map((w) => ({ start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null }));
+  return { times, windows };
+}
+
+function slotRows(proposalId: string, times: Date[], durationMinutes: number) {
+  return times.map((startsAt) => ({
+    proposalId,
+    startsAt,
+    endsAt: new Date(startsAt.getTime() + durationMinutes * 60_000),
+    status: "available",
+  }));
+}
+
+export async function createPersonalLink(owner: Owner, input: CreatePersonalLinkInput): Promise<CreatePersonalLinkResult> {
+  checkDuration(input.durationMinutes);
   const guestEmail = input.guestEmail?.trim().toLowerCase() || null;
+  const extraGuests = extrasFor(owner, guestEmail, input.extraGuests);
   const note = input.note?.trim() || null;
   const title = input.title.trim();
   const now = new Date();
@@ -157,6 +199,7 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
         bookingKind: KIND.fixed,
         bookedStartsAt: startsAt,
         recordCall: input.recordCall,
+        extraGuests: extraGuests.length ? extraGuests : null,
         respondedAt: now,
         expiresAt: startsAt,
       })
@@ -169,6 +212,7 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
         durationMinutes: input.durationMinutes,
         guestName: input.guestName,
         guestEmail,
+        extraGuests,
         title,
         note,
         recordCall: input.recordCall,
@@ -182,13 +226,8 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
     return { mode: "fixed", startsAt: startsAt.toISOString(), endsAt: call.endsAt.toISOString(), platform: call.platform };
   }
 
-  let slotTimes: Date[] = [];
-  if (input.mode === "choose") {
-    const offered = [...(input.windows ?? []), ...(input.slots ?? []).map((start) => ({ start }))];
-    slotTimes = expandOfferedTimes(offered, input.durationMinutes, now);
-    if (slotTimes.length < 2) throw httpError(400, "Offer at least 2 future times, or a window long enough for 2 starts.");
-    if (slotTimes.length > PERSONAL_LINK_MAX_TIMES) throw httpError(400, "That's too many times for one link. Offer shorter windows.");
-  }
+  const offered = input.mode === "choose" ? offeredFor(input, now) : null;
+  const slotTimes = offered?.times ?? [];
   if (input.sendEmail && !guestEmail) throw httpError(400, "Add the guest's email to send the link, or copy it instead.");
 
   const token = crypto.randomBytes(18).toString("base64url");
@@ -207,18 +246,13 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
       status: "pending",
       bookingKind: KIND[input.mode],
       recordCall: input.recordCall,
+      extraGuests: extraGuests.length ? extraGuests : null,
+      offeredWindows: offered?.windows ?? null,
       expiresAt,
     })
     .returning({ id: meetingBookingProposals.id });
   if (slotTimes.length) {
-    await db.insert(meetingBookingSlots).values(
-      slotTimes.map((startsAt) => ({
-        proposalId: row.id,
-        startsAt,
-        endsAt: new Date(startsAt.getTime() + input.durationMinutes * 60_000),
-        status: "available",
-      })),
-    );
+    await db.insert(meetingBookingSlots).values(slotRows(row.id, slotTimes, input.durationMinutes));
   }
 
   const url = linkUrl(input.baseUrl, token);
@@ -248,6 +282,7 @@ async function bookCall(
     durationMinutes: number;
     guestName: string;
     guestEmail: string;
+    extraGuests: ExtraGuest[];
     title: string;
     note: string | null;
     recordCall: boolean;
@@ -259,6 +294,7 @@ async function bookCall(
     `${p.title}, booked through a LegalNote personal link.`,
     `Name: ${p.guestName}`,
     `Email: ${p.guestEmail}`,
+    p.extraGuests.length ? `Also invited: ${p.extraGuests.map((g) => g.name).join(", ")}` : null,
     p.note ? `Note: ${p.note}` : null,
     p.recordCall ? "LegalNote will ask to join and take a note." : null,
   ]
@@ -272,6 +308,7 @@ async function bookCall(
     durationMinutes: p.durationMinutes,
     guestName: p.guestName,
     guestEmail: p.guestEmail,
+    extraAttendees: p.extraGuests,
     eventTitle: `${p.title}: ${p.guestName}`,
     description,
     recordCall: p.recordCall,
@@ -441,6 +478,8 @@ export async function bookPersonalLink(
       durationMinutes: row.durationMinutes,
       guestName: input.name,
       guestEmail: input.email,
+      // The guest may have booked with a different address: keep them off the extra list.
+      extraGuests: normaliseExtraGuests(row.extraGuests, [input.email, owner.email]),
       title: row.title,
       note: row.description,
       recordCall: row.recordCall,
@@ -461,8 +500,12 @@ export type PersonalLinkSummary = {
   id: string;
   mode: PersonalLinkMode;
   title: string;
+  note: string | null;
   guestName: string | null;
   guestEmail: string | null;
+  extraGuests: ExtraGuest[];
+  /** "choose" links: what was offered, for editing. */
+  windows: Array<{ start: string; end: string | null }>;
   durationMinutes: number;
   recordCall: boolean;
   status: "waiting" | "booked" | "expired" | "cancelled";
@@ -480,6 +523,15 @@ export async function listPersonalLinks(owner: Owner, baseUrl: string): Promise<
     .orderBy(desc(meetingBookingProposals.createdAt))
     .limit(50);
   const now = Date.now();
+  // Older "choose" links kept only their start times: offer those back as single times.
+  const legacy = rows.filter((r) => r.bookingKind === KIND.choose && !r.offeredWindows && r.status === "pending");
+  const legacySlots = legacy.length
+    ? await db
+        .select({ proposalId: meetingBookingSlots.proposalId, startsAt: meetingBookingSlots.startsAt })
+        .from(meetingBookingSlots)
+        .where(inArray(meetingBookingSlots.proposalId, legacy.map((r) => r.id)))
+        .orderBy(asc(meetingBookingSlots.startsAt))
+    : [];
   return rows.map((r) => {
     const mode = (Object.keys(KIND) as PersonalLinkMode[]).find((k) => KIND[k] === r.bookingKind) ?? "open";
     const status: PersonalLinkSummary["status"] =
@@ -488,8 +540,13 @@ export async function listPersonalLinks(owner: Owner, baseUrl: string): Promise<
       id: r.id,
       mode,
       title: r.title,
+      note: r.description,
       guestName: r.clientName,
       guestEmail: r.clientEmail,
+      extraGuests: r.extraGuests ?? [],
+      windows:
+        r.offeredWindows ??
+        legacySlots.filter((s) => s.proposalId === r.id).map((s) => ({ start: s.startsAt.toISOString(), end: null })),
       durationMinutes: r.durationMinutes,
       recordCall: r.recordCall,
       status,
@@ -518,3 +575,58 @@ export async function cancelPersonalLink(owner: Owner, id: string): Promise<void
   if (!updated.length) throw httpError(404, "That link can't be withdrawn. It may already be booked.");
 }
 
+
+export type UpdatePersonalLinkInput = Omit<CreatePersonalLinkInput, "mode" | "startsAt" | "sendEmail" | "baseUrl">;
+
+/**
+ * Change a link that hasn't been booked: who it's for, what it's about, the
+ * length, the times offered and who else is invited. The URL stays the same, and
+ * the link is open for another PERSONAL_LINK_EXPIRY_DAYS from now.
+ */
+export async function updatePersonalLink(owner: Owner, id: string, input: UpdatePersonalLinkInput): Promise<{ expiresAt: string }> {
+  checkDuration(input.durationMinutes);
+  const [row] = await db
+    .select()
+    .from(meetingBookingProposals)
+    .where(
+      and(
+        eq(meetingBookingProposals.id, id),
+        eq(meetingBookingProposals.userId, owner.id),
+        inArray(meetingBookingProposals.bookingKind, [KIND.open, KIND.choose]),
+      ),
+    )
+    .limit(1);
+  if (!row) throw httpError(404, "That link wasn't found.");
+  if (row.status !== "pending") throw httpError(409, "That link has been booked or withdrawn, so it can't be changed here.");
+
+  const now = new Date();
+  const guestEmail = input.guestEmail?.trim().toLowerCase() || null;
+  const extraGuests = extrasFor(owner, guestEmail, input.extraGuests);
+  const offered = row.bookingKind === KIND.choose ? offeredFor(input, now) : null;
+  const expiresAt = new Date(now.getTime() + PERSONAL_LINK_EXPIRY_DAYS * 24 * 3600_000);
+
+  await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(meetingBookingProposals)
+      .set({
+        title: input.title.trim(),
+        description: input.note?.trim() || null,
+        clientName: input.guestName,
+        clientEmail: guestEmail,
+        durationMinutes: input.durationMinutes,
+        recordCall: input.recordCall,
+        extraGuests: extraGuests.length ? extraGuests : null,
+        offeredWindows: offered?.windows ?? null,
+        expiresAt,
+        updatedAt: now,
+      })
+      .where(and(eq(meetingBookingProposals.id, row.id), eq(meetingBookingProposals.status, "pending")))
+      .returning({ id: meetingBookingProposals.id });
+    if (!updated.length) throw httpError(409, "That link has just been booked, so it can't be changed here.");
+    if (offered) {
+      await tx.delete(meetingBookingSlots).where(eq(meetingBookingSlots.proposalId, row.id));
+      await tx.insert(meetingBookingSlots).values(slotRows(row.id, offered.times, input.durationMinutes));
+    }
+  });
+  return { expiresAt: expiresAt.toISOString() };
+}

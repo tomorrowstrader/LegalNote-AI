@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Loader2, Plus, Trash2, X } from "lucide-react";
+import { Check, Copy, Loader2, Pencil, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, getApiErrorMessage } from "@/lib/queryClient";
 import {
+  PERSONAL_LINK_MAX_EXTRA_GUESTS,
   PERSONAL_LINK_MAX_TIMES,
   PERSONAL_LINK_MAX_WINDOWS,
   PERSONAL_LINK_WINDOW_STEP_MINUTES,
@@ -25,8 +26,11 @@ type LinkSummary = {
   id: string;
   mode: Mode;
   title: string;
+  note: string | null;
   guestName: string | null;
   guestEmail: string | null;
+  extraGuests: Array<{ name: string; email: string }>;
+  windows: Array<{ start: string; end: string | null }>;
   durationMinutes: number;
   recordCall: boolean;
   status: "waiting" | "booked" | "expired" | "cancelled";
@@ -64,6 +68,19 @@ const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
 type OfferRow = { at: string; until: string };
 const emptyRow = (): OfferRow => ({ at: "", until: "" });
 
+/** ISO → datetime-local / time input values, in this machine's time (UK). */
+const pad = (n: number) => String(n).padStart(2, "0");
+const toLocalInput = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const toLocalTime = (iso: string) => {
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+type PersonRow = { name: string; email: string };
+
 function rowToWindow(r: OfferRow): { start: Date; end: Date | null } | null {
   if (!r.at) return null;
   const start = new Date(r.at);
@@ -84,6 +101,8 @@ export default function AdminBookingLinksPage() {
   const [duration, setDuration] = useState(30);
   const [recordCall, setRecordCall] = useState(false);
   const [rows, setRows] = useState<OfferRow[]>([emptyRow()]);
+  const [people, setPeople] = useState<PersonRow[]>([]);
+  const [editing, setEditing] = useState<LinkSummary | null>(null);
   const [fixedAt, setFixedAt] = useState("");
   const [result, setResult] = useState<CreateResult | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -94,23 +113,30 @@ export default function AdminBookingLinksPage() {
     enabled: !!enabled.data?.enabled,
   });
 
+  const linkFields = () => ({
+    guestName,
+    guestEmail: guestEmail.trim() || null,
+    title,
+    note: note.trim() || null,
+    durationMinutes: duration,
+    recordCall,
+    extraGuests: people
+      .filter((p) => p.email.trim())
+      .map((p) => ({ name: p.name.trim() || null, email: p.email.trim() })),
+    windows:
+      mode === "choose"
+        ? rows
+            .map(rowToWindow)
+            .filter((w): w is { start: Date; end: Date | null } => !!w)
+            .map((w) => ({ start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null }))
+        : undefined,
+  });
+
   const create = useMutation({
     mutationFn: (sendEmail: boolean) =>
       apiRequest<CreateResult>("POST", "/api/booking-links", {
+        ...linkFields(),
         mode,
-        guestName,
-        guestEmail: guestEmail.trim() || null,
-        title,
-        note: note.trim() || null,
-        durationMinutes: duration,
-        recordCall,
-        windows:
-          mode === "choose"
-            ? rows
-                .map(rowToWindow)
-                .filter((w): w is { start: Date; end: Date | null } => !!w)
-                .map((w) => ({ start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null }))
-            : undefined,
         startsAt: mode === "fixed" ? toIso(fixedAt) : undefined,
         sendEmail,
       }),
@@ -125,6 +151,35 @@ export default function AdminBookingLinksPage() {
     },
     onError: (e) => toast({ title: "Couldn't create it", description: getApiErrorMessage(e), variant: "destructive" }),
   });
+
+  const save = useMutation({
+    mutationFn: () => apiRequest<{ expiresAt: string }>("PATCH", `/api/booking-links/${editing!.id}`, linkFields()),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["/api/booking-links"] });
+      toast({ title: "Link updated", description: `Same link, now open until ${fmt(r.expiresAt)}.` });
+      reset();
+    },
+    onError: (e) => toast({ title: "Couldn't save it", description: getApiErrorMessage(e), variant: "destructive" }),
+  });
+
+  function startEdit(l: LinkSummary) {
+    setResult(null);
+    setEditing(l);
+    setMode(l.mode);
+    setGuestName(l.guestName ?? "");
+    setGuestEmail(l.guestEmail ?? "");
+    setTitle(l.title);
+    setNote(l.note ?? "");
+    setDuration(l.durationMinutes);
+    setRecordCall(l.recordCall);
+    setPeople(l.extraGuests.map((g) => ({ name: g.name === g.email ? "" : g.name, email: g.email })));
+    setRows(
+      l.windows.length
+        ? l.windows.map((w) => ({ at: toLocalInput(w.start), until: w.end ? toLocalTime(w.end) : "" }))
+        : [emptyRow()],
+    );
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   const cancel = useMutation({
     mutationFn: (id: string) => apiRequest("POST", `/api/booking-links/${id}/cancel`),
@@ -144,6 +199,8 @@ export default function AdminBookingLinksPage() {
     setGuestEmail("");
     setNote("");
     setRows([emptyRow()]);
+    setPeople([]);
+    setEditing(null);
     setFixedAt("");
   }
 
@@ -171,7 +228,9 @@ export default function AdminBookingLinksPage() {
     mode === "choose"
       ? expandOfferedTimes(windows.filter((w): w is { start: Date; end: Date | null } => !!w), duration, new Date()).length
       : 0;
+  const peopleValid = people.every((p) => !p.email.trim() || /\S+@\S+\.\S+/.test(p.email));
   const ready =
+    peopleValid &&
     guestName.trim().length >= 2 &&
     title.trim().length >= 2 &&
     (mode !== "choose" || (!badWindow && offeredCount >= 2 && offeredCount <= PERSONAL_LINK_MAX_TIMES)) &&
@@ -212,8 +271,16 @@ export default function AdminBookingLinksPage() {
       ) : (
         <Card>
           <CardContent className="pt-6 space-y-5">
+            {editing && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+                <span>
+                  Editing the link for <strong>{editing.guestName || editing.guestEmail || "Unnamed"}</strong>. The link stays the same.
+                </span>
+                <Button type="button" variant="ghost" size="sm" onClick={reset}>Stop editing</Button>
+              </div>
+            )}
             <RadioGroup value={mode} onValueChange={(v) => setMode(v as Mode)} className="grid gap-3 sm:grid-cols-3">
-              {MODES.map((m) => (
+              {MODES.filter((m) => !editing || m.value === editing.mode).map((m) => (
                 <Label
                   key={m.value}
                   htmlFor={`mode-${m.value}`}
@@ -321,18 +388,67 @@ export default function AdminBookingLinksPage() {
               </div>
             )}
 
+            <div className="space-y-2">
+              <Label>Also invite <span className="text-muted-foreground">(optional)</span></Label>
+              <p className="text-xs text-muted-foreground">
+                {mode === "fixed" ? "They get the calendar invitation too." : "Once a time is booked, they get the calendar invitation too."}
+              </p>
+              {people.map((p, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2">
+                  <Input
+                    placeholder="Name"
+                    value={p.name}
+                    onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                    maxLength={120}
+                    className="w-auto flex-1 min-w-[10rem]"
+                    aria-label="Name"
+                  />
+                  <Input
+                    type="email"
+                    placeholder="Email"
+                    value={p.email}
+                    onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))}
+                    maxLength={255}
+                    className="w-auto flex-1 min-w-[14rem]"
+                    aria-label="Email"
+                  />
+                  <Button type="button" variant="ghost" size="icon" onClick={() => setPeople(people.filter((_, j) => j !== i))} aria-label="Remove person">
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+              ))}
+              {people.length < PERSONAL_LINK_MAX_EXTRA_GUESTS && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setPeople([...people, { name: "", email: "" }])}>
+                  <UserPlus className="w-4 h-4 mr-1" /> Add a person
+                </Button>
+              )}
+              {!peopleValid && <p className="text-xs text-destructive">Check the email addresses.</p>}
+            </div>
+
             <div className="flex items-start justify-between gap-4 border rounded-lg p-3">
               <div>
                 <p className="font-medium text-sm">LegalNote joins and takes a note</p>
                 <p className="text-xs text-muted-foreground">
                   They get the consent email first, and can say no. Leave off for personal or sensitive calls.
                 </p>
+                {recordCall && people.some((p) => p.email.trim()) && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    The consent email goes to {guestName.trim() || "the main person"} only. Everyone else is asked when LegalNote joins.
+                  </p>
+                )}
               </div>
               <Switch checked={recordCall} onCheckedChange={setRecordCall} aria-label="LegalNote joins and takes a note" />
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {mode === "fixed" ? (
+              {editing ? (
+                <>
+                  <Button disabled={!ready || save.isPending} onClick={() => save.mutate()} data-testid="button-save-link">
+                    {save.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save changes
+                  </Button>
+                  <Button variant="outline" onClick={reset}>Cancel</Button>
+                </>
+              ) : mode === "fixed" ? (
                 <Button disabled={!ready || create.isPending} onClick={() => create.mutate(false)} data-testid="button-send-invitation">
                   {create.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Send invitation
                 </Button>
@@ -365,7 +481,10 @@ export default function AdminBookingLinksPage() {
               {links.data.links.map((l) => (
                 <li key={l.id} className="py-3 flex flex-wrap items-center gap-3 justify-between">
                   <div className="min-w-0">
-                    <p className="font-medium text-sm truncate">{l.guestName || l.guestEmail || "Unnamed"} · {l.title}</p>
+                    <p className="font-medium text-sm truncate">
+                      {l.guestName || l.guestEmail || "Unnamed"}
+                      {l.extraGuests.length ? ` + ${l.extraGuests.length} more` : ""} · {l.title}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {MODES.find((m) => m.value === l.mode)?.label} · {l.durationMinutes} min
                       {l.recordCall ? " · LegalNote joins" : ""} ·{" "}
@@ -380,6 +499,9 @@ export default function AdminBookingLinksPage() {
                   </div>
                   {l.url && (
                     <div className="flex gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => startEdit(l)} aria-label="Edit link" data-testid={`button-edit-link-${l.id}`}>
+                        <Pencil className="w-4 h-4" />
+                      </Button>
                       <Button size="sm" variant="outline" onClick={() => copy(l.url!)}>
                         {copied === l.url ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                       </Button>

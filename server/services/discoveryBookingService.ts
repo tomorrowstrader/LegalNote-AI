@@ -276,6 +276,8 @@ export async function createBookedCall(spec: {
   durationMinutes: number;
   guestName: string;
   guestEmail: string;
+  /** Other people invited to the call (personal links). They get the calendar invitation. */
+  extraAttendees?: Array<{ email: string; name: string }>;
   eventTitle: string;
   description: string;
   recordCall: boolean;
@@ -291,13 +293,14 @@ export async function createBookedCall(spec: {
   let calendarEventId: string | undefined;
   let teamsEventId: string | undefined;
   let scheduledMeetingId: string | undefined;
+  const attendees = [{ email: spec.guestEmail, name: spec.guestName }, ...(spec.extraAttendees ?? [])];
   try {
     const event = {
       title: spec.eventTitle,
       description: spec.description,
       startTime: startsAt,
       endTime: endsAt,
-      attendees: [{ email: spec.guestEmail, name: spec.guestName }],
+      attendees,
       createConference: true,
     };
     let result: Awaited<ReturnType<typeof createMeetingCalendarEvent>>;
@@ -355,7 +358,7 @@ export async function createBookedCall(spec: {
       meetingPlatform,
       startTime: startsAt,
       endTime: endsAt,
-      attendees: [{ email: spec.guestEmail, name: spec.guestName }],
+      attendees,
       clientEmail: spec.guestEmail,
       clientName: spec.guestName,
       autoRecordEnabled: spec.recordCall,

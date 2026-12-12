@@ -984,6 +984,10 @@ export const meetingBookingProposals = pgTable("meeting_booking_proposals", {
   calendarEventId: text("calendar_event_id"),
   /** Personal links only: whether LegalNote joins the call (consent email + bot). */
   recordCall: boolean("record_call").notNull().default(false),
+  /** Personal links only: other people invited to the call besides the main guest. */
+  extraGuests: jsonb("extra_guests").$type<Array<{ name: string; email: string }>>(),
+  /** Personal "choose" links only: the times and windows as the owner entered them, for editing. */
+  offeredWindows: jsonb("offered_windows").$type<Array<{ start: string; end: string | null }>>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

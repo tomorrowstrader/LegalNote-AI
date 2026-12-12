@@ -14553,41 +14553,67 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     }
   });
 
+  const personalLinkBody = z.object({
+    guestName: z.string().trim().min(2).max(120),
+    guestEmail: z.union([z.string().trim().toLowerCase().email().max(255), z.literal(""), z.null()]).optional(),
+    title: z.string().trim().min(2).max(120),
+    note: z.string().trim().max(600).optional().nullable(),
+    durationMinutes: z.number().int(),
+    recordCall: z.boolean(),
+    slots: z.array(z.string().datetime()).max(5).optional(),
+    windows: z
+      .array(z.object({ start: z.string().datetime(), end: z.string().datetime().nullable().optional() }))
+      .max(10)
+      .optional(),
+    extraGuests: z
+      .array(z.object({ name: z.string().trim().max(120).optional().nullable(), email: z.string().trim().toLowerCase().email().max(255) }))
+      .max(8)
+      .optional(),
+  });
+  const personalLinkFields = (data: z.infer<typeof personalLinkBody>) => ({
+    ...data,
+    guestEmail: data.guestEmail || null,
+    slots: data.slots?.map((d) => new Date(d)),
+    windows: data.windows?.map((w) => ({ start: new Date(w.start), end: w.end ? new Date(w.end) : null })),
+  });
+
   app.post("/api/booking-links", isAuthenticated, async (req: any, res, next) => {
     try {
-      const bodySchema = z.object({
+      const bodySchema = personalLinkBody.extend({
         mode: z.enum(["open", "choose", "fixed"]),
-        guestName: z.string().trim().min(2).max(120),
-        guestEmail: z.union([z.string().trim().toLowerCase().email().max(255), z.literal(""), z.null()]).optional(),
-        title: z.string().trim().min(2).max(120),
-        note: z.string().trim().max(600).optional().nullable(),
-        durationMinutes: z.number().int(),
-        recordCall: z.boolean(),
-        slots: z.array(z.string().datetime()).max(5).optional(),
-        windows: z
-          .array(z.object({ start: z.string().datetime(), end: z.string().datetime().nullable().optional() }))
-          .max(10)
-          .optional(),
         startsAt: z.string().datetime().optional(),
         sendEmail: z.boolean().optional(),
       });
       const parsed = bodySchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: "Please add a name, what the call is about, and the times." });
+        return res.status(400).json({ message: "Please add a name, what the call is about, and the times. Check every email address." });
       }
       const svc = await import("./services/personalBookingLinkService");
       const owner = await svc.requireLinkOwner(req.user.claims.sub);
       const result = await svc.createPersonalLink(owner, {
-        ...parsed.data,
-        guestEmail: parsed.data.guestEmail || null,
-        slots: parsed.data.slots?.map((d) => new Date(d)),
-        windows: parsed.data.windows?.map((w) => ({ start: new Date(w.start), end: w.end ? new Date(w.end) : null })),
+        ...personalLinkFields(parsed.data),
+        mode: parsed.data.mode,
+        sendEmail: parsed.data.sendEmail,
         startsAt: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
         baseUrl: getCanonicalBaseUrl(req),
       });
       res.json(result);
     } catch (error) {
       personalLinkError(res, next, error, "Error creating link");
+    }
+  });
+
+  app.patch("/api/booking-links/:id", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const parsed = personalLinkBody.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please add a name, what the call is about, and the times. Check every email address." });
+      }
+      const svc = await import("./services/personalBookingLinkService");
+      const owner = await svc.requireLinkOwner(req.user.claims.sub);
+      res.json(await svc.updatePersonalLink(owner, req.params.id, personalLinkFields(parsed.data)));
+    } catch (error) {
+      personalLinkError(res, next, error, "Error updating link");
     }
   });
 

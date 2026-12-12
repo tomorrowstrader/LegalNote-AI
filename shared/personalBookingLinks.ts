@@ -15,6 +15,30 @@ export function freeOfBusy<T extends { startsAt: Date; endsAt: Date }>(
   return slots.filter((s) => !busy.some((b) => b.start < s.endsAt && b.end > s.startsAt));
 }
 
+/** Most extra people (besides the main guest) one call can invite. */
+export const PERSONAL_LINK_MAX_EXTRA_GUESTS = 8;
+
+export type ExtraGuest = { name: string; email: string };
+
+/**
+ * Clean the extra people list: trimmed, emails lower-cased, blanks dropped, and
+ * nobody listed twice or already invited as the main guest or the owner.
+ */
+export function normaliseExtraGuests(
+  guests: Array<{ name?: string | null; email?: string | null }> | null | undefined,
+  exclude: Array<string | null | undefined> = [],
+): ExtraGuest[] {
+  const seen = new Set(exclude.filter(Boolean).map((e) => e!.trim().toLowerCase()));
+  const out: ExtraGuest[] = [];
+  for (const g of guests ?? []) {
+    const email = (g.email ?? "").trim().toLowerCase();
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    out.push({ name: (g.name ?? "").trim() || email, email });
+  }
+  return out;
+}
+
 /** "Pick from my times": a window's start times move in steps of this many minutes. */
 export const PERSONAL_LINK_WINDOW_STEP_MINUTES = 15;
 /** Most rows (single times or windows) the owner can offer on one link. */

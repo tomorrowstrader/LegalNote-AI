@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandOfferedTimes, freeOfBusy } from "./personalBookingLinks";
+import { expandOfferedTimes, freeOfBusy, normaliseExtraGuests } from "./personalBookingLinks";
 
 const at = (iso: string) => new Date(iso);
 const slot = (start: string, end: string) => ({ startsAt: at(start), endsAt: at(end) });
@@ -55,5 +55,24 @@ describe("expandOfferedTimes", () => {
       now,
     );
     expect(hhmm(out)).toEqual(["10:00", "10:15", "14:00"]);
+  });
+});
+
+describe("normaliseExtraGuests", () => {
+  it("trims, lower-cases, drops blanks, duplicates and people already invited", () => {
+    const out = normaliseExtraGuests(
+      [
+        { name: " Sam ", email: " Sam@Firm.co.uk " },
+        { name: "Sam again", email: "sam@firm.co.uk" },
+        { name: "Main", email: "main@firm.co.uk" },
+        { name: "", email: "" },
+        { name: "", email: "alex@firm.co.uk" },
+      ],
+      ["Main@firm.co.uk", null],
+    );
+    expect(out).toEqual([
+      { name: "Sam", email: "sam@firm.co.uk" },
+      { name: "alex@firm.co.uk", email: "alex@firm.co.uk" },
+    ]);
   });
 });
