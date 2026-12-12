@@ -366,7 +366,7 @@ function AuthenticatedAppContent() {
 
   return (
     <div
-      className={`bg-background ${showAppChrome ? "flex min-h-[100dvh] flex-col" : "ln-signed-out min-h-[100dvh]"}`}
+      className={`bg-background ${showAppChrome ? "flex h-[100dvh] flex-col overflow-hidden" : "ln-signed-out min-h-[100dvh]"}`}
     >
       {/* z-50: above page sticky headers (z-40 and below) so menus opening from the top bar
           are never cut through; dialogs (also z-50, portalled later) still cover it. */}
@@ -378,6 +378,7 @@ function AuthenticatedAppContent() {
         </header>
       )}
       <main
+        id={showAppChrome ? "app-scroll" : undefined}
         className={
           showAppChrome
             ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
