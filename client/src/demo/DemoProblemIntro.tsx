@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import {
   Phone,
   FileCheck,
@@ -12,11 +10,20 @@ import {
   Scale,
   Users,
   FileText,
-  ChevronLeft,
 } from "lucide-react";
 
-interface DemoProblemIntroProps {
-  onComplete: () => void;
+import type { ComponentType } from "react";
+
+/**
+ * The problem cards that open the showroom walkthrough. They run as the
+ * first steps of the tour itself (see DemoTour), over the live dashboard,
+ * rather than as separate plain pages before the showroom loads.
+ */
+export interface IntroCard {
+  headline: string;
+  subtext: string;
+  visual?: ComponentType;
+  cta?: string;
 }
 
 const SLIDES = [
@@ -42,7 +49,7 @@ const SLIDES = [
   {
     id: 4,
     headline:
-      "Compliance gaps, defensibility gaps, and staff welfare gaps - all from the same missing document.",
+      "Compliance gaps, defensibility gaps and staff welfare gaps, all from the same missing document.",
     subtext:
       "One missing note can leave the client, the solicitor and the firm without a record when it matters.",
   },
@@ -55,11 +62,11 @@ const SLIDES = [
 
 function Slide1Visual() {
   const rows = [
-    { label: "Initial consultation - 12 Jan", documented: true },
-    { label: "Follow-up call - 19 Jan", documented: true },
-    { label: "Counsel advice - 26 Jan", documented: true },
-    { label: "Client update - 2 Feb", documented: true },
-    { label: "Settlement discussion - 9 Feb", documented: false },
+    { label: "Initial consultation, 12 Jan", documented: true },
+    { label: "Follow-up call, 19 Jan", documented: true },
+    { label: "Counsel advice, 26 Jan", documented: true },
+    { label: "Client update, 2 Feb", documented: true },
+    { label: "Settlement discussion, 9 Feb", documented: false },
   ];
   return (
     <div className="flex flex-col gap-2 w-full max-w-sm mx-auto">
@@ -160,97 +167,9 @@ function Slide4Visual() {
   );
 }
 
-const VISUALS = [Slide1Visual, Slide2Visual, Slide3Visual, Slide4Visual, null];
-
-export function DemoProblemIntro({ onComplete }: DemoProblemIntroProps) {
-  const [slide, setSlide] = useState(0);
-  const current = SLIDES[slide];
-  const Visual = VISUALS[slide];
-
-  const handleNext = () => {
-    if (slide < SLIDES.length - 1) {
-      setSlide((s) => s + 1);
-    } else {
-      onComplete();
-    }
-  };
-
-  const handleBack = () => {
-    if (slide > 0) setSlide((s) => s - 1);
-  };
-
-  return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-background">
-      <div className="relative w-full max-w-xl mx-auto px-6 flex flex-col items-center min-h-screen justify-center gap-8">
-
-        <div className="flex flex-col items-center gap-6 w-full">
-          {Visual && (
-            <div className="w-full flex justify-center py-2">
-              <Visual />
-            </div>
-          )}
-
-          <div className="text-center flex flex-col gap-3 max-w-md">
-            <h2 className="text-xl font-semibold leading-snug text-foreground">
-              {current.headline}
-            </h2>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              {current.subtext}
-            </p>
-          </div>
-
-          {slide === SLIDES.length - 1 && (
-            <Button
-              className="w-full max-w-xs text-sm font-semibold"
-              style={{ background: "hsl(18 70% 42%)", color: "#fff" }}
-              size="lg"
-              onClick={onComplete}
-              data-testid="button-demo-intro-cta"
-            >
-              Show me how
-            </Button>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between w-full max-w-sm">
-          <button
-            onClick={() => onComplete()}
-            className="text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors"
-            data-testid="button-demo-intro-skip"
-          >
-            Skip intro
-          </button>
-
-          <div className="flex gap-1.5">
-            {SLIDES.map((_, i) => (
-              <div
-                key={i}
-                className="w-1.5 h-1.5 rounded-full transition-colors"
-                style={{
-                  background: i === slide ? "hsl(18 70% 42%)" : "hsl(var(--muted-foreground) / 0.3)",
-                }}
-              />
-            ))}
-          </div>
-
-          <div className="flex gap-2">
-            {slide > 0 && (
-              <button
-                onClick={handleBack}
-                className="p-1.5 text-muted-foreground hover:text-foreground transition-colors"
-                data-testid="button-demo-intro-back"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-            )}
-            {slide < SLIDES.length - 1 && (
-              <Button size="sm" onClick={handleNext} data-testid="button-demo-intro-next">
-                Next
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+export const INTRO_CARDS: IntroCard[] = SLIDES.map((slide, i) => ({
+  headline: slide.headline,
+  subtext: slide.subtext,
+  visual: [Slide1Visual, Slide2Visual, Slide3Visual, Slide4Visual][i],
+  cta: i === SLIDES.length - 1 ? "Show me how" : undefined,
+}));

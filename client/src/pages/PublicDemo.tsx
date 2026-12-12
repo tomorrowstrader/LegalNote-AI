@@ -15,7 +15,7 @@ import {
   uninstallDemoFetchInterceptor,
 } from "@/demo/createDemoQueryClient";
 import { DemoBadge } from "@/demo/DemoBadge";
-import { DemoTour, DemoTourHandle } from "@/components/demo/DemoTour";
+import { DemoTour, DemoTourHandle, INTRO_CARD_TARGET, tourStepIndex } from "@/components/demo/DemoTour";
 import { LOCKED_CASE_IDS, DemoLockedOverlayManager } from "@/demo/DemoLockedOverlay";
 import TopNavigation from "@/components/TopNavigation";
 import MobileTopBar from "@/components/MobileTopBar";
@@ -24,7 +24,6 @@ import CaseDetail from "@/pages/CaseDetail";
 import { DemoMeetingSetupModal } from "@/demo/DemoMeetingSetupModal";
 import { DemoCinematicProcessing } from "@/demo/DemoCinematicProcessing";
 import { useDemoFlow } from "@/demo/useDemoFlow";
-import { DemoProblemIntro } from "@/demo/DemoProblemIntro";
 import ShareLinkModal from "@/components/ShareLinkModal";
 
 import { openBookACall } from "@/lib/bookACall";
@@ -295,8 +294,8 @@ function DemoInteractionGuard({
         const isOnTourCard = !!target.closest("[data-testid='tour-tooltip']");
         if (isOnTourCard) return;
 
-        const isOnFinalImpact = !!target.closest("[data-testid='demo-final-impact']");
-        if (isOnFinalImpact) return;
+        const isOnFullScreenCard = !!target.closest(`[data-testid='demo-final-impact'], [data-testid='${INTRO_CARD_TARGET}']`);
+        if (isOnFullScreenCard) return;
 
         const isOnTarget = !!target.closest(`[data-testid="${currentTourTarget}"]`);
         if (isOnTarget) return;
@@ -378,7 +377,7 @@ function DemoFetchInterceptor() {
   return null;
 }
 
-const POST_CINEMATIC_TOUR_STEP_INDEX = 5;
+const POST_CINEMATIC_TOUR_STEP_INDEX = tourStepIndex("audio-player-collapsed");
 
 function useDemoCaseDetailLocation(): [string, (to: string) => void] {
   return [`/case/${DEMO_CASE_ID}`, () => {}];
@@ -495,16 +494,16 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
     setTourActive(target !== null);
   }, [fillDemoReasoningGap, expandSidebarIfCollapsed]);
 
-  const advanceTo = useCallback((stepIndex: number, completed?: boolean) => {
-    tourRef.current?.advanceTourToStep(stepIndex, completed);
+  const advanceTo = useCallback((target: string, completed?: boolean) => {
+    tourRef.current?.advanceTourToStep(tourStepIndex(target), completed);
   }, []);
 
   const navAutoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Click a sidebar nav item -> show its step, then move on by itself after a beat - no extra tap needed. */
-  const scheduleNavAutoAdvance = useCallback((nextStepIndex: number, delayMs: number) => {
+  const scheduleNavAutoAdvance = useCallback((nextTarget: string, delayMs: number) => {
     if (navAutoAdvanceTimerRef.current) clearTimeout(navAutoAdvanceTimerRef.current);
     navAutoAdvanceTimerRef.current = setTimeout(() => {
-      advanceTo(nextStepIndex);
+      advanceTo(nextTarget);
     }, delayMs);
   }, [advanceTo]);
 
@@ -516,11 +515,11 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
 
   const handleJoinMeeting = useCallback(() => {
     advanceFlow("meeting_setup");
-    advanceTo(2);
+    advanceTo("demo-meeting-connect");
   }, [advanceFlow, advanceTo]);
 
   const handleConnectClick = useCallback(() => {
-    advanceTo(3);
+    advanceTo("demo-consent-confirm");
   }, [advanceTo]);
 
   const handleEndRecording = useCallback(() => {
@@ -549,7 +548,7 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
     qc.setQueryData(["/api/audit/logs"], [newEntry, ...existingLogs]);
     qc.setQueryData(["/api/audit/logs", DEMO_CASE_ID], [newEntry, ...existingCaseLogs]);
     qc.setQueryData(["/api/audit/case", DEMO_CASE_ID], [newEntry, ...existingCaseLogs]);
-    advanceTo(4);
+    advanceTo("demo-end-recording");
   }, [qc, advanceTo]);
 
   const handleProcessingComplete = useCallback(() => {
@@ -672,23 +671,23 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
    * beat if they don't click it first.
    */
   const handleNavUndertakings = useCallback(() => {
-    advanceTo(11, true);
-    scheduleNavAutoAdvance(12, 4000);
+    advanceTo("nav-obligations", true);
+    scheduleNavAutoAdvance("nav-consent", 4000);
   }, [advanceTo, scheduleNavAutoAdvance]);
 
   const handleNavObligations = useCallback(() => {
-    advanceTo(11, true);
-    scheduleNavAutoAdvance(12, 4000);
+    advanceTo("nav-obligations", true);
+    scheduleNavAutoAdvance("nav-consent", 4000);
   }, [advanceTo, scheduleNavAutoAdvance]);
 
   const handleNavConsent = useCallback(() => {
-    advanceTo(12, true);
-    scheduleNavAutoAdvance(13, 4000);
+    advanceTo("nav-consent", true);
+    scheduleNavAutoAdvance("nav-audit", 4000);
   }, [advanceTo, scheduleNavAutoAdvance]);
 
   const handleNavAudit = useCallback(() => {
-    advanceTo(13, true);
-    scheduleNavAutoAdvance(14, 2500);
+    advanceTo("nav-audit", true);
+    scheduleNavAutoAdvance("audit-trail-content", 2500);
   }, [advanceTo, scheduleNavAutoAdvance]);
 
   /** "Take me back": put the page where the current step expects it. */
@@ -696,7 +695,7 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
     if (MEETING_STEP_TARGETS.includes(target)) {
       // The meeting can't be resumed half-way; reopen it at Connect.
       advanceFlow("meeting_setup");
-      advanceTo(2);
+      advanceTo("demo-meeting-connect");
       return;
     }
     if (target === "dashboard-welcome-header" || target === "button-join-meeting-dashboard") {
@@ -821,22 +820,7 @@ function DemoInner({ practiceArea, caseTitle, revealCaseInCache, name, firmName 
   );
 }
 
-const INTRO_SEEN_KEY = "legalnote_demo_intro_seen_v1";
-
 export default function PublicDemo() {
-  const [introSeen, setIntroSeen] = useState(
-    () => !!localStorage.getItem(INTRO_SEEN_KEY)
-  );
-
-  const handleIntroComplete = () => {
-    localStorage.setItem(INTRO_SEEN_KEY, "1");
-    setIntroSeen(true);
-  };
-
-  if (!introSeen) {
-    return <DemoProblemIntro onComplete={handleIntroComplete} />;
-  }
-
   return <DemoApp />;
 }
 

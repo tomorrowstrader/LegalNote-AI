@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useImperativeHandle, forwardRef } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
+import { INTRO_CARDS, type IntroCard } from "@/demo/DemoProblemIntro";
 
 export interface TourStep {
   id: number;
@@ -26,7 +27,12 @@ export interface TourStep {
    * can read and scroll what the tap opened without the card in the way.
    */
   readingDock?: { title: string; description: string };
+  /** A problem card that opens the walkthrough, shown over the live dashboard. */
+  introCard?: IntroCard;
 }
+
+/** Every opening problem card shares this target; the card itself carries it. */
+export const INTRO_CARD_TARGET = "demo-intro-card";
 
 const NAV_TARGETS = ["nav-sessions", "nav-documents", "nav-obligations", "nav-undertakings", "nav-consent", "nav-audit"];
 
@@ -64,7 +70,18 @@ function findTourTarget(target: string): Element | null {
   return isShown(menu) ? menu : el;
 }
 
+const INTRO_STEPS: TourStep[] = INTRO_CARDS.map((card, i) => ({
+  id: 100 + i,
+  target: INTRO_CARD_TARGET,
+  title: card.headline,
+  description: card.subtext,
+  actionRequired: false,
+  fullScreenCard: true,
+  introCard: card,
+}));
+
 const TOUR_STEPS: TourStep[] = [
+  ...INTRO_STEPS,
   {
     id: 1,
     target: "dashboard-welcome-header",
@@ -238,6 +255,19 @@ const TOUR_STEPS: TourStep[] = [
     fullScreenCard: true,
   },
 ];
+
+/**
+ * Where a step sits in the walkthrough, looked up by what it points at, so
+ * steps can be added in front without renumbering every caller.
+ */
+export function tourStepIndex(target: string): number {
+  const i = TOUR_STEPS.findIndex((s) => s.target === target);
+  if (i < 0) throw new Error(`No tour step points at ${target}`);
+  return i;
+}
+
+/** The first step inside the product, after the opening problem cards. */
+const FIRST_PRODUCT_STEP_INDEX = INTRO_STEPS.length;
 
 const TOUR_KEY = "legalnote_demo_tour_complete_v17";
 
@@ -539,7 +569,7 @@ export const DemoTour = forwardRef<DemoTourHandle, DemoTourProps>(function DemoT
     if (restartTrigger > 0) {
       localStorage.removeItem(tourKey);
       setActive(true);
-      setStepIndex(0);
+      setStepIndex(FIRST_PRODUCT_STEP_INDEX);
     }
   }, [restartTrigger, tourKey]);
 
@@ -719,6 +749,46 @@ export const DemoTour = forwardRef<DemoTourHandle, DemoTourProps>(function DemoT
   };
 
   if (!active || !currentStep || !visible || hidden) return null;
+
+  if (currentStep.introCard) {
+    const card = currentStep.introCard;
+    const Visual = card.visual;
+    return (
+      <div
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+        style={{ background: "rgba(0,0,0,0.6)" }}
+        data-testid={INTRO_CARD_TARGET}
+      >
+        <div className="max-w-lg w-full bg-background rounded-md border border-border shadow-2xl p-6 sm:p-8 space-y-6">
+          {Visual && (
+            <div className="flex justify-center py-1">
+              <Visual />
+            </div>
+          )}
+          <div className="text-center space-y-3">
+            <h2 className="text-xl font-semibold leading-snug">{card.headline}</h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">{card.subtext}</p>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setStepIndex(FIRST_PRODUCT_STEP_INDEX)}
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              data-testid="button-demo-intro-skip"
+            >
+              Skip intro
+            </button>
+            <span className="text-xs text-muted-foreground">
+              {stepIndex + 1} of {TOUR_STEPS.length}
+            </span>
+            <Button size="sm" onClick={handleNext} data-testid={card.cta ? "button-demo-intro-cta" : "button-demo-intro-next"}>
+              {card.cta ?? "Next"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (currentStep.fullScreenCard) {
     return (
