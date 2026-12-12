@@ -405,6 +405,7 @@ export function HandwritingLauncher() {
                     <div className="min-w-0 flex-1">
                       <PenInk
                         mode="lines"
+                        scroll
                         minHeight={writingNow ? 200 : 120}
                         maxHeight={writingNow ? 320 : 200}
                         hint="Start writing in the notebook. It appears here as you write, and this opens by itself."

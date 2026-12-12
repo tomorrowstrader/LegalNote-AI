@@ -55,10 +55,11 @@ export function InkLookBar() {
 }
 
 /** Where to look in "lines" mode: the latest lines, cropped to the writing, at a readable size. */
-function linesView(strokes: PendingStroke[], w: number, maxHeight: number) {
+function linesView(strokes: PendingStroke[], w: number, maxHeight: number, whole = false) {
   // Fitted to where the writing actually is, never to an assumed sheet: some pen papers report
   // positions outside A4, and cropping to the sheet would draw nothing at all.
-  const recent = strokes.slice(-40);
+  // "whole" keeps every line of the page so the box can scroll back to earlier writing.
+  const recent = whole ? strokes : strokes.slice(-40);
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -78,7 +79,7 @@ function linesView(strokes: PendingStroke[], w: number, maxHeight: number) {
   const pad = 16 / scale;
   minX -= pad;
   bottom += pad;
-  const top = Math.max(minY - pad, bottom - maxHeight / scale);
+  const top = whole ? minY - pad : Math.max(minY - pad, bottom - maxHeight / scale);
   return { top, minX, scale, height: Math.round((bottom - top) * scale) };
 }
 
@@ -93,6 +94,7 @@ export function PenInk({
   minHeight = 90,
   maxHeight = 200,
   fill = false,
+  scroll = false,
 }: {
   mode?: "page" | "lines";
   hint?: string;
@@ -102,10 +104,14 @@ export function PenInk({
   maxHeight?: number;
   /** "lines" mode: take whatever height the parent gives, showing earlier lines above the latest. */
   fill?: boolean;
+  /** "lines" mode: draw the whole page and let the box scroll back to earlier lines, following the latest. */
+  scroll?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  // Scroll mode: keep showing the newest line unless the user has scrolled up to read earlier ones.
+  const followRef = useRef(true);
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -116,12 +122,15 @@ export function PenInk({
     const w = canvas.clientWidth || 320;
     const strokes = penSession.activeStrokes();
     if (hintRef.current) hintRef.current.style.display = strokes.length ? "none" : "";
-    const v = mode === "lines" ? linesView(strokes, w, maxHeight) : null;
+    const whole = scroll && !fill;
+    const v = mode === "lines" ? linesView(strokes, w, maxHeight, whole) : null;
     const boxH = fill ? Math.floor(boxRef.current?.clientHeight ?? 0) : 0;
     const h = v
       ? fill && boxH > 0
         ? Math.max(minHeight, boxH)
-        : Math.max(minHeight, Math.min(maxHeight, v.height))
+        : whole
+          ? Math.max(minHeight, Math.min(6000, v.height))
+          : Math.max(minHeight, Math.min(maxHeight, v.height))
       : (() => {
           const box = pageBox(strokes);
           return Math.round((w * box.h) / box.w);
@@ -139,12 +148,15 @@ export function PenInk({
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, w, h);
     if (v) {
-      ctx.translate(-v.minX * v.scale, -v.top * v.scale);
+      // Past the canvas cap, keep the latest writing (anchored to the bottom).
+      const top = whole && v.height > h ? v.top + (v.height - h) / v.scale : v.top;
+      ctx.translate(-v.minX * v.scale, -top * v.scale);
       drawStrokes(ctx, strokes, PAGE_UNITS_W * v.scale, "#2E221B");
     } else {
       drawPage(ctx, strokes, w, "#2E221B");
     }
-  }, [mode, minHeight, maxHeight, fill]);
+    if (whole && followRef.current && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
+  }, [mode, minHeight, maxHeight, fill, scroll]);
 
   useEffect(() => {
     redraw();
@@ -166,7 +178,22 @@ export function PenInk({
     <div
       ref={boxRef}
       className={className ?? "lnw-paper"}
-      style={fill ? { position: "relative", flex: "1 1 0", minHeight, overflow: "hidden" } : { position: "relative" }}
+      style={
+        fill
+          ? { position: "relative", flex: "1 1 0", minHeight, overflow: "hidden" }
+          : scroll && mode === "lines"
+            ? { position: "relative", maxHeight, overflowY: "auto", overscrollBehavior: "contain" }
+            : { position: "relative" }
+      }
+      onScroll={
+        scroll && !fill
+          ? (e) => {
+              const el = e.currentTarget;
+              followRef.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 12;
+            }
+          : undefined
+      }
+      data-testid={scroll && mode === "lines" ? "pen-ink-scroll" : undefined}
     >
       <canvas
         ref={canvasRef}
