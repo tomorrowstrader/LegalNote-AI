@@ -14570,6 +14570,14 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       .max(8)
       .optional(),
   });
+  const personalLinkBodyError = (error: z.ZodError) => {
+    const field = error.issues[0]?.path[0];
+    if (field === "guestEmail") return "Their email doesn't look right. Put one address there, and use Add another person for the others.";
+    if (field === "extraGuests") return "One of the other email addresses doesn't look right.";
+    if (field === "guestName") return "Add their name.";
+    if (field === "title") return "Add what the call is about.";
+    return "Please add a name, what the call is about, and the times.";
+  };
   const personalLinkFields = (data: z.infer<typeof personalLinkBody>) => ({
     ...data,
     guestEmail: data.guestEmail || null,
@@ -14586,7 +14594,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       });
       const parsed = bodySchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: "Please add a name, what the call is about, and the times. Check every email address." });
+        return res.status(400).json({ message: personalLinkBodyError(parsed.error) });
       }
       const svc = await import("./services/personalBookingLinkService");
       const owner = await svc.requireLinkOwner(req.user.claims.sub);
@@ -14607,7 +14615,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
     try {
       const parsed = personalLinkBody.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: "Please add a name, what the call is about, and the times. Check every email address." });
+        return res.status(400).json({ message: personalLinkBodyError(parsed.error) });
       }
       const svc = await import("./services/personalBookingLinkService");
       const owner = await svc.requireLinkOwner(req.user.claims.sub);

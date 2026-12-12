@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Loader2, Pencil, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { Check, Copy, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +80,10 @@ const toLocalTime = (iso: string) => {
 };
 
 type PersonRow = { name: string; email: string };
+
+const looksLikeEmail = (v: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v.trim());
+/** "a@x.com, b@y.com; c@z.com" → each address, in order. */
+const splitEmails = (v: string) => v.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
 function rowToWindow(r: OfferRow): { start: Date; end: Date | null } | null {
   if (!r.at) return null;
@@ -162,6 +166,21 @@ export default function AdminBookingLinksPage() {
     onError: (e) => toast({ title: "Couldn't save it", description: getApiErrorMessage(e), variant: "destructive" }),
   });
 
+  /**
+   * Several addresses typed or pasted into one email box: keep the first there
+   * and give each of the others its own row.
+   */
+  function splitInto(value: string, keep: (first: string) => void, at: number) {
+    const emails = splitEmails(value);
+    if (emails.length < 2) return;
+    keep(emails[0]);
+    setPeople((prev) => {
+      const known = new Set([guestEmail, ...prev.map((p) => p.email)].map((e) => e.trim().toLowerCase()));
+      const added = emails.slice(1).filter((e) => !known.has(e.toLowerCase())).map((email) => ({ name: "", email }));
+      return [...prev.slice(0, at), ...added, ...prev.slice(at)].slice(0, PERSONAL_LINK_MAX_EXTRA_GUESTS);
+    });
+  }
+
   function startEdit(l: LinkSummary) {
     setResult(null);
     setEditing(l);
@@ -221,16 +240,18 @@ export default function AdminBookingLinksPage() {
     );
   }
 
-  const emailValid = /\S+@\S+\.\S+/.test(guestEmail);
+  const emailValid = looksLikeEmail(guestEmail);
+  const emailBad = guestEmail.trim() !== "" && !emailValid;
   const windows = rows.map(rowToWindow);
   const badWindow = rows.some((r, i) => !!r.until && (!windows[i] || windows[i]!.end! <= windows[i]!.start));
   const offeredCount =
     mode === "choose"
       ? expandOfferedTimes(windows.filter((w): w is { start: Date; end: Date | null } => !!w), duration, new Date()).length
       : 0;
-  const peopleValid = people.every((p) => !p.email.trim() || /\S+@\S+\.\S+/.test(p.email));
+  const peopleValid = people.every((p) => !p.email.trim() || looksLikeEmail(p.email));
   const ready =
     peopleValid &&
+    !emailBad &&
     guestName.trim().length >= 2 &&
     title.trim().length >= 2 &&
     (mode !== "choose" || (!badWindow && offeredCount >= 2 && offeredCount <= PERSONAL_LINK_MAX_TIMES)) &&
@@ -295,15 +316,77 @@ export default function AdminBookingLinksPage() {
               ))}
             </RadioGroup>
 
+            <div className="space-y-2">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="bl-name">Their name</Label>
+                  <Input id="bl-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={120} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="bl-email">Their email {mode === "fixed" ? "" : <span className="text-muted-foreground">(optional)</span>}</Label>
+                  <Input
+                    id="bl-email"
+                    type="text"
+                    inputMode="email"
+                    autoComplete="off"
+                    value={guestEmail}
+                    onChange={(e) => setGuestEmail(e.target.value)}
+                    onBlur={(e) => splitInto(e.target.value, setGuestEmail, 0)}
+                    maxLength={1000}
+                    aria-invalid={emailBad}
+                  />
+                </div>
+              </div>
+              {people.map((p, i) => (
+                <div key={i} className="grid gap-2 sm:gap-4 sm:grid-cols-2">
+                  <Input
+                    placeholder="Their name"
+                    value={p.name}
+                    onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                    maxLength={120}
+                    aria-label={`Person ${i + 2} name`}
+                  />
+                  <div className="flex gap-2">
+                    <Input
+                      type="text"
+                      inputMode="email"
+                      autoComplete="off"
+                      placeholder="Their email"
+                      value={p.email}
+                      onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))}
+                      onBlur={(e) =>
+                        splitInto(e.target.value, (first) => setPeople((prev) => prev.map((x, j) => (j === i ? { ...x, email: first } : x))), i + 1)
+                      }
+                      maxLength={1000}
+                      aria-label={`Person ${i + 2} email`}
+                      aria-invalid={!!p.email.trim() && !looksLikeEmail(p.email)}
+                    />
+                    <Button type="button" variant="ghost" size="icon" onClick={() => setPeople(people.filter((_, j) => j !== i))} aria-label="Remove person">
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center gap-3">
+                {people.length < PERSONAL_LINK_MAX_EXTRA_GUESTS && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setPeople([...people, { name: "", email: "" }])} data-testid="button-add-person">
+                    <Plus className="w-4 h-4 mr-1" /> Add another person
+                  </Button>
+                )}
+                {people.length > 0 && !emailBad && peopleValid && (
+                  <span className="text-xs text-muted-foreground">
+                    {mode === "fixed"
+                      ? "Everyone gets the calendar invitation."
+                      : "The link goes to the first person. Once a time is booked, everyone gets the calendar invitation."}
+                  </span>
+                )}
+                {(emailBad || !peopleValid) && (
+                  <span className="text-xs text-destructive">One email address per box. Use Add another person for the others.</span>
+                )}
+              </div>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="bl-name">Their name</Label>
-                <Input id="bl-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={120} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bl-email">Their email {mode === "fixed" ? "" : <span className="text-muted-foreground">(optional)</span>}</Label>
-                <Input id="bl-email" type="email" value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} maxLength={255} />
-              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="bl-title">What the call is about</Label>
                 <Input id="bl-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
@@ -387,43 +470,6 @@ export default function AdminBookingLinksPage() {
                 <Input id="bl-fixed" type="datetime-local" value={fixedAt} onChange={(e) => setFixedAt(e.target.value)} className="max-w-xs" />
               </div>
             )}
-
-            <div className="space-y-2">
-              <Label>Also invite <span className="text-muted-foreground">(optional)</span></Label>
-              <p className="text-xs text-muted-foreground">
-                {mode === "fixed" ? "They get the calendar invitation too." : "Once a time is booked, they get the calendar invitation too."}
-              </p>
-              {people.map((p, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2">
-                  <Input
-                    placeholder="Name"
-                    value={p.name}
-                    onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                    maxLength={120}
-                    className="w-auto flex-1 min-w-[10rem]"
-                    aria-label="Name"
-                  />
-                  <Input
-                    type="email"
-                    placeholder="Email"
-                    value={p.email}
-                    onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))}
-                    maxLength={255}
-                    className="w-auto flex-1 min-w-[14rem]"
-                    aria-label="Email"
-                  />
-                  <Button type="button" variant="ghost" size="icon" onClick={() => setPeople(people.filter((_, j) => j !== i))} aria-label="Remove person">
-                    <X className="w-4 h-4" />
-                  </Button>
-                </div>
-              ))}
-              {people.length < PERSONAL_LINK_MAX_EXTRA_GUESTS && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setPeople([...people, { name: "", email: "" }])}>
-                  <UserPlus className="w-4 h-4 mr-1" /> Add a person
-                </Button>
-              )}
-              {!peopleValid && <p className="text-xs text-destructive">Check the email addresses.</p>}
-            </div>
 
             <div className="flex items-start justify-between gap-4 border rounded-lg p-3">
               <div>
