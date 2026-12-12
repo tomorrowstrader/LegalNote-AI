@@ -70,6 +70,6 @@ describe("consentPurposePhrase", () => {
   });
 
   it("never calls an internal meeting an attendance note", () => {
-    expect(consentPurposePhrase("internal_meeting")).toBe("to keep a written note of what was discussed");
+    expect(consentPurposePhrase("internal_meeting")).toBe("to keep a written note of what was discussed and any action points");
   });
 });

@@ -42,7 +42,7 @@ export function isInternalRecordingType(value: unknown): boolean {
  */
 export function consentPurposePhrase(recordingType: string | null | undefined): string {
   return isInternalRecordingType(recordingType)
-    ? "to keep a written note of what was discussed"
+    ? "to keep a written note of what was discussed and any action points"
     : "to prepare an attendance note, a written record of what was discussed";
 }
 

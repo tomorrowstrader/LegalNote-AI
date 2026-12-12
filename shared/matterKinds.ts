@@ -90,6 +90,18 @@ export function consentScriptFor(
   return requiresParticipantConsent(kind, hasExternalAttendees, recordingType) ? "participant" : "client";
 }
 
+/**
+ * The script for a scheduled meeting. An internal meeting always gets the participant
+ * notice, so the script and the sealed purpose match the consent email, which never
+ * calls an internal meeting an attendance note.
+ */
+export function consentScriptForScheduledMeeting(
+  recordingType: string | null | undefined,
+  fromMatter: "client" | "participant",
+): "client" | "participant" {
+  return recordingType === "internal_meeting" ? "participant" : fromMatter;
+}
+
 export function partyLabelForMatterKind(kind: string | null | undefined): string {
   const normalized = normalizeMatterKind(kind);
   return MATTER_KIND_PARTY_LABELS[normalized] || "Non-client";

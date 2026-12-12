@@ -50,6 +50,6 @@ describe("consent page purpose", () => {
   it("does not say attendance note for an internal meeting", () => {
     const html = renderConsentDecisionPage("t", "Firm", "internal_meeting");
     expect(html).not.toContain("attendance note");
-    expect(html).toContain("to keep a written note of what was discussed");
+    expect(html).toContain("to keep a written note of what was discussed and any action points");
   });
 });

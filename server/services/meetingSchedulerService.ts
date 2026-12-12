@@ -32,7 +32,7 @@ import {
 import { isInManualJoinWindow } from '@shared/meetingBotRejoin';
 import type { MeetingImport } from '@shared/schema';
 import { emailConsentAtJoin, isReceivedCalendarMeeting, withCalendarOrganizer } from '@shared/meetingAttendees';
-import { consentScriptFor } from '@shared/matterKinds';
+import { consentScriptFor, consentScriptForScheduledMeeting } from '@shared/matterKinds';
 import { activeBotRefusalMessage, isBotStillActive, isSameMeetingLink } from '@shared/botSendGuard';
 import { initialBotTileState } from '@shared/botTile';
 import {
@@ -784,15 +784,16 @@ export class MeetingSchedulerService {
       const platform = recallService.detectMeetingPlatform(meeting.meetingUrl);
 
       // Participant notice when the linked matter's meeting type means the client is not there.
-      let consentScript: 'client' | 'participant' = 'client';
+      // An internal meeting (such as a /talk call) never gets the client attendance-note script,
+      // with or without a matter: that is what the consent email told the guest.
+      let consentScript: 'client' | 'participant' = consentScriptForScheduledMeeting(meeting.recordingType, 'client');
       if (meeting.caseId) {
         try {
           const linkedCase = await storage.getCase(meeting.caseId, meeting.userId);
           if (linkedCase) {
-            consentScript = consentScriptFor(
-              linkedCase.matterKind,
-              linkedCase.hasExternalAttendees,
+            consentScript = consentScriptForScheduledMeeting(
               meeting.recordingType,
+              consentScriptFor(linkedCase.matterKind, linkedCase.hasExternalAttendees, meeting.recordingType),
             );
           }
         } catch {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  consentScriptForScheduledMeeting,
   isClientMatterKind,
   normalizeMatterKind,
   partyLabelForMatterKind,
@@ -58,5 +59,16 @@ describe("matterKinds", () => {
     expect(consentScriptFor("client", false)).toBe("client");
     expect(consentScriptFor("client", false, "internal_meeting")).toBe("participant");
     expect(consentScriptFor("internal", true)).toBe("participant");
+  });
+});
+
+describe("consentScriptForScheduledMeeting", () => {
+  it("gives an internal meeting the participant notice, matter or not", () => {
+    expect(consentScriptForScheduledMeeting("internal_meeting", "client")).toBe("participant");
+  });
+
+  it("keeps the matter's script for a client meeting", () => {
+    expect(consentScriptForScheduledMeeting("full_meeting", "client")).toBe("client");
+    expect(consentScriptForScheduledMeeting(null, "client")).toBe("client");
   });
 });
