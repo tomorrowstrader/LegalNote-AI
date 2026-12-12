@@ -8,6 +8,7 @@ import { formatGraphLocalDateTime } from './graphDateTime';
 import { zonedTimeToUtc } from '@shared/discoveryBooking';
 import { isGoogleEventAlreadyExistsError } from './services/meetingIdempotency';
 import { reportCalendarTokenFailure } from './calendarConnectionHealth';
+import { googleCalendarsToRead, type GoogleCalendarListEntry } from './services/googleBusyCalendars';
 
 // Calendar integration types
 export interface CalendarEventData {
@@ -1245,9 +1246,10 @@ export async function getConnectedProviders(
 /**
  * Busy times in the organiser's connected calendars between `from` and `to`,
  * for LegalNote's own discovery booking. Reads every calendar in a connected
- * Outlook mailbox and the primary Google calendar. Events marked free or
- * cancelled are ignored. Throws if a connected calendar can't be read, so the
- * caller never offers a time it couldn't check.
+ * Outlook mailbox and every Google calendar ticked in Google Calendar (see
+ * googleBusyCalendars). Events marked free or cancelled are ignored. A calendar
+ * that can't be read is listed in `failed`; this throws only if no connected
+ * calendar could be read at all.
  */
 export async function getCalendarBusyIntervals(
   userId: string,
@@ -1318,34 +1320,69 @@ export async function getCalendarBusyIntervals(
     const auth = new google.auth.OAuth2();
     auth.setCredentials({ access_token: token });
     const calendar = google.calendar({ version: 'v3', auth });
-    let pageToken: string | undefined;
-    for (let guard = 0; guard < 10; guard++) {
-      const res = await withTimeout(
-        calendar.events.list({
-          calendarId: 'primary',
-          timeMin: from.toISOString(),
-          timeMax: to.toISOString(),
-          singleEvents: true,
-          maxResults: 250,
-          pageToken,
-        }),
-        10000,
-        'Google calendar events',
-      );
-      for (const ev of res.data.items ?? []) {
-        if (ev.status === 'cancelled' || ev.transparency === 'transparent') continue;
-        // All-day events run from local midnight to local midnight.
-        const start = ev.start?.dateTime
-          ? new Date(ev.start.dateTime)
-          : ev.start?.date ? zonedTimeToUtc(ev.start.date, '00:00', 'Europe/London') : null;
-        const end = ev.end?.dateTime
-          ? new Date(ev.end.dateTime)
-          : ev.end?.date ? zonedTimeToUtc(ev.end.date, '00:00', 'Europe/London') : null;
-        if (!start || !end) continue;
-        busy.push({ start, end });
+
+    // Every calendar ticked in Google Calendar, not just the primary one. Listing them needs
+    // the calendar list permission, which only the booking owner is asked for; without it,
+    // read the primary calendar and say so in the log.
+    let calendarIds = ['primary'];
+    try {
+      const entries: GoogleCalendarListEntry[] = [];
+      let listToken: string | undefined;
+      for (let guard = 0; guard < 5; guard++) {
+        const list = await withTimeout(
+          calendar.calendarList.list({ maxResults: 250, pageToken: listToken }),
+          10000,
+          'Google calendar list',
+        );
+        entries.push(...(list.data.items ?? []));
+        listToken = list.data.nextPageToken ?? undefined;
+        if (!listToken) break;
       }
-      pageToken = res.data.nextPageToken ?? undefined;
-      if (!pageToken) break;
+      calendarIds = googleCalendarsToRead(entries);
+    } catch (error) {
+      failed.push({
+        provider: 'google',
+        error: `only the primary calendar was read (reconnect Google to allow the calendar list): ${errorText(error)}`,
+      });
+    }
+
+    for (const calendarId of calendarIds) {
+      try {
+        let pageToken: string | undefined;
+        for (let guard = 0; guard < 10; guard++) {
+          const res = await withTimeout(
+            calendar.events.list({
+              calendarId,
+              timeMin: from.toISOString(),
+              timeMax: to.toISOString(),
+              singleEvents: true,
+              maxResults: 250,
+              pageToken,
+            }),
+            10000,
+            'Google calendar events',
+          );
+          for (const ev of res.data.items ?? []) {
+            if (ev.status === 'cancelled' || ev.transparency === 'transparent') continue;
+            // All-day events run from local midnight to local midnight.
+            const start = ev.start?.dateTime
+              ? new Date(ev.start.dateTime)
+              : ev.start?.date ? zonedTimeToUtc(ev.start.date, '00:00', 'Europe/London') : null;
+            const end = ev.end?.dateTime
+              ? new Date(ev.end.dateTime)
+              : ev.end?.date ? zonedTimeToUtc(ev.end.date, '00:00', 'Europe/London') : null;
+            if (!start || !end) continue;
+            busy.push({ start, end });
+          }
+          pageToken = res.data.nextPageToken ?? undefined;
+          if (!pageToken) break;
+        }
+      } catch (error) {
+        // The primary calendar is the one that must be read; a shared calendar that can't be
+        // read is logged and the others still count.
+        if (calendarId === 'primary') throw error;
+        failed.push({ provider: 'google', error: `a shared calendar couldn't be read: ${errorText(error)}` });
+      }
     }
     providers.push('google');
     } catch (error) {

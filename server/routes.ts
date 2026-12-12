@@ -209,6 +209,7 @@ import { validateNewTranscriptRedaction } from "./transcriptRedaction";
 import {
   createGoogleOAuthClient,
   getGoogleAuthUrl,
+  isBookingOwnerEmail,
   getMicrosoftAuthUrl,
   getMicrosoftAdminConsentUrl,
   exchangeGoogleCode,
@@ -10774,7 +10775,10 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
       try {
         const client = createGoogleOAuthClient(baseUrl);
-        const authUrl = getGoogleAuthUrl(client, signedState);
+        const owner = await storage.getUser(userId);
+        const authUrl = getGoogleAuthUrl(client, signedState, {
+          includeCalendarList: isBookingOwnerEmail(owner?.email),
+        });
         console.log('[OAUTH] Generated Google auth URL:', authUrl);
         console.log('[OAUTH] Redirect URI used:', `${baseUrl}/api/calendar/callback/google`);
 
@@ -10870,7 +10874,10 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
       try {
         const client = createGoogleOAuthClient(baseUrl);
-        const authUrl = getGoogleAuthUrl(client, signedState);
+        const owner = await storage.getUser(userId);
+        const authUrl = getGoogleAuthUrl(client, signedState, {
+          includeCalendarList: isBookingOwnerEmail(owner?.email),
+        });
 
         // Return auth URL for frontend to redirect
         res.json({ authUrl });

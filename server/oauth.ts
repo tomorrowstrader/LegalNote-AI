@@ -13,6 +13,16 @@ export { getMicrosoftCalendarCredentials, mapMicrosoftOAuthErrorCode, diagnoseMi
 // OAuth scopes for calendar access
 const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/calendar.events'];
 
+// Read-only list of the user's Google calendars. Only the owner of LegalNote's own booking
+// pages (DISCOVERY_BOOKING_OWNER_EMAIL) is asked for it, so /talk can count every calendar
+// they have ticked, including ones shared with them. Solicitors' consent screens don't change.
+const GOOGLE_CALENDAR_LIST_SCOPE = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+
+export function isBookingOwnerEmail(email: string | null | undefined): boolean {
+  const owner = process.env.DISCOVERY_BOOKING_OWNER_EMAIL?.trim().toLowerCase();
+  return !!owner && !!email && email.trim().toLowerCase() === owner;
+}
+
 // OAuth redirect URIs (will be constructed from environment or request origin)
 const getRedirectUri = (baseUrl: string) => {
   return `${baseUrl}/api/calendar/callback/google`;
@@ -41,10 +51,14 @@ export function createGoogleOAuthClient(baseUrl: string): OAuth2Client {
 /**
  * Generate Google OAuth authorization URL
  */
-export function getGoogleAuthUrl(client: OAuth2Client, state: string): string {
+export function getGoogleAuthUrl(
+  client: OAuth2Client,
+  state: string,
+  options: { includeCalendarList?: boolean } = {},
+): string {
   const authUrl = client.generateAuthUrl({
     access_type: 'offline', // Request refresh token
-    scope: GOOGLE_SCOPES,
+    scope: options.includeCalendarList ? [...GOOGLE_SCOPES, GOOGLE_CALENDAR_LIST_SCOPE] : GOOGLE_SCOPES,
     state, // CSRF protection
     prompt: 'consent', // Force consent screen to ensure refresh token
   });
