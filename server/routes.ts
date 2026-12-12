@@ -13816,7 +13816,12 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       }
       
       const sender = await senderLabelForUser(consentEmail.userId);
-      res.send(renderConsentDecisionPage(token, sender.capitalised));
+      // Word the purpose for the meeting this link belongs to: an internal meeting is not an attendance note.
+      const meetings = await storage.getScheduledMeetingsByUser(consentEmail.userId);
+      const linkedMeeting =
+        meetings.find(m => m.preConsentEmailId === consentEmail.id) ??
+        meetings.find(m => consentEmailsForMeeting([consentEmail], m).length > 0);
+      res.send(renderConsentDecisionPage(token, sender.capitalised, linkedMeeting?.recordingType));
     } catch (error) {
       next(error);
     }

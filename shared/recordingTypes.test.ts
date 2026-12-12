@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  consentPurposePhrase,
   defaultRecordingTypeForMatterKind,
   shouldGenerateClientLetter,
   validateRecordingType,
@@ -59,5 +60,16 @@ describe("defaultRecordingTypeForMatterKind", () => {
     expect(defaultRecordingTypeForMatterKind("client")).toBe("full_meeting");
     expect(defaultRecordingTypeForMatterKind("internal")).toBe("internal_meeting");
     expect(defaultRecordingTypeForMatterKind("firm")).toBe("internal_meeting");
+  });
+});
+
+describe("consentPurposePhrase", () => {
+  it("calls a client meeting an attendance note", () => {
+    expect(consentPurposePhrase("full_meeting")).toContain("attendance note");
+    expect(consentPurposePhrase(null)).toContain("attendance note");
+  });
+
+  it("never calls an internal meeting an attendance note", () => {
+    expect(consentPurposePhrase("internal_meeting")).toBe("to keep a written note of what was discussed");
   });
 });

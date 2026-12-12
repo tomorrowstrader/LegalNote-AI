@@ -582,6 +582,7 @@ export class MeetingSchedulerService {
         consentUrl,
         scheduledMeetingTime: meeting.startTime,
         senderLabel: sender.capitalised,
+        recordingType: meeting.recordingType,
         replyTo: (await storage.getUser(meeting.userId))?.email || undefined,
       });
       if (!result.success) {

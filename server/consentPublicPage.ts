@@ -4,6 +4,7 @@
  */
 
 import { legalNoteEmailWordmarkLightUrl } from './email';
+import { consentPurposePhrase } from '@shared/recordingTypes';
 
 /** Change when the page's CSS or JS changes, so browsers don't keep an old copy. */
 const ASSET_VERSION = "1";
@@ -74,14 +75,18 @@ export function renderConsentExpiredPage(senderPhrase = "the person who sent thi
   });
 }
 
-export function renderConsentDecisionPage(token: string, senderName = "The person who sent this"): string {
+export function renderConsentDecisionPage(
+  token: string,
+  senderName = "The person who sent this",
+  recordingType?: string | null,
+): string {
   const safeToken = escapeHtml(token);
   return pageShell({
     title: "Recording consent",
     script: true,
     body: `
       <h1>Recording consent</h1>
-      <p>${escapeHtml(senderName)} would like to record your meeting to prepare an attendance note, a written record of what was discussed. Audio is kept confidential and deleted within 7 days.</p>
+      <p>${escapeHtml(senderName)} would like to record your meeting ${consentPurposePhrase(recordingType)}. Audio is kept confidential and deleted within 7 days.</p>
       <p>Please choose one option below.</p>
       <div class="actions" id="actions" data-token="${safeToken}">
         <button type="button" class="btn-primary" data-response="granted" data-testid="button-grant-consent">I consent</button>

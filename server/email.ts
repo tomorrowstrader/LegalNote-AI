@@ -1,6 +1,7 @@
 import { Resend } from 'resend';
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { MATTER_KIND_PARTY_LABELS } from '@shared/matterKinds';
+import { consentPurposePhrase } from '@shared/recordingTypes';
 import { clientFacingSender } from '@shared/professionalIdentity';
 import { formatEvaluationCalendarDate } from '@shared/evaluationAccess';
 import type { FirmRiskDigest } from './storage';
@@ -634,6 +635,8 @@ interface SendPreConsentEmailParams {
   scheduledMeetingTime?: Date;
   /** Where the recipient's reply should go. The From address stays LegalNote's. */
   replyTo?: string;
+  /** The meeting's recording type: an internal meeting is not described as an attendance note. */
+  recordingType?: string | null;
 }
 
 function publicFacingDisplayName(name?: string | null): string | null {
@@ -650,7 +653,7 @@ function publicFacingDisplayName(name?: string | null): string | null {
 export { publicFacingDisplayName };
 
 export function buildPreConsentEmailHtml(params: SendPreConsentEmailParams): string {
-  const { recipientName, consentUrl, scheduledMeetingTime, senderLabel } = params;
+  const { recipientName, consentUrl, scheduledMeetingTime, senderLabel, recordingType } = params;
   const sender = senderLabel?.trim() || "The person who sent this";
 
   const displayName = publicFacingDisplayName(recipientName);
@@ -702,7 +705,7 @@ export function buildPreConsentEmailHtml(params: SendPreConsentEmailParams): str
                           ${greeting}
                         </p>
                         <p style="${bodyStyle}">
-                          ${escapeHtmlPlain(sender)} has asked for your consent to record ${meetingPhrase}, to prepare an attendance note, a written record of what was discussed.
+                          ${escapeHtmlPlain(sender)} has asked for your consent to record ${meetingPhrase}, ${consentPurposePhrase(recordingType)}.
                         </p>
                         <p style="${bodyStyle}">
                           If you agree, a participant called LegalNote may ask to join the meeting. If you are hosting, please admit it from the lobby or waiting room.

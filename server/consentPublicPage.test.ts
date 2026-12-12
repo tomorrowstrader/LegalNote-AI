@@ -41,3 +41,15 @@ describe("consent pages under the production security policy", () => {
     expect(html).not.toContain('"><img src=x>');
   });
 });
+
+describe("consent page purpose", () => {
+  it("says attendance note for a client meeting", () => {
+    expect(renderConsentDecisionPage("t", "Firm", "full_meeting")).toContain("attendance note");
+  });
+
+  it("does not say attendance note for an internal meeting", () => {
+    const html = renderConsentDecisionPage("t", "Firm", "internal_meeting");
+    expect(html).not.toContain("attendance note");
+    expect(html).toContain("to keep a written note of what was discussed");
+  });
+});

@@ -35,6 +35,17 @@ export function isInternalRecordingType(value: unknown): boolean {
   return value === "internal_meeting";
 }
 
+/**
+ * Why the meeting is recorded, as told to the person asked for consent.
+ * Only a meeting with a client produces an attendance note; an internal
+ * meeting (including LegalNote's own /talk calls) produces a plain note.
+ */
+export function consentPurposePhrase(recordingType: string | null | undefined): string {
+  return isInternalRecordingType(recordingType)
+    ? "to keep a written note of what was discussed"
+    : "to prepare an attendance note, a written record of what was discussed";
+}
+
 /** A client matter can also hold a discussion the client is not part of. */
 export const CLIENT_MATTER_RECORDING_TYPES = [
   ...CLIENT_FACING_RECORDING_TYPES,
