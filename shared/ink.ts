@@ -376,7 +376,12 @@ export function handwrittenSourceText(pages: HandwrittenPageForNote[]): string {
 /** How server time maps onto a meeting's kept audio (recorded at processing). */
 export type AudioClock = {
   trimmedSeconds: number;
-  parts: Array<{ recordingStartedAt: string | null; offsetSeconds: number | null }>;
+  parts: Array<{
+    recordingStartedAt: string | null;
+    offsetSeconds: number | null;
+    /** The part's own length before joining and trimming. Absent on older records. */
+    lengthSeconds?: number | null;
+  }>;
 };
 
 /**

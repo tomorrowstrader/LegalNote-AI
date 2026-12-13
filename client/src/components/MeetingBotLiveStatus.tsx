@@ -14,7 +14,6 @@ type ImportState = {
   botStatus: string | null;
   status: string;
   errorMessage?: string | null;
-  holdForRejoinUntil?: string | null;
   consentConfirmed?: boolean;
 };
 
@@ -43,7 +42,13 @@ export function useMeetingLive(meeting: Pick<ScheduledMeeting, "meetingImportId"
 
 export function liveStateFor(imp: ImportState | null): LiveState {
   if (!imp) return "unknown";
-  if (imp.status === "transcribing" || imp.status === "completed" || imp.status === "awaiting_assignment") {
+  if (
+    imp.status === "transcribing" ||
+    imp.status === "completed" ||
+    imp.status === "awaiting_assignment" ||
+    // The note is being started; LegalNote is no longer in the call.
+    (imp.status === "pending" && ["call_ended", "done", "recording_done"].includes(imp.botStatus || ""))
+  ) {
     return "processing";
   }
   if (imp.status === "failed") return "left";
@@ -102,7 +107,7 @@ export function MeetingBotLiveStatus({ meeting }: { meeting: ScheduledMeeting })
       toast({
         title: data.rejoin ? "LegalNote is going back in" : "LegalNote is joining",
         description: data.rejoin
-          ? "Admit it from the waiting room if asked. It will be added to the same note, and consent already given still counts."
+          ? "Admit it from the waiting room if asked. The note is updated to cover the whole meeting (if you've edited or adopted it, an updated version is offered instead), and consent already given still counts."
           : "Admit it from the waiting room if asked.",
       });
       refresh();
@@ -117,36 +122,44 @@ export function MeetingBotLiveStatus({ meeting }: { meeting: ScheduledMeeting })
     },
   });
 
-  const makeNoteNow = useMutation({
-    mutationFn: async () => apiRequest("POST", `/api/scheduled-meetings/${meeting.id}/make-note-now`),
-    onSuccess: () => {
-      toast({ title: "Making the note", description: "The attendance note is being prepared from what was recorded." });
-      refresh();
-    },
-    onError: (error: unknown) => {
-      toast({
-        title: "Couldn't start the note",
-        description: getApiErrorMessage(error, "Please try again in a moment."),
-        variant: "destructive",
-      });
-    },
-  });
-
   if (!meeting.meetingImportId || !imp) return null;
   const state = liveStateFor(imp);
-  const held = !!imp.holdForRejoinUntil && new Date(imp.holdForRejoinUntil).getTime() > Date.now();
+  const declined = imp.botStatus === "left_consent_declined" || /declined consent/i.test(imp.errorMessage || "");
 
+  const sendBackInButton = (variant: "default" | "outline") => (
+    <Button
+      size="sm"
+      variant={variant}
+      onClick={() => {
+        // Reopen the meeting for the solicitor in this click (pop-up blockers allow it
+        // only here), then send LegalNote back in.
+        const url = getSafeHttpsMeetingUrl(meeting.meetingUrl);
+        if (url) window.open(url, "_blank", "noopener,noreferrer");
+        void openMeetingStripOnTop();
+        sendBackIn.mutate();
+      }}
+      disabled={sendBackIn.isPending}
+      data-testid={`button-send-back-in-${meeting.id}`}
+    >
+      {sendBackIn.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <RotateCcw className="w-3 h-3 mr-1" />}
+      Send LegalNote back in
+    </Button>
+  );
+
+  // The note is made as soon as LegalNote leaves. Sending it back in updates that note.
   if (state === "processing") {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid={`bot-live-status-${meeting.id}`}>
-        <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
-        LegalNote has finished. The attendance note is being prepared.
+      <div className="space-y-2" data-testid={`bot-live-status-${meeting.id}`}>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
+          LegalNote has left. The attendance note is being prepared.
+        </div>
+        {!declined && <div className="flex flex-wrap gap-2">{sendBackInButton("outline")}</div>}
       </div>
     );
   }
 
   if (state === "left") {
-    const declined = imp.botStatus === "left_consent_declined" || /declined consent/i.test(imp.errorMessage || "");
     return (
       <div
         className="rounded-md border border-amber-500/50 bg-amber-500/5 p-3 space-y-2"
@@ -157,42 +170,11 @@ export function MeetingBotLiveStatus({ meeting }: { meeting: ScheduledMeeting })
           <div className="text-sm">
             <p className="font-medium">LegalNote has left the meeting</p>
             {imp.errorMessage && <p className="text-xs text-muted-foreground mt-0.5">{imp.errorMessage}</p>}
-            {held && (
-              <p className="text-xs text-muted-foreground mt-0.5">
-                What it recorded is kept. If you send it back in, both parts go into one note.
-              </p>
-            )}
           </div>
         </div>
         {!declined && (
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              onClick={() => {
-                // Reopen the meeting for the solicitor in this click (pop-up blockers allow it
-                // only here), then send LegalNote back in.
-                const url = getSafeHttpsMeetingUrl(meeting.meetingUrl);
-                if (url) window.open(url, "_blank", "noopener,noreferrer");
-                void openMeetingStripOnTop();
-                sendBackIn.mutate();
-              }}
-              disabled={sendBackIn.isPending}
-              data-testid={`button-send-back-in-${meeting.id}`}
-            >
-              {sendBackIn.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <RotateCcw className="w-3 h-3 mr-1" />}
-              Send LegalNote back in
-            </Button>
-            {held && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => makeNoteNow.mutate()}
-                disabled={makeNoteNow.isPending}
-                data-testid={`button-make-note-now-${meeting.id}`}
-              >
-                Meeting has ended, make the note
-              </Button>
-            )}
+            {sendBackInButton("default")}
           </div>
         )}
       </div>

@@ -2,11 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   combineRecordingParts,
   consentCutPoints,
-  holdForRejoinUntil,
   isInMeetingLiveWindow,
   isInManualJoinWindow,
-  meetingIsOverForSubCode,
-  rejoinHoldDeadline,
   secondsIntoRecording,
 } from "./meetingBotRejoin";
 
@@ -43,27 +40,6 @@ describe("isInMeetingLiveWindow", () => {
   it("assumes an hour when there is no end time", () => {
     expect(isInMeetingLiveWindow({ startTime: start, endTime: null }, at("11:10:00"))).toBe(true);
     expect(isInMeetingLiveWindow({ startTime: start, endTime: null }, at("11:16:00"))).toBe(false);
-  });
-});
-
-describe("holdForRejoinUntil", () => {
-  const meeting = { startTime: start, endTime: end };
-  it("holds a bot that was removed mid-meeting until 15 minutes after the end", () => {
-    const hold = holdForRejoinUntil({ meeting, subCode: "bot_kicked_from_call", now: at("10:20:00") });
-    expect(hold?.toISOString()).toBe(rejoinHoldDeadline(meeting).toISOString());
-  });
-  it("does not hold when the host ended the meeting or everyone left", () => {
-    expect(holdForRejoinUntil({ meeting, subCode: "call_ended_by_host", now: at("10:20:00") })).toBeNull();
-    expect(holdForRejoinUntil({ meeting, subCode: "timeout_exceeded_everyone_left", now: at("10:20:00") })).toBeNull();
-  });
-  it("does not hold when the solicitor told LegalNote to leave", () => {
-    expect(meetingIsOverForSubCode("bot_received_leave_call")).toBe(true);
-  });
-  it("does not hold a bot sent without a meeting card", () => {
-    expect(holdForRejoinUntil({ meeting: null, subCode: "bot_kicked_from_call" })).toBeNull();
-  });
-  it("does not hold once the window has passed", () => {
-    expect(holdForRejoinUntil({ meeting, subCode: null, now: at("11:30:00") })).toBeNull();
   });
 });
 

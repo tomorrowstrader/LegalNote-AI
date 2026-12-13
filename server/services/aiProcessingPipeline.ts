@@ -68,7 +68,12 @@ export class AIProcessingPipeline {
   /**
    * Process a case: transcribe audio → generate documents
    */
-  async processCase(caseId: string, userId: string, sessionId?: string): Promise<AIProcessingResult> {
+  async processCase(
+    caseId: string,
+    userId: string,
+    sessionId?: string,
+    options: { updateEarlierNote?: boolean } = {},
+  ): Promise<AIProcessingResult> {
     console.log(`Starting AI processing for case ${caseId}${sessionId ? ` (session ${sessionId})` : ''}`);
 
     try {
@@ -317,6 +322,7 @@ export class AIProcessingPipeline {
         durationSeconds: audio.duration ?? null,
         generateClientLetter: true,
         transcriptionCost,
+        updateEarlierNote: options.updateEarlierNote === true,
       });
 
       if (!deriveResult.success) {

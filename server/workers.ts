@@ -16,7 +16,7 @@ export function initializeWorkers() {
   console.log('[WORKERS] Initializing job queue workers...');
 
   // Register AI processing job handler
-  jobQueue.registerHandler('ai-processing', async (data: { caseId: string; userId: string; sessionId?: string }) => {
+  jobQueue.registerHandler('ai-processing', async (data: { caseId: string; userId: string; sessionId?: string; updateEarlierNote?: boolean }) => {
     console.log(`[AI-WORKER] Starting AI processing for case ${data.caseId}${data.sessionId ? ` session ${data.sessionId}` : ''}`);
 
     const { assertSealedConsent, SealedConsentError } = await import('./services/assertSealedConsent');
@@ -50,7 +50,9 @@ export function initializeWorkers() {
     const pipeline = new AIProcessingPipeline(storage);
     
     try {
-      const result = await pipeline.processCase(data.caseId, data.userId, data.sessionId);
+      const result = await pipeline.processCase(data.caseId, data.userId, data.sessionId, {
+        updateEarlierNote: data.updateEarlierNote === true,
+      });
       
       if (result.success) {
         console.log(`[AI-WORKER] Successfully processed case ${data.caseId}. Cost: $${result.totalCost.toFixed(4)}`);
@@ -67,7 +69,7 @@ export function initializeWorkers() {
   // Further version production - same derivation doc-gen path as meeting-end pipeline
   jobQueue.registerHandler(
     'produce-document-version',
-    async (data: { caseId: string; documentId: string; userId: string; reason?: string }) => {
+    async (data: { caseId: string; documentId: string; userId: string; reason?: string; useLatestRecording?: boolean }) => {
       console.log(
         `[PRODUCE-VERSION-WORKER] Starting further version for document ${data.documentId} on case ${data.caseId}`,
       );
@@ -79,6 +81,7 @@ export function initializeWorkers() {
           documentId: data.documentId,
           userId: data.userId,
           reason: data.reason,
+          useLatestRecording: data.useLatestRecording === true,
           trackProgress: true,
         });
         console.log(

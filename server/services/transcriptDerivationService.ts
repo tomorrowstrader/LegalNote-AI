@@ -19,6 +19,7 @@ import {
   type User,
   type MeetingSession,
   type InsertDocument,
+  type Document,
   type InsertActionItem,
   type Transcript,
 } from "@shared/schema";
@@ -28,6 +29,7 @@ import { repairRtfTranscriptContent } from "./normalizeUploadedTranscript";
 import { generateDocumentHash } from "../utils/documentHash";
 import { looksLikeRtf } from "@shared/stripRtf";
 import { shouldGenerateClientLetter } from "@shared/recordingTypes";
+import { noteUpdateAction } from "@shared/meetingNoteUpdate";
 
 export interface ProcessingMetadata {
   status: "idle" | "transcribing" | "generating_documents" | "completed" | "failed" | "processing";
@@ -56,6 +58,12 @@ export interface DeriveFromTranscriptParams {
   generateClientLetter?: boolean;
   /** Pass-through from audio transcription path for cost totals */
   transcriptionCost?: number;
+  /**
+   * LegalNote went back into a meeting whose note was already made. The session's note
+   * (and letter) are updated from this transcript of the whole meeting while still
+   * LegalNote's own draft; once edited or adopted they are left alone and the update is offered.
+   */
+  updateEarlierNote?: boolean;
 }
 
 export interface DeriveFromTranscriptResult {
@@ -240,6 +248,7 @@ export async function deriveDocumentsFromTranscript(
     sessionId,
     generateClientLetter: generateClientLetterParam,
     transcriptionCost = 0,
+    updateEarlierNote = false,
   } = params;
 
   const documentService = new DocumentService();
@@ -321,20 +330,76 @@ export async function deriveDocumentsFromTranscript(
     const existingDocs = effectiveSessionId
       ? await storage.getDocumentsBySession(effectiveSessionId)
       : await storage.getDocumentsByCase(caseId, userId);
-    const existingAttendance = existingDocs.find(
+    let existingAttendance = existingDocs.find(
       (d) =>
         d.isActive &&
         (d.type === "attendance_note" || d.type === "meeting_notes") &&
         d.transcriptSnapshotId === transcriptId,
     );
-    const existingLetter = existingDocs.find(
+    let existingLetter = existingDocs.find(
       (d) =>
         d.isActive &&
         (d.type === "client_letter" || d.type === "summary") &&
         d.transcriptSnapshotId === transcriptId,
     );
 
-    if (existingAttendance && (!generateClientLetter || existingLetter)) {
+    // After a rejoin: update the meeting's note, or leave it and offer the update.
+    let updateAttendanceFrom: Document | undefined;
+    let updateLetterFrom: Document | undefined;
+    // The note is left as it is: nothing new is produced (not even a letter).
+    let leaveNoteAsIs = false;
+    if (!updateEarlierNote && effectiveSessionId && !existingAttendance) {
+      // A first part's note finishing after the rejoin's note was made: the whole-meeting
+      // note is already on the file, so don't add an older, shorter one beside it.
+      const sessionTranscripts = await storage.getTranscriptsBySession(effectiveSessionId);
+      const newerIds = new Set(
+        sessionTranscripts
+          .filter((t) => new Date(t.createdAt).getTime() > new Date(transcript!.createdAt).getTime())
+          .map((t) => t.id),
+      );
+      const newerNote = existingDocs.find(
+        (d) =>
+          d.isActive &&
+          (d.type === "attendance_note" || d.type === "meeting_notes") &&
+          !!d.transcriptSnapshotId &&
+          newerIds.has(d.transcriptSnapshotId),
+      );
+      if (newerNote) {
+        existingAttendance = newerNote;
+        leaveNoteAsIs = true;
+      }
+    }
+    if (updateEarlierNote && effectiveSessionId && !existingAttendance) {
+      const isPrimary = (d: Document) => d.type === "attendance_note" || d.type === "meeting_notes";
+      const isLetter = (d: Document) => d.type === "client_letter" || d.type === "summary";
+      const earlierNote = existingDocs.find((d) => d.isActive && isPrimary(d));
+      const earlierLetter = existingDocs.find((d) => d.isActive && isLetter(d));
+      if (earlierNote) {
+        const noteAction = noteUpdateAction(existingDocs.filter(isPrimary));
+        if (noteAction === "update") {
+          updateAttendanceFrom = earlierNote;
+        } else {
+          // Edited or adopted: never changed here. The matter page offers the update.
+          existingAttendance = earlierNote;
+          leaveNoteAsIs = true;
+        }
+        await logAuditEvent(userId, noteAction === "update" ? "document_regenerated" : "meeting_note_update_offered", {
+          caseId,
+          documentId: earlierNote.id,
+          metadata: { action: noteAction === "update" ? "meeting_continued_update" : "meeting_continued_offer", transcriptId, sessionId: effectiveSessionId },
+        });
+      }
+      if (earlierLetter) {
+        // A letter follows its note: updated only when both are still untouched.
+        if (updateAttendanceFrom && noteUpdateAction(existingDocs.filter(isLetter)) === "update") {
+          updateLetterFrom = earlierLetter;
+        } else {
+          existingLetter = earlierLetter;
+        }
+      }
+    }
+
+    if (existingAttendance && (!generateClientLetter || existingLetter || leaveNoteAsIs)) {
       await updateProcessingStatus(storage, caseId, userId, {
         status: "completed",
         progress: 100,
@@ -469,19 +534,37 @@ export async function deriveDocumentsFromTranscript(
         },
       );
 
-      attendanceDoc = await storage.createDocument({
-        caseId,
-        transcriptSnapshotId: transcript.id,
-        type: primaryDocType,
-        content: attendanceResult.content,
-        version: 1,
-        versionType: "system_generated",
-        createdBy: userId,
-        isActive: true,
-        verificationWarnings:
-          attendanceVerification.warnings.length > 0 ? attendanceVerification.warnings : undefined,
-        meetingSessionId: effectiveSessionId ?? undefined,
-      } as InsertDocument);
+      if (updateAttendanceFrom) {
+        // The next version of the meeting's note, now covering the whole meeting.
+        const next = await storage.createDocumentVersion(
+          updateAttendanceFrom.id,
+          attendanceResult.content,
+          "system_generated",
+          userId,
+          {
+            verificationWarnings:
+              attendanceVerification.warnings.length > 0 ? attendanceVerification.warnings : undefined,
+            transcriptSnapshotId: transcript.id,
+            ...(primaryDocType !== updateAttendanceFrom.type ? { type: primaryDocType } : {}),
+          },
+        );
+        if (!next) throw new Error("Could not update the meeting's note (access or litigation hold)");
+        attendanceDoc = next;
+      } else {
+        attendanceDoc = await storage.createDocument({
+          caseId,
+          transcriptSnapshotId: transcript.id,
+          type: primaryDocType,
+          content: attendanceResult.content,
+          version: 1,
+          versionType: "system_generated",
+          createdBy: userId,
+          isActive: true,
+          verificationWarnings:
+            attendanceVerification.warnings.length > 0 ? attendanceVerification.warnings : undefined,
+          meetingSessionId: effectiveSessionId ?? undefined,
+        } as InsertDocument);
+      }
 
       await logAuditEvent(userId, "document_generated", {
         caseId,
@@ -525,21 +608,32 @@ export async function deriveDocumentsFromTranscript(
         attendanceDoc.content,
       );
 
-      clientLetterDoc = await storage.createDocument({
-        caseId,
-        transcriptSnapshotId: transcript.id,
-        type: "client_letter",
-        content: clientLetterResult.content,
-        version: 1,
-        versionType: "system_generated",
-        createdBy: userId,
-        isActive: true,
-        verificationWarnings:
-          clientLetterVerification.warnings.length > 0
-            ? clientLetterVerification.warnings
-            : undefined,
-        meetingSessionId: effectiveSessionId ?? undefined,
-      } as InsertDocument);
+      const letterWarnings =
+        clientLetterVerification.warnings.length > 0 ? clientLetterVerification.warnings : undefined;
+      if (updateLetterFrom) {
+        const next = await storage.createDocumentVersion(
+          updateLetterFrom.id,
+          clientLetterResult.content,
+          "system_generated",
+          userId,
+          { verificationWarnings: letterWarnings, transcriptSnapshotId: transcript.id },
+        );
+        if (!next) throw new Error("Could not update the meeting's client letter (access or litigation hold)");
+        clientLetterDoc = next;
+      } else {
+        clientLetterDoc = await storage.createDocument({
+          caseId,
+          transcriptSnapshotId: transcript.id,
+          type: "client_letter",
+          content: clientLetterResult.content,
+          version: 1,
+          versionType: "system_generated",
+          createdBy: userId,
+          isActive: true,
+          verificationWarnings: letterWarnings,
+          meetingSessionId: effectiveSessionId ?? undefined,
+        } as InsertDocument);
+      }
 
       await logAuditEvent(userId, "document_generated", {
         caseId,

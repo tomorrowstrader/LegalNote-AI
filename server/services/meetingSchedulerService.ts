@@ -686,11 +686,15 @@ export class MeetingSchedulerService {
       .sort((a, b) => new Date(b.createdAt as any).getTime() - new Date(a.createdAt as any).getTime())[0];
   }
 
-  /** The earlier part a new bot should continue: one that recorded and is not finished processing. */
+  /**
+   * The earlier part a new bot should continue: one that recorded, wasn't cancelled or
+   * failed. Its note may already be made or on its way: the later part joins the whole
+   * meeting and updates that note (or offers the update once it was edited or adopted).
+   */
   isContinuablePart(previous: MeetingImport | undefined): previous is MeetingImport {
     if (!previous) return false;
     if (isUserCancelledImportMessage(previous.errorMessage)) return false;
-    if (previous.status === 'failed' || previous.status === 'completed' || previous.status === 'transcribing') return false;
+    if (previous.status === 'failed' || previous.status === 'discarded') return false;
     // It recorded something: Recall gave a recording, or the bot reached the recording state.
     return !!previous.recallRecordingId || previous.botStatus === 'in_call_recording'
       || previous.botStatus === 'call_ended' || previous.botStatus === 'done' || previous.botStatus === 'recording_done';

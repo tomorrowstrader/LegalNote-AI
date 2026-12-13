@@ -570,7 +570,10 @@ export interface IStorage {
   createTranscript(transcriptData: InsertTranscript): Promise<Transcript>;
   getTranscript(id: string): Promise<Transcript | undefined>;
   getTranscriptByCase(caseId: string, userId: string): Promise<Transcript | undefined>;
+  /** The session's newest transcript (a rejoin adds one covering the whole meeting). */
   getTranscriptBySession(meetingSessionId: string): Promise<Transcript | undefined>;
+  /** Every transcript of a session, newest first. */
+  getTranscriptsBySession(meetingSessionId: string): Promise<Transcript[]>;
   updateTranscript(id: string, updates: Partial<Transcript>, userId: string): Promise<Transcript | undefined>;
   commitTranscriptRedactions(transcriptId: string, userId: string, redactionIds?: string[]): Promise<Transcript | undefined>;
   getTranscriptsWithExpiredPendingRedactions(): Promise<(Transcript & { createdBy: string })[]>;
@@ -604,6 +607,8 @@ export interface IStorage {
       verificationWarnings?: VerificationWarning[];
       /** Only when the meeting type changed: attendance note <-> meeting notes. */
       type?: "attendance_note" | "meeting_notes";
+      /** The transcript the new version was made from, when it is not the parent's. */
+      transcriptSnapshotId?: string;
     }
   ): Promise<Document | undefined>;
   getDocument(id: string): Promise<Document | undefined>;
@@ -1352,7 +1357,11 @@ export class MemStorage implements IStorage {
   async getAudioRecordingBySession(meetingSessionId: string): Promise<AudioRecording | undefined> {
     const recordings = Array.from(this.audioRecordings.values())
       .filter((recording) => recording.meetingSessionId === meetingSessionId)
-      .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
+      .sort(
+        (a, b) =>
+          new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime() ||
+          new Date(b.expiresAt).getTime() - new Date(a.expiresAt).getTime(),
+      );
     return recordings[0];
   }
 
@@ -1614,9 +1623,13 @@ export class MemStorage implements IStorage {
   }
 
   async getTranscriptBySession(meetingSessionId: string): Promise<Transcript | undefined> {
-    return Array.from(this.transcripts.values()).find(
-      (transcript) => transcript.meetingSessionId === meetingSessionId
-    );
+    return (await this.getTranscriptsBySession(meetingSessionId))[0];
+  }
+
+  async getTranscriptsBySession(meetingSessionId: string): Promise<Transcript[]> {
+    return Array.from(this.transcripts.values())
+      .filter((transcript) => transcript.meetingSessionId === meetingSessionId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
   async updateTranscript(id: string, updates: Partial<Transcript>, userId: string): Promise<Transcript | undefined> {
@@ -1871,6 +1884,8 @@ export class MemStorage implements IStorage {
       verificationWarnings?: VerificationWarning[];
       /** Only when the meeting type changed: attendance note <-> meeting notes. */
       type?: "attendance_note" | "meeting_notes";
+      /** The transcript the new version was made from, when it is not the parent's. */
+      transcriptSnapshotId?: string;
     }
   ): Promise<Document | undefined> {
     const parent = this.documents.get(parentDocumentId);
@@ -1897,7 +1912,7 @@ export class MemStorage implements IStorage {
     const newDoc = await this.createDocument({
       caseId: parent.caseId,
       meetingSessionId: parent.meetingSessionId ?? undefined,
-      transcriptSnapshotId: parent.transcriptSnapshotId ?? undefined,
+      transcriptSnapshotId: options?.transcriptSnapshotId ?? parent.transcriptSnapshotId ?? undefined,
       type: (options?.type ?? parent.type) as InsertDocument["type"],
       content: newContent,
       version: parent.version + 1,
@@ -3881,7 +3896,9 @@ export class DbStorage implements IStorage {
   async getAudioRecordingBySession(meetingSessionId: string): Promise<AudioRecording | undefined> {
     const result = await db.select().from(audioRecordings)
       .where(eq(audioRecordings.meetingSessionId, meetingSessionId))
-      .orderBy(desc(audioRecordings.recordedAt));
+      // A rejoin's joined recording shares the meeting's start time with the first part's;
+      // the one made later (later expiry) is the whole meeting.
+      .orderBy(desc(audioRecordings.recordedAt), desc(audioRecordings.expiresAt));
     return result[0];
   }
 
@@ -4115,8 +4132,15 @@ export class DbStorage implements IStorage {
   }
 
   async getTranscriptBySession(meetingSessionId: string): Promise<Transcript | undefined> {
-    const result = await db.select().from(transcripts).where(eq(transcripts.meetingSessionId, meetingSessionId));
-    return result[0];
+    return (await this.getTranscriptsBySession(meetingSessionId))[0];
+  }
+
+  async getTranscriptsBySession(meetingSessionId: string): Promise<Transcript[]> {
+    return db
+      .select()
+      .from(transcripts)
+      .where(eq(transcripts.meetingSessionId, meetingSessionId))
+      .orderBy(desc(transcripts.createdAt));
   }
 
   async updateTranscript(id: string, updates: Partial<Transcript>, userId: string): Promise<Transcript | undefined> {
@@ -4478,6 +4502,8 @@ export class DbStorage implements IStorage {
       verificationWarnings?: VerificationWarning[];
       /** Only when the meeting type changed: attendance note <-> meeting notes. */
       type?: "attendance_note" | "meeting_notes";
+      /** The transcript the new version was made from, when it is not the parent's. */
+      transcriptSnapshotId?: string;
     }
   ): Promise<Document | undefined> {
     const parentResult = await db
@@ -4506,7 +4532,7 @@ export class DbStorage implements IStorage {
     const newDoc = await this.createDocument({
       caseId: parent.caseId,
       meetingSessionId: parent.meetingSessionId ?? undefined,
-      transcriptSnapshotId: parent.transcriptSnapshotId ?? undefined,
+      transcriptSnapshotId: options?.transcriptSnapshotId ?? parent.transcriptSnapshotId ?? undefined,
       type: (options?.type ?? parent.type) as InsertDocument["type"],
       content: newContent,
       version: parent.version + 1,

@@ -83,6 +83,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { isFeatureVisible } from "@/lib/features";
 import { useFeatureVisibility } from "@/hooks/useFeatureVisibility";
 import { DraftTimeEntryBanner } from "@/components/DraftTimeEntryBanner";
+import { NoteUpdateOffer } from "@/components/NoteUpdateOffer";
 import type { TimeEntry } from "@shared/schema";
 
 const amlComplianceVisible = isFeatureVisible("amlCompliance");
@@ -2560,6 +2561,9 @@ export default function CaseDetail() {
           key={activeSection}
           className="flex-1 px-6 lg:px-8 py-6 animate-in fade-in duration-200"
         >
+          {(activeSection === "documents" || activeSection === "sessions") && caseData.status !== "processing" && (
+            <NoteUpdateOffer caseId={caseData.id} disabled={!!caseData.litigationHold} />
+          )}
           {(activeSection === "documents" || activeSection === "sessions") && isClientMatter && caseData.instructionStatus === "enquiry" && caseData.status !== "processing" && (
             <div className="p-4 rounded-md border border-border bg-muted/40 space-y-3" data-testid="banner-enquiry">
               <div>

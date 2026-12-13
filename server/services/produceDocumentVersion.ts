@@ -234,8 +234,13 @@ export async function produceDocumentVersion(params: {
   reason?: string;
   /** When true, drive case processing UI progress (Meeting-to-Matter Engine card). */
   trackProgress?: boolean;
+  /**
+   * LegalNote went back into the meeting after this note was edited or adopted: make the
+   * further version from the session's newest transcript, which covers the whole meeting.
+   */
+  useLatestRecording?: boolean;
 }): Promise<Document> {
-  const { storage, caseId, documentId, userId, reason, trackProgress = false } = params;
+  const { storage, caseId, documentId, userId, reason, trackProgress = false, useLatestRecording = false } = params;
   const documentService = new DocumentService();
   let statusBeforeProduce: string | undefined;
   let primaryContentUnchanged = false;
@@ -315,9 +320,13 @@ export async function produceDocumentVersion(params: {
     let primaryVersion: Document;
 
     if (isAttendance) {
-      let transcript = parent.transcriptSnapshotId
-        ? await storage.getTranscript(parent.transcriptSnapshotId)
-        : undefined;
+      let transcript =
+        useLatestRecording && parent.meetingSessionId
+          ? await storage.getTranscriptBySession(parent.meetingSessionId)
+          : undefined;
+      if (!transcript && parent.transcriptSnapshotId) {
+        transcript = await storage.getTranscript(parent.transcriptSnapshotId);
+      }
       if (!transcript && parent.meetingSessionId) {
         transcript = await storage.getTranscriptBySession(parent.meetingSessionId);
       }
@@ -402,6 +411,9 @@ export async function produceDocumentVersion(params: {
           verificationWarnings:
             verification.warnings.length > 0 ? verification.warnings : undefined,
           ...(primaryType !== parent.type ? { type: primaryType } : {}),
+          ...(useLatestRecording && transcript.id !== parent.transcriptSnapshotId
+            ? { transcriptSnapshotId: transcript.id }
+            : {}),
         },
       );
 
@@ -684,8 +696,9 @@ export async function enqueueProduceDocumentVersion(params: {
   documentId: string;
   userId: string;
   reason?: string;
+  useLatestRecording?: boolean;
 }): Promise<void> {
-  const { storage, caseId, documentId, userId, reason } = params;
+  const { storage, caseId, documentId, userId, reason, useLatestRecording } = params;
 
   const { recoverStuckProduceVersionCase } = await import("./stuckProduceVersionRecovery");
   await recoverStuckProduceVersionCase(storage, caseId, userId);
@@ -762,5 +775,6 @@ export async function enqueueProduceDocumentVersion(params: {
     documentId,
     userId,
     reason,
+    ...(useLatestRecording ? { useLatestRecording: true } : {}),
   });
 }

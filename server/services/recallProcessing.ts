@@ -23,7 +23,6 @@ import type { MeetingImport } from '@shared/schema';
 import {
   combineRecordingParts,
   consentCutPoints,
-  holdForRejoinUntil,
   type RecordingPart,
 } from '@shared/meetingBotRejoin';
 import { joinMp3s, trimMp3Start } from './audioCutting';
@@ -331,49 +330,31 @@ async function getRecordingUrl(botId: string): Promise<{ url: string; durationSe
 }
 
 /**
- * Whether this bot's recording should be made into a note now.
- * - A later bot sent back into the same meeting makes the note for all parts.
- * - A bot from a meeting card that left before the scheduled end (removed,
- *   dropped) waits until 15 minutes after the end, so a rejoin joins the same note.
- *   The cron re-checks live imports every 5 minutes.
+ * Whether this bot's recording should be made into a note now. LegalNote makes the note
+ * as soon as it leaves, whatever the reason; there is no waiting for a rejoin. If it is
+ * sent back in, the later part joins the whole meeting and updates the same note.
+ * - A later bot already sent back into the same meeting makes the note for all parts.
+ * - The client declined when LegalNote went back in: nothing is made from this part.
  */
 export async function rejoinGate(imp: MeetingImport): Promise<'wait' | 'go' | 'declined'> {
   const later = await storage.getMeetingImportContinuations(imp.id);
-  // The client declined when LegalNote went back in: that withdraws consent for the meeting.
   if (later.some((p) => isConsentDeclinedImport(p))) return 'declined';
   const laterStillCounts = later.some(
     (p) => !(p.status === 'failed' || p.status === 'discarded' || isUserCancelledImport(p)),
   );
-  if (laterStillCounts) return 'wait';
+  return laterStillCounts ? 'wait' : 'go';
+}
 
-  if (!imp.scheduledMeetingId) return 'go';
-  if (imp.holdForRejoinUntil) {
-    return new Date(imp.holdForRejoinUntil).getTime() > Date.now() ? 'wait' : 'go';
-  }
+/** Where each part's own, untrimmed audio is kept. */
+function rawPartPath(importId: string): string {
+  return `.private/imports/${importId}/part.mp3`;
+}
 
-  let subCode: string | undefined;
-  try {
-    subCode = recallService.getBotSubCode(await recallService.getBot(imp.recallBotId)) || undefined;
-  } catch (err: any) {
-    console.warn(`[RecallProcessing] Could not read why bot ${imp.recallBotId} left:`, err.message);
-  }
-  const meeting = await storage.getScheduledMeeting(imp.scheduledMeetingId);
-  const hold = holdForRejoinUntil({ meeting, subCode });
-  // A past time marks "checked, no hold" so the decision is made once.
-  await storage.updateMeetingImport(imp.id, { holdForRejoinUntil: hold ?? new Date() });
-  if (hold) {
-    await storage.createAuditLog({
-      eventType: 'meeting_recording_held_for_rejoin',
-      userId: imp.userId,
-      caseId: imp.caseId || undefined,
-      ipAddress: 'server-process',
-      metadata: { importId: imp.id, botId: imp.recallBotId, subCode: subCode || null, holdUntil: hold.toISOString() },
-      severity: 'info',
-    });
-    console.log(`[RecallProcessing] Import ${imp.id} held for a possible rejoin until ${hold.toISOString()}`);
-    return 'wait';
-  }
-  return 'go';
+/** A processed part's own length: the last entry of its audio clock is the part itself. */
+export function rawPartLengthSeconds(part: Pick<MeetingImport, 'audioClock'>): number | null {
+  const clock = part.audioClock as AudioClock | null | undefined;
+  const own = clock?.parts?.[clock.parts.length - 1];
+  return typeof own?.lengthSeconds === 'number' && own.lengthSeconds > 0 ? own.lengthSeconds : null;
 }
 
 /** The parts of one meeting, first bot first, ending with `tail`. */
@@ -420,14 +401,22 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
   for (const part of parts) {
     const isTail = part.id === tail.id;
     let buffer: Buffer | null = null;
-    let durationSeconds = part.durationSeconds ?? undefined;
+    // A part whose note was already made holds the joined, trimmed meeting in its own
+    // recording and length. Its raw audio and raw length are what get joined again.
+    const processedBefore = !isTail && !!part.audioClock;
+    let durationSeconds = (processedBefore ? rawPartLengthSeconds(part) : part.durationSeconds) ?? undefined;
     let startedAt = part.recordingStartedAt ? new Date(part.recordingStartedAt) : undefined;
 
-    if (!isTail && part.audioStoragePath) {
-      try {
-        buffer = await storageService.getFile(part.audioStoragePath);
-      } catch (err: any) {
-        console.warn(`[RecallProcessing] Stored part ${part.id} unreadable, fetching again:`, err.message);
+    if (!isTail) {
+      const rawPath = rawPartPath(part.id);
+      const candidates = [rawPath, ...(part.audioStoragePath === rawPath || processedBefore ? [] : [part.audioStoragePath])];
+      for (const path of candidates) {
+        if (!path || buffer) continue;
+        try {
+          buffer = await storageService.getFile(path);
+        } catch (err: any) {
+          console.warn(`[RecallProcessing] Stored part ${part.id} unreadable at ${path}:`, err.message);
+        }
       }
     }
     if (!buffer) {
@@ -444,7 +433,7 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
       startedAt = recording.startedAt ?? startedAt;
       if (isTail) tailRecordingId = recording.recordingId;
 
-      const partPath = `.private/imports/${part.id}/part.mp3`;
+      const partPath = rawPartPath(part.id);
       await storageService.uploadFile(partPath, buffer, 'audio/mpeg');
       await storage.updateMeetingImport(part.id, {
         recallRecordingId: recording.recordingId,
@@ -465,12 +454,15 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
 
     buffers.push(buffer);
     usedIds.push(part.id);
-    usedMoments.push(parseMarkedMoments(part.markedMoments));
+    // A processed part carries the moments of the parts before it too: keep each once.
+    const seenMoments = new Set(usedMoments.flat().map((m) => m.id));
+    usedMoments.push(parseMarkedMoments(part.markedMoments).filter((m) => !seenMoments.has(m.id)));
     timing.push({
       durationSeconds,
       recordingStartedAt: startedAt,
       consentConfirmedAt: part.consentConfirmedAt,
-      consentElapsedSeconds: part.consentElapsedSeconds,
+      // After processing this holds the consent clip length, not seconds into this part.
+      consentElapsedSeconds: processedBefore ? null : part.consentElapsedSeconds,
       consentScriptStartedAt: part.consentScriptStartedAt,
     });
   }
@@ -554,6 +546,8 @@ export async function prepareMeetingAudio(tail: MeetingImport): Promise<Prepared
         return {
           recordingStartedAt: t.recordingStartedAt ? new Date(t.recordingStartedAt).toISOString() : null,
           offsetSeconds: typeof offsetSeconds === 'number' ? offsetSeconds : null,
+          // Each part's own length, kept so a later rejoin can join this part again.
+          lengthSeconds: typeof t.durationSeconds === 'number' && t.durationSeconds > 0 ? t.durationSeconds : null,
         };
       }),
     };
@@ -790,9 +784,24 @@ export async function processBotRecording(
   // was already linked to the original recording's id, breaking assertSealedConsent.
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7);
-  const existingForThisFile = (await storage.getAudioRecordingsByCaseId(caseId)).find(
-    (r) => r.filePath === audioPath,
-  );
+  const caseRecordings = await storage.getAudioRecordingsByCaseId(caseId);
+  const existingForThisFile = caseRecordings.find((r) => r.filePath === audioPath);
+
+  // LegalNote went back into a meeting whose note was already made: this part joins
+  // that meeting's session, so the meeting keeps one note, which is then updated.
+  let earlierSessionId: string | undefined;
+  if (!existingForThisFile && fresh.continuesImportId) {
+    const earlier = (await meetingParts(fresh)).filter((p) => p.id !== importId).reverse();
+    for (const part of earlier) {
+      const rec = caseRecordings.find(
+        (r) => r.filePath === `.private/imports/${part.id}/recording.mp3` && !!r.meetingSessionId,
+      );
+      if (rec?.meetingSessionId) {
+        earlierSessionId = rec.meetingSessionId;
+        break;
+      }
+    }
+  }
 
   // Each bot recording is its own session on the matter. Without this the
   // pipeline filed the new meeting under the matter's latest existing session.
@@ -806,10 +815,24 @@ export async function processBotRecording(
       caseId,
       userId,
       assignedSessionId: options.sessionId,
-      linkedSessionId: existingForThisFile?.meetingSessionId,
+      linkedSessionId: existingForThisFile?.meetingSessionId ?? earlierSessionId,
     });
     sessionId = resolved.sessionId;
     meetingStart = resolved.meetingStart;
+    if (earlierSessionId && sessionId === earlierSessionId) {
+      // The session now covers every part of the meeting.
+      if (latestImport.durationSeconds) {
+        await storage.updateMeetingSession(sessionId, { durationSeconds: latestImport.durationSeconds });
+      }
+      await storage.createAuditLog({
+        eventType: 'meeting_note_continued',
+        userId,
+        caseId,
+        ipAddress: 'server-process',
+        metadata: { importId, botId, sessionId, continuesImportId: fresh.continuesImportId },
+        severity: 'info',
+      });
+    }
     // Points flagged from the meeting strip go with the session, for the attendance note.
     const flagged = parseMarkedMoments(latestImport.markedMoments).filter((m) => m.audioSecond != null);
     if (flagged.length > 0) {
@@ -942,7 +965,8 @@ export async function processBotRecording(
   const { AI_PROCESSING_MAX_ATTEMPTS } = await import('./transcriptionWait');
   const jobId = await jobQueue.addJob(
     'ai-processing',
-    { caseId, userId, sessionId },
+    // A rejoin updates the meeting's existing note rather than adding a second one.
+    { caseId, userId, sessionId, updateEarlierNote: !!earlierSessionId && sessionId === earlierSessionId },
     { maxAttempts: AI_PROCESSING_MAX_ATTEMPTS },
   );
   console.log(`[RecallProcessing] Enqueued AI processing job ${jobId} for import ${importId}`);

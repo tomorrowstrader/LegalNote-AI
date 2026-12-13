@@ -4196,6 +4196,31 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
    * version remains on file (inactive); new version is hashed and linked via
    * parentVersionId.
    */
+  // Notes LegalNote recorded more for (it went back into the meeting) after the fee
+  // earner edited or adopted them. The matter page offers an updated version.
+  app.get("/api/cases/:caseId/note-updates", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { caseId } = req.params;
+      const caseData = await storage.getCase(caseId, userId);
+      if (!caseData) return res.status(404).json({ message: "Case not found" });
+      const { pendingNoteUpdate } = await import("@shared/meetingNoteUpdate");
+      const sessions = await storage.getMeetingSessionsByCase(caseId, userId);
+      const updates: Array<{ sessionId: string; documentId: string }> = [];
+      for (const session of sessions) {
+        if (session.caseId !== caseId) continue;
+        const transcriptsForSession = await storage.getTranscriptsBySession(session.id);
+        if (transcriptsForSession.length < 2) continue;
+        const docs = await storage.getDocumentsBySession(session.id);
+        const pending = pendingNoteUpdate(transcriptsForSession, docs);
+        if (pending) updates.push({ sessionId: session.id, documentId: pending.documentId });
+      }
+      res.json({ updates });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/cases/:caseId/documents/:documentId/produce-version", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;
@@ -4220,6 +4245,7 @@ Return JSON: {"scores":{"authenticity":N,"voiceConsistency":N,"linkedinBestPract
         documentId,
         userId,
         reason,
+        useLatestRecording: req.body?.useLatestRecording === true,
       });
 
       res.status(202).json({

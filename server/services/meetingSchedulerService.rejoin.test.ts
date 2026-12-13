@@ -110,6 +110,24 @@ describe("sending LegalNote back in from the meeting card", () => {
     );
   });
 
+  it("continues the earlier part even after its note was made, so the note is updated", async () => {
+    for (const status of ["completed", "transcribing", "pending", "awaiting_assignment"]) {
+      storageMock.createMeetingImport.mockClear();
+      storageMock.getMeetingImport.mockResolvedValue(part({ status, botStatus: "done", recallRecordingId: "rec-1" }));
+      const result = await meetingSchedulerService.sendBotFromCard(meeting());
+      expect(result).toMatchObject({ success: true, rejoin: true });
+      expect(storageMock.createMeetingImport).toHaveBeenCalledWith(
+        expect.objectContaining({ continuesImportId: "import-old", consentConfirmed: true }),
+      );
+    }
+  });
+
+  it("does not continue a part that was discarded", async () => {
+    storageMock.getMeetingImport.mockResolvedValue(part({ status: "discarded", botStatus: "done", recallRecordingId: "rec-1" }));
+    const result = await meetingSchedulerService.sendBotFromCard(meeting());
+    expect(result).toMatchObject({ success: true, rejoin: false });
+  });
+
   it("asks for consent again when none was given before the bot left", async () => {
     storageMock.getMeetingImport.mockResolvedValue(part({ consentConfirmed: false }));
     await meetingSchedulerService.sendBotFromCard(meeting());
