@@ -4,6 +4,7 @@ import Logo from "@/components/Logo";
 
 export const TZ = "Europe/London";
 export const JAZZ_EMAIL = "jazz.dennis@legalnote.ai";
+export const SUPPORT_EMAIL = "support@legalnote.ai";
 
 export const dayKey = (iso: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
@@ -63,7 +64,7 @@ export function TalkFooter() {
         <span>
           <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> ·{" "}
           <a href="/security" target="_blank" rel="noopener noreferrer">Security</a> ·{" "}
-          <a href={`mailto:${JAZZ_EMAIL}`} target="_blank" rel="noopener noreferrer">{JAZZ_EMAIL}</a>
+          <a href={`mailto:${SUPPORT_EMAIL}`} target="_blank" rel="noopener noreferrer">{SUPPORT_EMAIL}</a>
         </span>
       </div>
     </footer>

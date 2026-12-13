@@ -5,6 +5,7 @@ import "./talk.css";
 
 const TZ = "Europe/London";
 const JAZZ_EMAIL = "jazz.dennis@legalnote.ai";
+const SUPPORT_EMAIL = "support@legalnote.ai";
 
 type Booking = { when: string | null; platform: string; personal: boolean; minutes: number; recorded: boolean };
 
@@ -106,7 +107,7 @@ export default function BookedPage() {
       <footer className="lnb-foot">
         <div className="lnb-in">
           <span>LegalNote Technologies Ltd, 71-75 Shelton Street, London WC2H 9JQ</span>
-          <span><a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href={`mailto:${JAZZ_EMAIL}`} target="_blank" rel="noopener noreferrer">{JAZZ_EMAIL}</a></span>
+          <span><a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href={`mailto:${SUPPORT_EMAIL}`} target="_blank" rel="noopener noreferrer">{SUPPORT_EMAIL}</a></span>
         </div>
       </footer>
     </div>
