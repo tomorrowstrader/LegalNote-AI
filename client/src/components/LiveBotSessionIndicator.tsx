@@ -13,9 +13,6 @@ import {
 import MeetingToMatterProcessingOverlay, {
   type ProcessingStep,
 } from "@/components/MeetingToMatterProcessingOverlay";
-import RecordingControlCenter, {
-  ControlCenterActionButton,
-} from "@/components/RecordingControlCenter";
 import { useLiveBotSession, type LiveBotPhase } from "@/contexts/LiveBotSessionContext";
 import { useMeetingNotesPopout } from "@/hooks/useMeetingNotesPopout";
 import { InMeetingConsentPanel } from "@/components/InMeetingConsentPanel";
@@ -79,14 +76,10 @@ function formatSlimElapsed(total: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 }
 
-function phaseTone(phase: LiveBotPhase): "recording" | "live" | "processing" {
-  if (phase === "recording") return "recording";
-  if (phase === "ended" || phase === "processing") return "processing";
-  return "live";
-}
-
 /**
- * Global bottom-right status for live LegalNote video bots.
+ * LegalNote's live meeting, wherever the solicitor is in the app: a slim bar at the bottom
+ * centre (clear of the meeting's floating video at the bottom right and the pen at the bottom
+ * left), and a centred window for consent and the details.
  * Survives closing LiveBotModal and drives Meeting to Matter when the call ends.
  * Hosts the in-meeting notes capture panel while the bot is live.
  */
@@ -120,10 +113,16 @@ export function LiveBotSessionIndicator() {
   // The strip may be showing the pen for an in-person meeting instead; leave that one alone.
   const stripIsBot = useMeetingStripOwner() === "bot";
   const autoMinimizedRef = useRef<string | null>(null);
+  // The centred window with consent and the meeting's details.
+  const [liveOpen, setLiveOpen] = useState(false);
+  // "Not yet" on the consent window: don't open it again by itself for this meeting.
+  const consentDismissedRef = useRef<string | null>(null);
 
   const notesActive =
     !!session &&
     (phase === "joining" || phase === "waiting" || phase === "recording");
+  // The strip beside the meeting is open and carrying the notes, consent and flags.
+  const docked = notesActive && !!stripWindow && stripIsBot;
 
   // One short line at the top of the panel for what LegalNote is doing in the meeting.
   const notice = useMeetingNotice();
@@ -180,8 +179,6 @@ export function LiveBotSessionIndicator() {
     }
   }, [notesActive, stripWindow, stripIsBot]);
 
-  const docked = notesActive && !!stripWindow && stripIsBot;
-
   const showFloating =
     !!session &&
     !liveBotModalOpen &&
@@ -200,7 +197,7 @@ export function LiveBotSessionIndicator() {
       phase === "error");
 
   // Auto-minimize the blocking "Call ended" overlay so users can keep working;
-  // production often takes 1–2+ minutes. Status pill remains bottom-right.
+  // production often takes a couple of minutes. The bar at the bottom centre stays.
   useEffect(() => {
     if (!session) return;
     if (!(phase === "ended" || phase === "processing")) return;
@@ -221,6 +218,26 @@ export function LiveBotSessionIndicator() {
   }, [session?.importId]);
 
   const consentInMeeting = !!session && session.consentMode !== "pre_confirmed";
+  // Consent is the one thing the solicitor must do now. The strip beside the meeting asks
+  // for it itself when it is open, so it is not asked twice.
+  const consentNeeded = consentInMeeting && !consentConfirmed && phase === "recording" && !docked;
+
+  // Once LegalNote is in the call, the consent window opens in the centre of the screen.
+  useEffect(() => {
+    if (!session || !consentNeeded || liveBotModalOpen) return;
+    if (consentDismissedRef.current === session.importId) return;
+    setLiveOpen(true);
+  }, [session?.importId, consentNeeded, liveBotModalOpen]);
+
+  // The window closes when the call is over or the strip takes over.
+  useEffect(() => {
+    if (!notesActive || docked) setLiveOpen(false);
+  }, [notesActive, docked]);
+
+  useEffect(() => {
+    setLiveOpen(false);
+    consentDismissedRef.current = null;
+  }, [session?.importId]);
   const waitingToBeAdmitted = !!session && phase === "waiting" && botStatus === "in_waiting_room";
 
   // Wherever the solicitor is, tell them when LegalNote needs admitting and when it's in.
@@ -377,222 +394,184 @@ export function LiveBotSessionIndicator() {
   };
 
   const leaveBusy = cancelling || stopping;
+  const liveWindowShown = liveOpen && notesActive && !docked && !liveBotModalOpen;
+  const statusLabel = phase === "recording" ? "Recording" : phaseLabel(phase);
+
+  const closeLiveWindow = () => {
+    setLiveOpen(false);
+    if (consentNeeded) consentDismissedRef.current = session.importId;
+  };
+
+  const stopOrCancelButton = notesActive ? (
+    phase === "recording" ? (
+      <button
+        type="button"
+        disabled={leaveBusy}
+        onClick={() => void handleStop()}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#A8322D] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#93291F] disabled:opacity-60"
+        data-testid="button-stop-live-bot"
+      >
+        {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+        {stopping ? "Stopping…" : "Stop LegalNote"}
+      </button>
+    ) : (
+      <button
+        type="button"
+        disabled={leaveBusy}
+        onClick={() => void handleCancel()}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-60"
+        data-testid="button-cancel-live-bot"
+      >
+        {cancelling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+        {cancelling ? "Cancelling…" : "Cancel LegalNote"}
+      </button>
+    )
+  ) : null;
+
+  const barSecondaryText = notice?.text || waitSubtitle || session.caseTitle || "Video meeting";
 
   return (
     <>
-      {/* With the notes window open over the call (bottom right of the screen), the controls move
-          to a slim bar at the bottom centre so they are never under it. */}
-      {showFloating && !showEndDialog && docked && (
-        <>
-          <PipPortal pipWindow={stripWindow!}>
-            <MeetingStrip importId={session.importId} caseTitle={session.caseTitle} />
-          </PipPortal>
-          <div
-            className="fixed bottom-4 left-1/2 z-[60] -translate-x-1/2 animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
-            data-testid="live-bot-slim-bar"
-          >
-            <div className="flex items-center gap-3 rounded-full border border-border bg-card py-1.5 pl-4 pr-1.5 shadow-[0_12px_40px_-18px_rgba(15,18,28,0.55)]">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${phase === "recording" ? "bg-[#C42A1C] animate-pulse" : "bg-amber-500"}`} aria-hidden="true" />
-              <span className="text-sm font-medium">{phase === "recording" ? "Recording" : phaseLabel(phase)}</span>
-              {showTimer && (
-                <span className="font-mono text-sm font-semibold tabular-nums text-foreground/80" data-testid="text-slim-bar-duration">
-                  {formatSlimElapsed(elapsedSeconds)}
-                </span>
-              )}
-              <span className="hidden max-w-[16rem] truncate text-sm text-muted-foreground sm:inline">{session.caseTitle || "Video meeting"}</span>
+      {/* The strip beside the meeting: status, consent, notes and flags. */}
+      {docked && (
+        <PipPortal pipWindow={stripWindow!}>
+          <MeetingStrip importId={session.importId} caseTitle={session.caseTitle} />
+        </PipPortal>
+      )}
+
+      {/* One slim bar at the bottom centre for the whole meeting and while the note is made. */}
+      {showFloating && !showEndDialog && !liveWindowShown && (
+        <div
+          className="ln-above-dock fixed bottom-4 left-1/2 z-[60] max-w-[calc(100vw-1.5rem)] -translate-x-1/2 animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+          data-testid="live-bot-bar"
+        >
+          <div className="flex items-center gap-2 rounded-full border border-border bg-card py-1.5 pl-4 pr-1.5 shadow-[0_12px_40px_-18px_rgba(15,18,28,0.55)] sm:gap-3">
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                phase === "recording" ? "bg-[#C42A1C] animate-pulse" : phase === "ended" || phase === "processing" ? "bg-emerald-600" : "bg-amber-500"
+              }`}
+              aria-hidden="true"
+            />
+            <span className="shrink-0 text-sm font-medium">{statusLabel}</span>
+            {showTimer && (
+              <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-foreground/80" data-testid="text-slim-bar-duration">
+                {formatSlimElapsed(elapsedSeconds)}
+              </span>
+            )}
+            <span className="hidden min-w-0 max-w-[16rem] truncate text-sm text-muted-foreground sm:inline" data-testid="text-live-bot-bar-detail">
+              {barSecondaryText}
+            </span>
+            {consentNeeded && (
+              <button
+                type="button"
+                onClick={() => setLiveOpen(true)}
+                className="shrink-0 rounded-full bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
+                data-testid="button-live-bot-consent-needed"
+              >
+                Consent needed
+              </button>
+            )}
+            {docked ? (
               <button
                 type="button"
                 onClick={closeMeetingStrip}
-                className="rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                 data-testid="button-close-meeting-strip"
               >
                 Bring notes back here
               </button>
-              {phase === "recording" ? (
-                <button
-                  type="button"
-                  disabled={leaveBusy}
-                  onClick={() => void handleStop()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#A8322D] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#93291F] disabled:opacity-60"
-                  data-testid="button-stop-live-bot"
-                >
-                  {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                  {stopping ? "Stopping…" : "Stop LegalNote"}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={leaveBusy}
-                  onClick={() => void handleCancel()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-60"
-                  data-testid="button-cancel-live-bot"
-                >
-                  {cancelling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                  {cancelling ? "Cancelling…" : "Cancel LegalNote"}
-                </button>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-      {showFloating && !showEndDialog && !docked && (
-        <RecordingControlCenter
-          tone={phaseTone(phase)}
-          statusLabel={phase === "recording" ? "Recording" : phaseLabel(phase)}
-          title={session.caseTitle || "Video meeting"}
-          subtitle={
-            phase === "ended" || phase === "processing"
-              ? "Meeting to Matter in progress"
-              : waitSubtitle ||
-                (session.caseTitle ? "Live meeting capture" : "Unassigned meeting")
-          }
-          elapsedSeconds={showTimer ? elapsedSeconds : undefined}
-          icon="video"
-          safeguards={{
-            protected:
-              phase === "recording" || phase === "joining" || phase === "waiting",
-          }}
-          // Mid-call the solicitor needs the screen: shrink to the chip once consent is
-          // settled, or once the strip beside the meeting is carrying it.
-          collapseWhen={
-            phase === "recording" && (consentConfirmed || !consentInMeeting || (!!stripWindow && stripIsBot))
-          }
-          // Chrome and Edge put the meeting's own floating video (Meet, Teams on the web) at the
-          // bottom right of the screen, over anything there, and on a laptop it reaches well up
-          // the right side. Start on the left, where the consent script and buttons stay in view;
-          // the solicitor can drag it to any corner and it stays there for the next meeting.
-          defaultCorner="top-left"
-          placementKey="video-meeting-v2"
-          // Once the call is over nothing is in the way: back to the bottom right, without
-          // changing where the solicitor keeps it during calls.
-          cornerOverride={phase === "ended" || phase === "processing" ? "bottom-right" : null}
-          notice={notice}
-          data-testid="live-bot-session-indicator"
-          actions={
-            notesActive ? (
-              phase === "recording" ? (
-                <ControlCenterActionButton
-                  variant="destructive"
-                  disabled={leaveBusy}
-                  onClick={() => void handleStop()}
-                  data-testid="button-stop-live-bot"
-                >
-                  {stopping ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Stopping…
-                    </>
-                  ) : (
-                    "Stop LegalNote"
-                  )}
-                </ControlCenterActionButton>
-              ) : (
-                <ControlCenterActionButton
-                  variant="outline"
-                  disabled={leaveBusy}
-                  onClick={() => void handleCancel()}
-                  data-testid="button-cancel-live-bot"
-                >
-                  {cancelling ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Cancelling…
-                    </>
-                  ) : (
-                    "Cancel LegalNote"
-                  )}
-                </ControlCenterActionButton>
-              )
-            ) : (
-              <ControlCenterActionButton
-                variant="outline"
+            ) : notesActive && !consentNeeded ? (
+              <button
+                type="button"
+                onClick={() => setLiveOpen(true)}
+                className="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                data-testid="button-open-live-bot-window"
+              >
+                Open
+              </button>
+            ) : null}
+            {(phase === "ended" || phase === "processing") && (
+              <button
+                type="button"
                 onClick={() => setPanelOpen(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
                 data-testid="button-open-live-bot-panel"
               >
-                {phase === "ended" || phase === "processing" ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    View progress
-                  </>
-                ) : (
-                  "Open status"
-                )}
-              </ControlCenterActionButton>
-            )
-          }
-        >
-          {/* The strip beside the meeting: status, consent, and flags for the moments that matter. */}
-          {notesActive && stripWindow && stripIsBot && (
-            <PipPortal pipWindow={stripWindow}>
-              <MeetingStrip importId={session.importId} caseTitle={session.caseTitle} />
-            </PipPortal>
-          )}
-          {notesActive && stripWindow && stripIsBot ? (
-            <div className="space-y-2 px-4 pb-4" data-testid="live-bot-strip-open">
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Your notes window is open over the call: pen, typed notes, consent and flags.
-              </p>
-              <ControlCenterActionButton variant="outline" onClick={closeMeetingStrip} data-testid="button-close-meeting-strip">
-                Bring it back here
-              </ControlCenterActionButton>
-            </div>
-          ) : (
-            notesActive && (
-              <div className="flex flex-col gap-3 px-4 pb-4">
-                {/* Consent comes first while it is still needed: it is the one thing the
-                    solicitor must do now. Once given, it shrinks and the notes lead. */}
-                {consentInMeeting && (
-                  <div className={consentConfirmed ? "order-last" : undefined} data-testid="live-bot-consent-step">
-                    <InMeetingConsentPanel
-                      key={session.importId}
-                      importId={session.importId}
-                      caseId={session.caseId}
-                      compact
-                      pipMode
-                      quietWhileWaiting
-                    />
-                  </div>
-                )}
-                <ControlCenterActionButton
-                  variant="outline"
-                  onClick={handleOpenStrip}
-                  data-testid="button-open-meeting-strip"
-                >
-                  Write or type notes beside the meeting
-                </ControlCenterActionButton>
-              </div>
-            )
-          )}
-          {notesActive && popoutOpen && (
-            <div
-              className="space-y-2.5 px-4 pb-4 pt-1"
-              data-testid="meeting-notes-popout-dock"
-            >
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Meeting notes are open in a separate window - keep it beside your video call.
-                Drafts stay in sync and save when the call ends.
-              </p>
-              <div className="flex flex-col gap-2">
-                <ControlCenterActionButton
-                  variant="outline"
-                  onClick={focusPopout}
-                  data-testid="button-focus-meeting-notes-popout"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Focus notes window
-                </ControlCenterActionButton>
-                <ControlCenterActionButton
-                  variant="outline"
-                  onClick={closePopout}
-                  data-testid="button-dock-meeting-notes-inline"
-                >
-                  Dock notes here
-                </ControlCenterActionButton>
-              </div>
-            </div>
-          )}
-        </RecordingControlCenter>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                View progress
+              </button>
+            )}
+            {stopOrCancelButton}
+          </div>
+        </div>
       )}
+
+      {/* Consent and the meeting's details, in the centre of the screen with the page dimmed. */}
+      <Dialog open={liveWindowShown} onOpenChange={(open) => (open ? setLiveOpen(true) : closeLiveWindow())}>
+        <DialogContent className="max-w-lg" data-testid="dialog-live-bot-meeting">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${phase === "recording" ? "bg-[#C42A1C] animate-pulse" : "bg-amber-500"}`}
+                aria-hidden="true"
+              />
+              {statusLabel}
+              {showTimer && (
+                <span className="font-mono text-base font-semibold tabular-nums text-foreground/70">
+                  {formatSlimElapsed(elapsedSeconds)}
+                </span>
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              {notice?.text || waitSubtitle || (session.caseTitle ? `Matter: ${session.caseTitle}` : "Not filed to a matter yet")}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-3">
+            {consentInMeeting && (
+              <div data-testid="live-bot-consent-step">
+                <InMeetingConsentPanel
+                  key={session.importId}
+                  importId={session.importId}
+                  caseId={session.caseId}
+                  compact
+                  pipMode
+                  quietWhileWaiting
+                  // Answered: back to the bar, after a moment to see it was recorded.
+                  onConsentConfirmed={() => window.setTimeout(() => setLiveOpen(false), 1500)}
+                />
+              </div>
+            )}
+            <Button variant="outline" onClick={handleOpenStrip} data-testid="button-open-meeting-strip">
+              Write or type notes beside the meeting
+            </Button>
+            {popoutOpen && (
+              <div className="space-y-2" data-testid="meeting-notes-popout-dock">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Meeting notes are open in a separate window. Keep it beside your video call. Drafts stay in sync and
+                  save when the call ends.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={focusPopout} data-testid="button-focus-meeting-notes-popout">
+                    <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                    Focus notes window
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={closePopout} data-testid="button-dock-meeting-notes-inline">
+                    Dock notes here
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {stopOrCancelButton}
+            <Button variant="ghost" onClick={closeLiveWindow} data-testid="button-close-live-bot-window">
+              {consentNeeded ? "Not yet" : "Close"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={showEndDialog}
@@ -703,7 +682,7 @@ export function LiveBotSessionIndicator() {
                 Continue in background
               </Button>
               <p className="text-center text-xs text-muted-foreground px-1">
-                This usually takes a couple of minutes. The dialog closes automatically so you can keep working - watch the status pill at the bottom of the screen.
+                This usually takes a couple of minutes. The dialog closes automatically so you can keep working. The bar at the bottom of the screen shows the progress.
               </p>
             </div>
           )}

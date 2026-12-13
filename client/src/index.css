@@ -2058,3 +2058,14 @@ nav.sticky {
 .ln-transcript-continuous { font-size: 16px; line-height: 1.6; padding: 4px 0 16px; }
 .ln-transcript-continuous p { margin: 0 0 0.6em; }
 .ln-transcript-continuous p:has(> strong) { margin-top: 1.1em; margin-bottom: 0.2em; }
+
+/* During a live meeting LegalNote's bar holds the bottom centre: the recording player sits just above it. */
+html:has([data-testid="live-bot-bar"]) [data-testid="mini-audio-player"] {
+  bottom: 5rem !important;
+}
+
+@media (max-width: 1023px) {
+  html:has([data-testid="live-bot-bar"]) [data-testid="mini-audio-player"] {
+    bottom: calc(4rem + env(safe-area-inset-bottom, 0px) + 4rem) !important;
+  }
+}
