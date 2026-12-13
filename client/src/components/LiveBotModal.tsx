@@ -1399,12 +1399,7 @@ export function LiveBotModal({
                       if (!liveBotSession) return;
                       const result = await liveBotSession.stopSession();
                       if (result.success) {
-                        toast({
-                          title: "LegalNote stopped",
-                          description:
-                            "LegalNote left the call. Meeting to Matter will produce the attendance note from what was captured.",
-                          duration: 6000,
-                        });
+                        // The corner panel now shows the call has ended; the pop-up comes when the note is ready.
                         onOpenChange(false);
                       } else {
                         toast({

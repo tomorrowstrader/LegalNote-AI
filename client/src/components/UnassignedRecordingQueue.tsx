@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/select";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
+import { useLocation } from "wouter";
 import { flushLiveBotNotesOnAssign } from "@/lib/meetingNotesDraft";
 import { ImportAudioScrubber } from "@/components/ImportAudioScrubber";
 import ClientNameAutocomplete from "@/components/ClientNameAutocomplete";
@@ -65,6 +67,7 @@ export function UnassignedRecordingQueue({
   onFinished,
 }: UnassignedRecordingQueueProps) {
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const finishedRef = useRef(false);
   const [doneIds, setDoneIds] = useState<Set<string>>(() => new Set());
   const [cursorId, setCursorId] = useState<string | null>(initialId ?? recordings[0]?.id ?? null);
@@ -209,13 +212,26 @@ export function UnassignedRecordingQueue({
       setDoneIds((prev) => new Set(prev).add(variables.importId));
       const left = remainingAfterThis;
       if (left > 0) setNotice(`Filed. LegalNote is producing the attendance note. ${left} more to check.`);
+      // Say what is done (filed), not what is still running, and offer the matter.
+      const caseId = data?.caseId;
       toast({
-        title: "Recording assigned",
+        title: "Recording filed",
         description:
           left > 0
-            ? `LegalNote is producing the attendance note. ${left} more ${left === 1 ? "recording" : "recordings"} to check.`
-            : "LegalNote is producing the attendance note.",
-        duration: 4000,
+            ? `${left} more ${left === 1 ? "recording" : "recordings"} to check.`
+            : variables.caseData?.title
+              ? `Filed to ${variables.caseData.title}.`
+              : "Filed to the matter.",
+        duration: 6000,
+        ...(caseId
+          ? {
+              action: (
+                <ToastAction altText="View the matter" onClick={() => setLocation(`/case/${caseId}`)}>
+                  View matter
+                </ToastAction>
+              ),
+            }
+          : {}),
       });
     },
     onError: (err: Error) => {

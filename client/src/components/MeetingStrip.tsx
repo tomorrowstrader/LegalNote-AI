@@ -8,6 +8,7 @@ import { StripPen } from "@/components/ink/StripPen";
 import { usePen } from "@/lib/penSession";
 import { setPendingMeetingUrl, useMeetingStripWindow, usePendingMeetingUrl } from "@/lib/meetingStrip";
 import { StripNoteComposer, StripNoteList } from "@/components/StripNotes";
+import { showMeetingNotice, useMeetingNotice, useMeetingStatusNotices } from "@/lib/meetingNotices";
 import {
   MARKED_MOMENT_LABELS,
   parseMarkedMoments,
@@ -60,7 +61,6 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
   const [imp, setImp] = useState<ImportPoll | null>(null);
   const [moments, setMoments] = useState<MarkedMoment[]>([]);
   const [busy, setBusy] = useState<MarkedMomentKind | null>(null);
-  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [justFlagged, setJustFlagged] = useState<MarkedMomentKind | null>(null);
   // For a fee earner with a pen, the strip is the handwriting bar: the pen, and a slim box for
   // a typed note. No flag buttons: nothing to manage during the meeting.
@@ -73,14 +73,11 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
     setMoments(parseMarkedMoments(polled.markedMoments));
   }, [polled]);
 
-  useEffect(() => {
-    if (!message) return;
-    const id = window.setTimeout(() => setMessage(null), 4000);
-    return () => window.clearTimeout(id);
-  }, [message]);
-
   const status = statusFor(imp);
   const live = imp?.status === "live";
+  // One short line at the top for what LegalNote is doing; it goes by itself.
+  const notice = useMeetingNotice();
+  useMeetingStatusNotices({ active: live, botStatus: imp?.botStatus, consentConfirmed: imp?.consentConfirmed });
 
   const flag = async (kind: MarkedMomentKind, text?: string): Promise<boolean> => {
     setBusy(kind);
@@ -92,12 +89,12 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
       );
       setMoments(parseMarkedMoments(data.moments));
       // A typed note shows in the list with its time; only flags need a confirmation line.
-      if (kind !== "note") setMessage({ text: `${MARKED_MOMENT_LABELS[kind]} flagged at ${clockTime(data.moment.at)}` });
+      if (kind !== "note") showMeetingNotice(`${MARKED_MOMENT_LABELS[kind]} flagged ${clockTime(data.moment.at)}`, { tone: "done" });
       setJustFlagged(kind);
       window.setTimeout(() => setJustFlagged((k) => (k === kind ? null : k)), 1200);
       return true;
     } catch (error) {
-      setMessage({ text: getApiErrorMessage(error, "Couldn't save that. Please try again."), error: true });
+      showMeetingNotice(getApiErrorMessage(error, "Couldn't save that. Try again."), { tone: "error" });
       return false;
     } finally {
       setBusy(null);
@@ -109,7 +106,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
       const data = await apiRequest<{ moments: MarkedMoment[] }>("DELETE", `/api/recall/import/${importId}/moments/${id}`);
       setMoments(parseMarkedMoments(data.moments));
     } catch (error) {
-      setMessage({ text: getApiErrorMessage(error, "Couldn't undo that."), error: true });
+      showMeetingNotice(getApiErrorMessage(error, "Couldn't undo that."), { tone: "error" });
     }
   };
 
@@ -132,6 +129,12 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
           <i />
           {status.label}
         </span>
+        {notice && (
+          <p key={notice.id} className="lns-notice" data-tone={notice.tone} role="status" data-testid="meeting-strip-notice">
+            <i aria-hidden="true" />
+            <span>{notice.text}</span>
+          </p>
+        )}
       </div>
       {caseTitle && (
         <p className="lns-matter" title={caseTitle}>
@@ -143,10 +146,6 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
         <button type="button" className="lns-btn lns-btn-esp lns-btn-block" onClick={openPendingMeeting} data-testid="button-strip-open-meeting">
           Open the meeting
         </button>
-      )}
-
-      {imp?.botStatus === "in_waiting_room" && live && (
-        <p className="lns-note">Let LegalNote in from your meeting&apos;s waiting room or lobby.</p>
       )}
 
       {live && imp?.consentMode !== "pre_confirmed" && (
@@ -208,12 +207,6 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
             Write by hand
           </a>
         </>
-      )}
-
-      {message && (
-        <p className="lns-msg" data-error={message.error ? "1" : undefined} role="status">
-          {message.text}
-        </p>
       )}
 
       {imp && !live && !penUser && (

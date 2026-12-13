@@ -31,6 +31,7 @@ import {
   useMeetingStripWindow,
 } from "@/lib/meetingStrip";
 import { alertLegalNoteAdmitted, alertLegalNoteWaiting } from "@/lib/meetingAlerts";
+import { setLiveMeetingActive, showMeetingNotice, useMeetingNotice, useMeetingStatusNotices } from "@/lib/meetingNotices";
 import { createProcessingStepTimer } from "@/lib/processingStepTimer";
 import {
   flushMeetingNotesToCase,
@@ -38,6 +39,7 @@ import {
   liveBotDraftKey,
 } from "@/lib/meetingNotesDraft";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 
 function phaseLabel(phase: LiveBotPhase): string {
   switch (phase) {
@@ -123,6 +125,15 @@ export function LiveBotSessionIndicator() {
     !!session &&
     (phase === "joining" || phase === "waiting" || phase === "recording");
 
+  // One short line at the top of the panel for what LegalNote is doing in the meeting.
+  const notice = useMeetingNotice();
+  useMeetingStatusNotices({ active: notesActive, botStatus, consentConfirmed });
+  // While the meeting is live, app pop-ups move clear of the meeting's floating video.
+  useEffect(() => {
+    setLiveMeetingActive(notesActive);
+  }, [notesActive]);
+  useEffect(() => () => setLiveMeetingActive(false), []);
+
   const draftKey = session ? liveBotDraftKey(session.importId) : null;
   const {
     popoutOpen,
@@ -185,7 +196,6 @@ export function LiveBotSessionIndicator() {
     panelOpen &&
     (phase === "ended" ||
       phase === "processing" ||
-      phase === "complete" ||
       phase === "awaiting_assignment" ||
       phase === "error");
 
@@ -199,12 +209,8 @@ export function LiveBotSessionIndicator() {
 
     const timer = window.setTimeout(() => {
       autoMinimizedRef.current = session.importId;
+      // The corner panel carries the progress; a pop-up comes only when the note is ready.
       setPanelOpen(false);
-      toast({
-        title: "Producing in the background",
-        description: "Use the status pill at the bottom of the screen to check progress anytime.",
-        duration: 5000,
-      });
     }, 20_000);
 
     return () => window.clearTimeout(timer);
@@ -245,13 +251,7 @@ export function LiveBotSessionIndicator() {
           draftKey: liveBotDraftKey(session.importId),
           caseTitle: session.caseTitle,
         });
-        if (flushed) {
-          toast({
-            title: "Meeting notes saved",
-            description: "Your typed notes have been added to the matter Notes section.",
-            duration: 5000,
-          });
-        }
+        if (flushed) showMeetingNotice("Typed notes saved to the matter", { key: "notes-saved", tone: "done" });
       } catch {
         flushedRef.current = null;
         toast({
@@ -303,17 +303,29 @@ export function LiveBotSessionIndicator() {
       });
       return;
     }
-    if (phase === "ended" || phase === "processing") {
+    // While the note is being made the corner panel says so. The one pop-up is for the
+    // finished note, with the way to it; then the panel goes.
+    if (phase === "complete") {
       setDidToastEnd(true);
+      const caseId = session.caseId;
       toast({
-        title: "Call ended",
-        description: session.caseTitle
-          ? `LegalNote is producing the attendance note for “${session.caseTitle}”.`
-          : "LegalNote is collecting the recording and producing your attendance note.",
-        duration: 6000,
+        variant: "success",
+        title: "Attendance note ready",
+        description: session.caseTitle ? `For ${session.caseTitle}.` : "It is on the matter, ready to review.",
+        duration: 10000,
+        ...(caseId
+          ? {
+              action: (
+                <ToastAction altText="View the matter" onClick={() => setLocation(`/case/${caseId}`)}>
+                  View matter
+                </ToastAction>
+              ),
+            }
+          : {}),
       });
+      clearSession();
     }
-  }, [phase, session, didToastEnd, toast, errorMessage]);
+  }, [phase, session, didToastEnd, toast, errorMessage, clearSession, setLocation]);
 
   useEffect(() => {
     if (!session) setDidToastEnd(false);
@@ -354,11 +366,7 @@ export function LiveBotSessionIndicator() {
   const handleStop = async () => {
     const result = await stopSession();
     if (result.success) {
-      toast({
-        title: "LegalNote stopped",
-        description: "LegalNote left the call. Meeting to Matter will produce the attendance note from what was captured.",
-        duration: 6000,
-      });
+      showMeetingNotice("LegalNote left the call", { key: "stopped", tone: "done" });
     } else {
       toast({
         title: "Could not stop",
@@ -449,6 +457,12 @@ export function LiveBotSessionIndicator() {
           collapseWhen={
             phase === "recording" && (consentConfirmed || !consentInMeeting || (!!stripWindow && stripIsBot))
           }
+          // Chrome and Edge put the meeting's own floating video (Meet, Teams on the web) at the
+          // bottom right of the screen, over anything there. Start top right instead; the
+          // solicitor can drag it to any corner and it stays there for the next meeting.
+          defaultCorner="top-right"
+          placementKey="video-meeting"
+          notice={notice}
           data-testid="live-bot-session-indicator"
           actions={
             notesActive ? (
@@ -503,14 +517,6 @@ export function LiveBotSessionIndicator() {
             )
           }
         >
-          {waitingToBeAdmitted && (
-            <p
-              className="mx-4 mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:text-amber-300"
-              data-testid="text-live-bot-waiting-admit"
-            >
-              LegalNote is waiting to be admitted. Let it in from your meeting's waiting room or lobby.
-            </p>
-          )}
           {/* The strip beside the meeting: status, consent, and flags for the moments that matter. */}
           {notesActive && stripWindow && stripIsBot && (
             <PipPortal pipWindow={stripWindow}>
@@ -528,20 +534,11 @@ export function LiveBotSessionIndicator() {
             </div>
           ) : (
             notesActive && (
-              <div className="space-y-3 px-4 pb-4">
-                <ControlCenterActionButton
-                  variant="outline"
-                  onClick={handleOpenStrip}
-                  data-testid="button-open-meeting-strip"
-                >
-                  Write or type notes beside the meeting
-                </ControlCenterActionButton>
-                <p className="-mt-1 text-xs leading-relaxed text-muted-foreground" data-testid="text-open-strip-hint">
-                  Opens a small window over your call: handwrite with your pen, type a quick note, or both.
-                </p>
-                {/* The consent script and buttons, wherever the solicitor is in the app. */}
+              <div className="flex flex-col gap-3 px-4 pb-4">
+                {/* Consent comes first while it is still needed: it is the one thing the
+                    solicitor must do now. Once given, it shrinks and the notes lead. */}
                 {consentInMeeting && (
-                  <div data-testid="live-bot-consent-step">
+                  <div className={consentConfirmed ? "order-last" : undefined} data-testid="live-bot-consent-step">
                     <InMeetingConsentPanel
                       key={session.importId}
                       importId={session.importId}
@@ -551,6 +548,18 @@ export function LiveBotSessionIndicator() {
                     />
                   </div>
                 )}
+                <div className="space-y-2">
+                  <ControlCenterActionButton
+                    variant="outline"
+                    onClick={handleOpenStrip}
+                    data-testid="button-open-meeting-strip"
+                  >
+                    Write or type notes beside the meeting
+                  </ControlCenterActionButton>
+                  <p className="text-xs leading-relaxed text-muted-foreground" data-testid="text-open-strip-hint">
+                    Opens a small window over your call: handwrite with your pen, type a quick note, or both.
+                  </p>
+                </div>
               </div>
             )
           )}

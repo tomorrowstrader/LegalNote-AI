@@ -100,18 +100,36 @@ export function openMeetingStripOnTop(owner: "bot" | "pen" = "bot"): Promise<boo
       win.document.title = "LegalNote";
       copyStyles(win);
       win.document.body.className = "lns-body";
-      // Never an empty window: this shows only while nothing else is drawn in the strip.
-      const style = win.document.createElement("style");
-      style.textContent =
-        ".lns-wait{font:14px/1.5 system-ui,sans-serif;color:#5b4a3a;padding:20px}.lns-wait:not(:only-child){display:none}";
-      win.document.head.appendChild(style);
+      // Never a blank window, and never stale text over the panel. The live security policy blocks
+      // inline <style>, so this is shown and hidden from script: one short line, only if the panel
+      // has not drawn within a moment, gone the instant it does.
+      const body = win.document.body;
       const wait = win.document.createElement("div");
-      wait.className = "lns-wait";
       wait.setAttribute("data-testid", "meeting-strip-waiting");
-      wait.innerHTML =
-        "<strong>LegalNote</strong><p>Catching up with your meeting. LegalNote is still in the call.</p>" +
-        "<p>If this stays blank, close this window and press <em>Write or type notes beside the meeting</em> in LegalNote.</p>";
-      win.document.body.appendChild(wait);
+      wait.setAttribute("role", "status");
+      wait.textContent = "Connecting to your meeting\u2026";
+      Object.assign(wait.style, {
+        position: "fixed",
+        inset: "0",
+        display: "none",
+        alignItems: "center",
+        justifyContent: "center",
+        font: "500 13px/1.4 system-ui, sans-serif",
+        color: "#7a6a5a",
+        pointerEvents: "none",
+      });
+      body.appendChild(wait);
+      const hasPanel = () => Array.from(body.children).some((el) => el !== wait);
+      const showTimer = win.setTimeout(() => {
+        if (!hasPanel()) wait.style.display = "flex";
+      }, 1500);
+      const observer = new MutationObserver(() => {
+        if (!hasPanel()) return;
+        win.clearTimeout(showTimer);
+        observer.disconnect();
+        wait.remove();
+      });
+      observer.observe(body, { childList: true });
       win.addEventListener("pagehide", () => setStripWindow(null), { once: true });
       setStripWindow(win);
       return true;
