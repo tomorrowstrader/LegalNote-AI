@@ -12088,6 +12088,12 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
       if (!importRecord || importRecord.userId !== userId) {
         return res.status(404).json({ message: "Import not found" });
       }
+      // Filing a recording to a matter starts processing on its own, so a second request
+      // seconds later (dashboard, matter page) finds it already underway or done. That is
+      // the outcome the caller asked for: answer success rather than an error toast.
+      if (importRecord.status === 'transcribing' || importRecord.status === 'completed') {
+        return res.json({ message: "Processing already started", importId, alreadyStarted: true });
+      }
       if (!['live', 'pending', 'failed'].includes(importRecord.status)) {
         return res.status(400).json({ message: `This recording is already ${importRecord.status} and cannot be re-processed.` });
       }
