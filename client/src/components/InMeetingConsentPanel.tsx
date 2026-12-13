@@ -45,6 +45,8 @@ type InMeetingConsentPanelProps = {
   pipMode?: boolean;
   /** The website look, for the meeting strip (styles in meetingStrip.css, under .lns). */
   branded?: boolean;
+  /** No waiting paragraph: the panel's one-line notice already says to let LegalNote in. */
+  quietWhileWaiting?: boolean;
 };
 
 export function InMeetingConsentPanel({
@@ -55,6 +57,7 @@ export function InMeetingConsentPanel({
   compact = false,
   pipMode = false,
   branded = false,
+  quietWhileWaiting = false,
 }: InMeetingConsentPanelProps) {
   const pip = useConsentPip();
   const [scriptStarted, setScriptStarted] = useState(false);
@@ -234,7 +237,7 @@ export function InMeetingConsentPanel({
   }
 
   if (!showPanel) {
-    if (branded) return null; // The strip shows its own waiting message.
+    if (branded || quietWhileWaiting) return null; // The strip and panel show a one-line notice instead.
     if (importData && !isRecording && importData.status === "live" && !importData.consentConfirmed) {
       return (
         <p className="text-xs text-muted-foreground">

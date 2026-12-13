@@ -458,10 +458,11 @@ export function LiveBotSessionIndicator() {
             phase === "recording" && (consentConfirmed || !consentInMeeting || (!!stripWindow && stripIsBot))
           }
           // Chrome and Edge put the meeting's own floating video (Meet, Teams on the web) at the
-          // bottom right of the screen, over anything there. Start top right instead; the
-          // solicitor can drag it to any corner and it stays there for the next meeting.
-          defaultCorner="top-right"
-          placementKey="video-meeting"
+          // bottom right of the screen, over anything there, and on a laptop it reaches well up
+          // the right side. Start on the left, where the consent script and buttons stay in view;
+          // the solicitor can drag it to any corner and it stays there for the next meeting.
+          defaultCorner="top-left"
+          placementKey="video-meeting-v2"
           notice={notice}
           data-testid="live-bot-session-indicator"
           actions={
@@ -545,21 +546,17 @@ export function LiveBotSessionIndicator() {
                       caseId={session.caseId}
                       compact
                       pipMode
+                      quietWhileWaiting
                     />
                   </div>
                 )}
-                <div className="space-y-2">
-                  <ControlCenterActionButton
-                    variant="outline"
-                    onClick={handleOpenStrip}
-                    data-testid="button-open-meeting-strip"
-                  >
-                    Write or type notes beside the meeting
-                  </ControlCenterActionButton>
-                  <p className="text-xs leading-relaxed text-muted-foreground" data-testid="text-open-strip-hint">
-                    Opens a small window over your call: handwrite with your pen, type a quick note, or both.
-                  </p>
-                </div>
+                <ControlCenterActionButton
+                  variant="outline"
+                  onClick={handleOpenStrip}
+                  data-testid="button-open-meeting-strip"
+                >
+                  Write or type notes beside the meeting
+                </ControlCenterActionButton>
               </div>
             )
           )}

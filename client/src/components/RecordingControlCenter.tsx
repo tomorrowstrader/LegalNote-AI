@@ -59,7 +59,8 @@ const CORNER_CLASSES: Record<ControlCenterCorner, string> = {
 /** The panel never runs off screen: the body scrolls inside it instead. */
 const CORNER_MAX_HEIGHT: Record<ControlCenterCorner, string> = {
   "top-right": "lg:max-h-[calc(100dvh-7.25rem)]",
-  "top-left": "lg:max-h-[calc(100dvh-7.25rem)]",
+  // Stops above the pen button at the bottom left.
+  "top-left": "lg:max-h-[calc(100dvh-12rem)]",
   "bottom-right": "lg:max-h-[calc(100dvh-2.5rem)]",
   "bottom-left": "lg:max-h-[calc(100dvh-7.25rem)]",
 };
@@ -473,6 +474,22 @@ export default function RecordingControlCenter({
                   {statusLabel}
                 </span>
                 )}
+                {showProtected && !notice && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+                        data-testid="indicator-control-center-protected"
+                      >
+                        <Shield className="h-3 w-3" />
+                        Protected
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-[240px] text-xs">
+                      Safeguards active: tab-close warning, local + cloud chunk backup, and recovery available.
+                    </TooltipContent>
+                  </Tooltip>
+                )}
               </div>
               <div className="mt-2.5 flex items-center gap-2 min-w-0">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -524,24 +541,8 @@ export default function RecordingControlCenter({
             </div>
           </div>
 
-          {(showProtected || showNetwork || showSyncIndicator || alerts?.isSilent || batteryLow != null) && (
+          {(showNetwork || showSyncIndicator || alerts?.isSilent || batteryLow != null) && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              {showProtected && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
-                      data-testid="indicator-control-center-protected"
-                    >
-                      <Shield className="h-3 w-3" />
-                      Protected
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="max-w-[240px] text-xs">
-                    Safeguards active: tab-close warning, local + cloud chunk backup, and recovery available.
-                  </TooltipContent>
-                </Tooltip>
-              )}
 
               {showSyncIndicator && (
                 <RecordingSyncIndicator
