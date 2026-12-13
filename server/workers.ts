@@ -309,6 +309,17 @@ function scheduleMaintenanceTasks() {
     } catch (error) {
       console.error('[CRON] Scheduled email processing failed:', error);
     }
+    // Booking link invites the owner chose to send later.
+    try {
+      const { sendDueScheduledLinkEmails } = await import('./services/personalBookingLinkService');
+      const baseUrl = process.env.APP_URL?.replace(/\/$/, '') || 'https://legalnote.ai';
+      const sent = await sendDueScheduledLinkEmails(baseUrl);
+      if (sent > 0) {
+        console.log(`[CRON] Sent ${sent} scheduled booking link email(s)`);
+      }
+    } catch (error) {
+      console.error('[CRON] Scheduled booking link emails failed:', error);
+    }
   }, {
     scheduled: true,
     timezone: 'Europe/London'

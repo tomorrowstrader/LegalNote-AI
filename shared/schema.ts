@@ -966,7 +966,7 @@ export const meetingBookingProposals = pgTable("meeting_booking_proposals", {
   scheduledMeetingId: varchar("scheduled_meeting_id").references(() => scheduledMeetings.id),
   declineNote: text("decline_note"),
   emailSentAt: timestamp("email_sent_at"),
-  emailStatus: text("email_status").notNull().default("pending"), // pending, sent, failed
+  emailStatus: text("email_status").notNull().default("pending"), // pending, sent, failed; personal links also scheduled, sending
   respondedAt: timestamp("responded_at"),
   expiresAt: timestamp("expires_at").notNull(),
   /**
@@ -988,6 +988,8 @@ export const meetingBookingProposals = pgTable("meeting_booking_proposals", {
   extraGuests: jsonb("extra_guests").$type<Array<{ name: string; email: string }>>(),
   /** Personal "choose" links only: the times and windows as the owner entered them, for editing. */
   offeredWindows: jsonb("offered_windows").$type<Array<{ start: string; end: string | null }>>(),
+  /** Personal links only: when the invite email goes out, if it was scheduled (emailStatus "scheduled"). */
+  emailSendAt: timestamp("email_send_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

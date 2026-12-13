@@ -38,9 +38,10 @@ type LinkSummary = {
   expiresAt: string;
   createdAt: string;
   url: string | null;
+  email: { status: "none" | "scheduled" | "sent" | "failed"; at: string | null };
 };
 type CreateResult =
-  | { mode: "open" | "choose"; url: string; token: string; emailed: boolean; expiresAt: string }
+  | { mode: "open" | "choose"; url: string; token: string; emailed: boolean; emailScheduledFor: string | null; expiresAt: string }
   | { mode: "fixed"; startsAt: string; endsAt: string; platform: "teams" | "meet" };
 
 const DURATIONS = [15, 20, 30, 45, 60];
@@ -108,6 +109,9 @@ export default function AdminBookingLinksPage() {
   const [people, setPeople] = useState<PersonRow[]>([]);
   const [editing, setEditing] = useState<LinkSummary | null>(null);
   const [fixedAt, setFixedAt] = useState("");
+  /** Send the email later, at sendAt (datetime-local). */
+  const [sendLater, setSendLater] = useState(false);
+  const [sendAt, setSendAt] = useState("");
   const [result, setResult] = useState<CreateResult | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -143,12 +147,15 @@ export default function AdminBookingLinksPage() {
         mode,
         startsAt: mode === "fixed" ? toIso(fixedAt) : undefined,
         sendEmail,
+        emailSendAt: sendEmail && sendLater ? toIso(sendAt) : null,
       }),
     onSuccess: (r) => {
       setResult(r);
       qc.invalidateQueries({ queryKey: ["/api/booking-links"] });
       if (r.mode === "fixed") {
         toast({ title: "Invitation sent", description: `${fmt(r.startsAt)} on ${r.platform === "teams" ? "Teams" : "Google Meet"}.` });
+      } else if (r.emailScheduledFor) {
+        toast({ title: "Email scheduled", description: `It goes to ${guestEmail} on ${fmt(r.emailScheduledFor)}.` });
       } else if (r.emailed) {
         toast({ title: "Link emailed", description: `Sent to ${guestEmail}.` });
       }
@@ -157,7 +164,12 @@ export default function AdminBookingLinksPage() {
   });
 
   const save = useMutation({
-    mutationFn: () => apiRequest<{ expiresAt: string }>("PATCH", `/api/booking-links/${editing!.id}`, linkFields()),
+    mutationFn: () =>
+      apiRequest<{ expiresAt: string }>("PATCH", `/api/booking-links/${editing!.id}`, {
+        ...linkFields(),
+        // Only a link whose email is still waiting can have its schedule changed.
+        ...(editing!.email.status === "scheduled" ? { emailSendAt: sendLater && sendAt ? toIso(sendAt) : null } : {}),
+      }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["/api/booking-links"] });
       toast({ title: "Link updated", description: `Same link, now open until ${fmt(r.expiresAt)}.` });
@@ -191,6 +203,8 @@ export default function AdminBookingLinksPage() {
     setNote(l.note ?? "");
     setDuration(l.durationMinutes);
     setRecordCall(l.recordCall);
+    setSendLater(l.email.status === "scheduled");
+    setSendAt(l.email.status === "scheduled" && l.email.at ? toLocalInput(l.email.at) : "");
     setPeople(l.extraGuests.map((g) => ({ name: g.name === g.email ? "" : g.name, email: g.email })));
     setRows(
       l.windows.length
@@ -221,6 +235,8 @@ export default function AdminBookingLinksPage() {
     setPeople([]);
     setEditing(null);
     setFixedAt("");
+    setSendLater(false);
+    setSendAt("");
   }
 
   if (enabled.isLoading) {
@@ -249,7 +265,9 @@ export default function AdminBookingLinksPage() {
       ? expandOfferedTimes(windows.filter((w): w is { start: Date; end: Date | null } => !!w), duration, new Date()).length
       : 0;
   const peopleValid = people.every((p) => !p.email.trim() || looksLikeEmail(p.email));
+  const sendLaterValid = !!sendAt && new Date(sendAt).getTime() > Date.now();
   const ready =
+    (!editing || editing.email.status !== "scheduled" || !sendLater || (sendLaterValid && emailValid)) &&
     peopleValid &&
     !emailBad &&
     guestName.trim().length >= 2 &&
@@ -273,7 +291,13 @@ export default function AdminBookingLinksPage() {
             <CardDescription>
               {result.mode === "fixed"
                 ? `${fmt(result.startsAt)} · ${result.platform === "teams" ? "Microsoft Teams" : "Google Meet"} · from your Google Calendar`
-                : `Works once, until ${fmt(result.expiresAt)}.${result.emailed ? " Emailed to them." : ""}`}
+                : `Works once, until ${fmt(result.expiresAt)}.${
+                    result.emailScheduledFor
+                      ? ` The email goes to them on ${fmt(result.emailScheduledFor)}.`
+                      : result.emailed
+                        ? " Emailed to them."
+                        : ""
+                  }`}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -486,6 +510,37 @@ export default function AdminBookingLinksPage() {
               <Switch checked={recordCall} onCheckedChange={setRecordCall} aria-label="LegalNote joins and takes a note" />
             </div>
 
+            {mode !== "fixed" && (!editing || editing.email.status === "scheduled") && (
+              <div className="space-y-2 border rounded-lg p-3">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="font-medium text-sm">Send the email later</p>
+                    <p className="text-xs text-muted-foreground">
+                      {editing
+                        ? "The email hasn't gone yet. Change when it goes, or turn this off so it isn't sent."
+                        : "Choose when the email goes. Until then, nothing is sent and you can still edit or withdraw it."}
+                    </p>
+                  </div>
+                  <Switch checked={sendLater} onCheckedChange={setSendLater} aria-label="Send the email later" />
+                </div>
+                {sendLater && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label htmlFor="bl-send-at" className="text-sm font-normal">Send on (UK)</Label>
+                    <Input
+                      id="bl-send-at"
+                      type="datetime-local"
+                      value={sendAt}
+                      onChange={(e) => setSendAt(e.target.value)}
+                      className="w-auto min-w-[14rem]"
+                    />
+                    {sendAt && new Date(sendAt).getTime() <= Date.now() && (
+                      <span className="text-xs text-destructive">Choose a time in the future.</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-2">
               {editing ? (
                 <>
@@ -503,8 +558,13 @@ export default function AdminBookingLinksPage() {
                   <Button disabled={!ready || create.isPending} onClick={() => create.mutate(false)} data-testid="button-create-link">
                     {create.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Create link
                   </Button>
-                  <Button variant="outline" disabled={!ready || !emailValid || create.isPending} onClick={() => create.mutate(true)}>
-                    Create and email it
+                  <Button
+                    variant={sendLater ? "default" : "outline"}
+                    disabled={!ready || !emailValid || create.isPending || (sendLater && !sendLaterValid)}
+                    onClick={() => create.mutate(true)}
+                    data-testid="button-email-link"
+                  >
+                    {sendLater ? "Create and schedule email" : "Create and email it"}
                   </Button>
                 </>
               )}
@@ -537,7 +597,15 @@ export default function AdminBookingLinksPage() {
                       {l.status === "booked" && l.bookedStartsAt
                         ? `Booked for ${fmt(l.bookedStartsAt)}`
                         : l.status === "waiting"
-                          ? `Waiting, open until ${fmt(l.expiresAt)}`
+                          ? `${
+                              l.email.status === "scheduled" && l.email.at
+                                ? `Email goes ${fmt(l.email.at)}, `
+                                : l.email.status === "failed"
+                                  ? "Email didn't send, "
+                                  : l.email.status === "sent"
+                                    ? "Emailed, "
+                                    : ""
+                            }waiting, open until ${fmt(l.expiresAt)}`
                           : l.status === "expired"
                             ? "Expired"
                             : "Withdrawn"}

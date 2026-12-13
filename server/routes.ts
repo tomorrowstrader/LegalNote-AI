@@ -14591,6 +14591,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         mode: z.enum(["open", "choose", "fixed"]),
         startsAt: z.string().datetime().optional(),
         sendEmail: z.boolean().optional(),
+        emailSendAt: z.string().datetime().nullable().optional(),
       });
       const parsed = bodySchema.safeParse(req.body);
       if (!parsed.success) {
@@ -14602,6 +14603,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         ...personalLinkFields(parsed.data),
         mode: parsed.data.mode,
         sendEmail: parsed.data.sendEmail,
+        emailSendAt: parsed.data.emailSendAt ? new Date(parsed.data.emailSendAt) : null,
         startsAt: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
         baseUrl: getCanonicalBaseUrl(req),
       });
@@ -14613,13 +14615,19 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
 
   app.patch("/api/booking-links/:id", isAuthenticated, async (req: any, res, next) => {
     try {
-      const parsed = personalLinkBody.safeParse(req.body);
+      const parsed = personalLinkBody.extend({ emailSendAt: z.string().datetime().nullable().optional() }).safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: personalLinkBodyError(parsed.error) });
       }
       const svc = await import("./services/personalBookingLinkService");
       const owner = await svc.requireLinkOwner(req.user.claims.sub);
-      res.json(await svc.updatePersonalLink(owner, req.params.id, personalLinkFields(parsed.data)));
+      const { emailSendAt, ...fields } = parsed.data;
+      res.json(
+        await svc.updatePersonalLink(owner, req.params.id, {
+          ...personalLinkFields(fields),
+          emailSendAt: emailSendAt === undefined ? undefined : emailSendAt ? new Date(emailSendAt) : null,
+        }),
+      );
     } catch (error) {
       personalLinkError(res, next, error, "Error updating link");
     }

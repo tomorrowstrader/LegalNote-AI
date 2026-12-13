@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, lte, or } from "drizzle-orm";
 import { meetingBookingProposals, meetingBookingSlots } from "@shared/schema";
 import {
   DISCOVERY_BOOKING,
@@ -11,6 +11,7 @@ import {
   PERSONAL_LINK_DURATIONS,
   PERSONAL_LINK_EXPIRY_DAYS,
   PERSONAL_LINK_MAX_EXTRA_GUESTS,
+  PERSONAL_LINK_MAX_SCHEDULE_DAYS,
   PERSONAL_LINK_MAX_TIMES,
   expandOfferedTimes,
   freeOfBusy,
@@ -125,11 +126,13 @@ export type CreatePersonalLinkInput = {
   startsAt?: Date;
   /** Email the link (open/choose) to guestEmail. */
   sendEmail?: boolean;
+  /** With sendEmail: send it at this time instead of now. */
+  emailSendAt?: Date | null;
   baseUrl: string;
 };
 
 export type CreatePersonalLinkResult =
-  | { mode: "open" | "choose"; url: string; token: string; emailed: boolean; expiresAt: string }
+  | { mode: "open" | "choose"; url: string; token: string; emailed: boolean; emailScheduledFor: string | null; expiresAt: string }
   | { mode: "fixed"; startsAt: string; endsAt: string; platform: "teams" | "meet" };
 
 function checkDuration(durationMinutes: number) {
@@ -159,6 +162,20 @@ function offeredFor(input: Pick<CreatePersonalLinkInput, "windows" | "slots" | "
     .filter((w) => !Number.isNaN(w.start.getTime()))
     .map((w) => ({ start: w.start.toISOString(), end: w.end ? w.end.toISOString() : null }));
   return { times, windows };
+}
+
+/** A send time worth queuing (more than a minute away), checked against the limits. */
+function scheduledSendAt(sendAt: Date | null | undefined, now: Date): Date | null {
+  if (!sendAt || Number.isNaN(sendAt.getTime()) || sendAt.getTime() <= now.getTime() + 60_000) return null;
+  if (sendAt.getTime() > now.getTime() + PERSONAL_LINK_MAX_SCHEDULE_DAYS * 24 * 3600_000) {
+    throw httpError(400, `Schedule the email within the next ${PERSONAL_LINK_MAX_SCHEDULE_DAYS} days.`);
+  }
+  return sendAt;
+}
+
+/** The link stays open this long after it reaches them. */
+function expiryFrom(from: Date): Date {
+  return new Date(from.getTime() + PERSONAL_LINK_EXPIRY_DAYS * 24 * 3600_000);
 }
 
 function slotRows(proposalId: string, times: Date[], durationMinutes: number) {
@@ -229,9 +246,10 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
   const offered = input.mode === "choose" ? offeredFor(input, now) : null;
   const slotTimes = offered?.times ?? [];
   if (input.sendEmail && !guestEmail) throw httpError(400, "Add the guest's email to send the link, or copy it instead.");
+  const sendAt = input.sendEmail ? scheduledSendAt(input.emailSendAt, now) : null;
 
   const token = crypto.randomBytes(18).toString("base64url");
-  const expiresAt = new Date(now.getTime() + PERSONAL_LINK_EXPIRY_DAYS * 24 * 3600_000);
+  const expiresAt = expiryFrom(sendAt ?? now);
   const [row] = await db
     .insert(meetingBookingProposals)
     .values({
@@ -248,6 +266,8 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
       recordCall: input.recordCall,
       extraGuests: extraGuests.length ? extraGuests : null,
       offeredWindows: offered?.windows ?? null,
+      emailStatus: sendAt ? "scheduled" : "pending",
+      emailSendAt: sendAt,
       expiresAt,
     })
     .returning({ id: meetingBookingProposals.id });
@@ -257,8 +277,8 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
 
   const url = linkUrl(input.baseUrl, token);
   let emailed = false;
-  if (input.sendEmail && guestEmail) {
-    const r = await sendPersonalBookingInviteEmail({
+  if (input.sendEmail && guestEmail && !sendAt) {
+    emailed = await sendInvite({
       to: guestEmail,
       name: input.guestName,
       title,
@@ -266,11 +286,87 @@ export async function createPersonalLink(owner: Owner, input: CreatePersonalLink
       durationMinutes: input.durationMinutes,
       url,
       expiresAt,
-    }).catch((e) => ({ success: false as const, error: String(e) }));
-    emailed = !!r.success;
-    if (!r.success) console.warn("[PERSONAL_LINK] Invite email failed:", "error" in r ? r.error : r);
+    });
+    await db
+      .update(meetingBookingProposals)
+      .set(emailed ? { emailStatus: "sent", emailSentAt: new Date() } : { emailStatus: "failed" })
+      .where(eq(meetingBookingProposals.id, row.id));
   }
-  return { mode: input.mode, url, token, emailed, expiresAt: expiresAt.toISOString() };
+  return {
+    mode: input.mode,
+    url,
+    token,
+    emailed,
+    emailScheduledFor: sendAt ? sendAt.toISOString() : null,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+async function sendInvite(p: Parameters<typeof sendPersonalBookingInviteEmail>[0]): Promise<boolean> {
+  const r = await sendPersonalBookingInviteEmail(p).catch((e) => ({ success: false as const, error: String(e) }));
+  if (!r.success) console.warn("[PERSONAL_LINK] Invite email failed:", "error" in r ? r.error : r);
+  return !!r.success;
+}
+
+/**
+ * Send invite emails whose scheduled time has come. Each row is claimed before
+ * sending, so two server instances never send the same email. The email uses
+ * the link as it is now, so edits made after scheduling are included.
+ */
+export async function sendDueScheduledLinkEmails(baseUrl: string, now = new Date(), limit = 20): Promise<number> {
+  const stale = new Date(now.getTime() - 10 * 60_000);
+  const due = await db
+    .select({ id: meetingBookingProposals.id })
+    .from(meetingBookingProposals)
+    .where(
+      and(
+        inArray(meetingBookingProposals.bookingKind, [KIND.open, KIND.choose]),
+        eq(meetingBookingProposals.status, "pending"),
+        lte(meetingBookingProposals.emailSendAt, now),
+        or(
+          eq(meetingBookingProposals.emailStatus, "scheduled"),
+          // Claimed by a server that stopped before it finished: try again.
+          and(eq(meetingBookingProposals.emailStatus, "sending"), lt(meetingBookingProposals.updatedAt, stale)),
+        ),
+      ),
+    )
+    .limit(limit);
+  let sent = 0;
+  for (const { id } of due) {
+    const [row] = await db
+      .update(meetingBookingProposals)
+      .set({ emailStatus: "sending", updatedAt: new Date() })
+      .where(
+        and(
+          eq(meetingBookingProposals.id, id),
+          eq(meetingBookingProposals.status, "pending"),
+          or(
+            eq(meetingBookingProposals.emailStatus, "scheduled"),
+            and(eq(meetingBookingProposals.emailStatus, "sending"), lt(meetingBookingProposals.updatedAt, stale)),
+          ),
+        ),
+      )
+      .returning();
+    if (!row) continue;
+    const ok =
+      !!row.clientEmail &&
+      row.expiresAt.getTime() > Date.now() &&
+      (await sendInvite({
+        to: row.clientEmail,
+        name: row.clientName ?? "",
+        title: row.title,
+        note: row.description,
+        durationMinutes: row.durationMinutes,
+        url: linkUrl(baseUrl, row.token),
+        expiresAt: row.expiresAt,
+      }));
+    await db
+      .update(meetingBookingProposals)
+      .set(ok ? { emailStatus: "sent", emailSentAt: new Date(), updatedAt: new Date() } : { emailStatus: "failed", updatedAt: new Date() })
+      .where(eq(meetingBookingProposals.id, id));
+    if (ok) sent++;
+  }
+  return sent;
 }
 
 async function bookCall(
@@ -506,6 +602,8 @@ export type PersonalLinkSummary = {
   extraGuests: ExtraGuest[];
   /** "choose" links: what was offered, for editing. */
   windows: Array<{ start: string; end: string | null }>;
+  /** The invite email: not sent, waiting for its time, sent, or failed. */
+  email: { status: "none" | "scheduled" | "sent" | "failed"; at: string | null };
   durationMinutes: number;
   recordCall: boolean;
   status: "waiting" | "booked" | "expired" | "cancelled";
@@ -547,6 +645,14 @@ export async function listPersonalLinks(owner: Owner, baseUrl: string): Promise<
       windows:
         r.offeredWindows ??
         legacySlots.filter((s) => s.proposalId === r.id).map((s) => ({ start: s.startsAt.toISOString(), end: null })),
+      email:
+        r.emailStatus === "scheduled" || r.emailStatus === "sending"
+          ? { status: "scheduled" as const, at: r.emailSendAt ? r.emailSendAt.toISOString() : null }
+          : r.emailStatus === "sent"
+            ? { status: "sent" as const, at: r.emailSentAt ? r.emailSentAt.toISOString() : null }
+            : r.emailStatus === "failed"
+              ? { status: "failed" as const, at: null }
+              : { status: "none" as const, at: null },
       durationMinutes: r.durationMinutes,
       recordCall: r.recordCall,
       status,
@@ -576,7 +682,13 @@ export async function cancelPersonalLink(owner: Owner, id: string): Promise<void
 }
 
 
-export type UpdatePersonalLinkInput = Omit<CreatePersonalLinkInput, "mode" | "startsAt" | "sendEmail" | "baseUrl">;
+export type UpdatePersonalLinkInput = Omit<CreatePersonalLinkInput, "mode" | "startsAt" | "sendEmail" | "emailSendAt" | "baseUrl"> & {
+  /**
+   * Only for a link whose email hasn't gone yet: a new send time, or null to
+   * cancel the scheduled email. Left out, the schedule stays as it is.
+   */
+  emailSendAt?: Date | null;
+};
 
 /**
  * Change a link that hasn't been booked: who it's for, what it's about, the
@@ -603,7 +715,17 @@ export async function updatePersonalLink(owner: Owner, id: string, input: Update
   const guestEmail = input.guestEmail?.trim().toLowerCase() || null;
   const extraGuests = extrasFor(owner, guestEmail, input.extraGuests);
   const offered = row.bookingKind === KIND.choose ? offeredFor(input, now) : null;
-  const expiresAt = new Date(now.getTime() + PERSONAL_LINK_EXPIRY_DAYS * 24 * 3600_000);
+  const scheduled = row.emailStatus === "scheduled";
+  let emailChange: { emailStatus: string; emailSendAt: Date | null } | null = null;
+  if (scheduled && input.emailSendAt !== undefined) {
+    const sendAt = scheduledSendAt(input.emailSendAt, now);
+    // A time already past (or under a minute away) goes out on the next run.
+    emailChange = input.emailSendAt === null ? { emailStatus: "pending", emailSendAt: null } : { emailStatus: "scheduled", emailSendAt: sendAt ?? now };
+  }
+  const stillScheduled = emailChange ? emailChange.emailStatus === "scheduled" : scheduled;
+  if (stillScheduled && !guestEmail) throw httpError(400, "The scheduled email needs their email address.");
+  const sendAt = emailChange ? emailChange.emailSendAt : row.emailSendAt;
+  const expiresAt = expiryFrom(stillScheduled && sendAt && sendAt > now ? sendAt : now);
 
   await db.transaction(async (tx) => {
     const updated = await tx
@@ -617,12 +739,20 @@ export async function updatePersonalLink(owner: Owner, id: string, input: Update
         recordCall: input.recordCall,
         extraGuests: extraGuests.length ? extraGuests : null,
         offeredWindows: offered?.windows ?? null,
+        ...(emailChange ?? {}),
         expiresAt,
         updatedAt: now,
       })
-      .where(and(eq(meetingBookingProposals.id, row.id), eq(meetingBookingProposals.status, "pending")))
+      .where(
+        and(
+          eq(meetingBookingProposals.id, row.id),
+          eq(meetingBookingProposals.status, "pending"),
+          // Don't change the schedule under an email that is being sent right now.
+          eq(meetingBookingProposals.emailStatus, row.emailStatus),
+        ),
+      )
       .returning({ id: meetingBookingProposals.id });
-    if (!updated.length) throw httpError(409, "That link has just been booked, so it can't be changed here.");
+    if (!updated.length) throw httpError(409, "That link changed just now (booked, or its email went out). Refresh and try again.");
     if (offered) {
       await tx.delete(meetingBookingSlots).where(eq(meetingBookingSlots.proposalId, row.id));
       await tx.insert(meetingBookingSlots).values(slotRows(row.id, offered.times, input.durationMinutes));

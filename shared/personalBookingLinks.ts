@@ -15,6 +15,9 @@ export function freeOfBusy<T extends { startsAt: Date; endsAt: Date }>(
   return slots.filter((s) => !busy.some((b) => b.start < s.endsAt && b.end > s.startsAt));
 }
 
+/** A scheduled invite email can go out at most this many days ahead. */
+export const PERSONAL_LINK_MAX_SCHEDULE_DAYS = 30;
+
 /** Most extra people (besides the main guest) one call can invite. */
 export const PERSONAL_LINK_MAX_EXTRA_GUESTS = 8;
 
