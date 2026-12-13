@@ -7,6 +7,7 @@ import { pens, type Pen } from "@shared/schema";
 import {
   clockConsistentWithHistory,
   evaluateClockCheck,
+  onPenTestList,
   planPenBlocks,
   type ClockCheck,
   type PenClockReading,
@@ -22,19 +23,19 @@ import { macOf, meetingWindowsFor, ownMeetingWindow, ownPen, PEN_PROOFS, type Pe
 /**
  * NeoLAB smartpen, for testing only. The NeoLAB SDK is GPL and its commercial permission is not
  * signed, so the pen bundle is served only to accounts allowed to test it (the LegalNote admin,
- * plus PEN_TEST_USER_IDS) and is never part of the public app bundle. See vendor/neolab-web-sdk2.
+ * plus PEN_TEST_USER_IDS: user ids or sign-in emails) and is never part of the public app bundle.
+ * See vendor/neolab-web-sdk2.
  */
-export function canTestPen(userId: string | undefined | null): boolean {
+export function canTestPen(userId: string | undefined | null, email?: string | null): boolean {
   if (!userId) return false;
   if (userId === getAdminUserId()) return true;
-  const extra = (process.env.PEN_TEST_USER_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  return extra.includes(userId);
+  return onPenTestList(process.env.PEN_TEST_USER_IDS, userId, email);
 }
 
 const MAX_READINGS = 100;
 
 function penOnly(req: any, res: Response, next: NextFunction) {
-  if (!canTestPen(req.user?.claims?.sub)) return res.status(404).json({ message: "Not found" });
+  if (!canTestPen(req.user?.claims?.sub, req.user?.claims?.email)) return res.status(404).json({ message: "Not found" });
   next();
 }
 
@@ -81,7 +82,7 @@ async function penBundle(): Promise<string | null> {
 
 export function registerPenRoutes(app: Express): void {
   app.get("/api/pen/access", isAuthenticated, (req: any, res) => {
-    res.json({ enabled: canTestPen(req.user?.claims?.sub) });
+    res.json({ enabled: canTestPen(req.user?.claims?.sub, req.user?.claims?.email) });
   });
 
   // The NeoLAB bundle itself: only to pen testers, never cached by anything shared.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  onPenTestList,
   matterNameHints,
   MAX_NAME_HINTS,
   canonicalStrokes,
@@ -301,5 +302,23 @@ describe("stroke colour and thickness", () => {
     const plain = { s: 5, d: 1, p: [[1, 2, 0.5, 0]] as [number, number, number, number][] };
     expect(canonicalStrokes([plain])).toBe(JSON.stringify([[5, 1, plain.p]]));
     expect(canonicalStrokes([{ ...plain, c: "red" }])).not.toBe(canonicalStrokes([plain]));
+  });
+});
+
+describe("onPenTestList", () => {
+  const list = " 123 , Tester@Firm.co.uk ,";
+  it("matches a listed user id", () => expect(onPenTestList(list, "123")).toBe(true));
+  it("matches a listed email whatever the case or sign-in route", () => {
+    expect(onPenTestList(list, "ms-999", "tester@firm.co.uk")).toBe(true);
+    expect(onPenTestList(list, "g-555", " TESTER@firm.co.uk ")).toBe(true);
+  });
+  it("refuses anyone else, and an empty list", () => {
+    expect(onPenTestList(list, "456", "other@firm.co.uk")).toBe(false);
+    expect(onPenTestList("", "123", "tester@firm.co.uk")).toBe(false);
+    expect(onPenTestList(undefined, "123")).toBe(false);
+  });
+  it("needs a signed-in user, and never matches an id by email", () => {
+    expect(onPenTestList(list, null, "tester@firm.co.uk")).toBe(false);
+    expect(onPenTestList(list, "456", "123")).toBe(false);
   });
 });

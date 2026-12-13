@@ -501,3 +501,16 @@ export function matterNameHints(m: {
   }
   return out;
 }
+
+/**
+ * Whether an account is on the pen test list (PEN_TEST_USER_IDS): comma-separated LegalNote user
+ * ids or sign-in emails. Emails match either sign-in route, because Google and Microsoft give the
+ * same person different user ids.
+ */
+export function onPenTestList(list: string | undefined | null, userId: string | undefined | null, email?: string | null): boolean {
+  if (!userId) return false;
+  const entries = (list ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (entries.includes(userId)) return true;
+  const mail = email?.trim().toLowerCase();
+  return !!mail && mail.includes("@") && entries.some((e) => e.toLowerCase() === mail);
+}

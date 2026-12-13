@@ -82,7 +82,7 @@ export async function registerInkRoutes(app: Express): Promise<void> {
       if (source === "neolab_live") {
         // Only a registered, password-protected pen, for an account allowed to test the pen.
         const { canTestPen } = await import("./penRoutes");
-        if (!canTestPen(req.user.claims.sub)) return res.status(404).json({ message: "Not found" });
+        if (!canTestPen(req.user.claims.sub, req.user.claims.email)) return res.status(404).json({ message: "Not found" });
         const { ownPen } = await import("./services/penRegister");
         const pen = await ownPen(req.user.claims.sub, req.body?.macAddress, { requirePassword: true, connectionId: req.body?.connectionId });
         deviceLabel = [pen.subName || pen.deviceName, pen.label].filter(Boolean).join(" · ") || "Smartpen";
