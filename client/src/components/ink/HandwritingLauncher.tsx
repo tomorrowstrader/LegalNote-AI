@@ -8,6 +8,7 @@ import { MatterSearchPicker } from "@/components/MatterSearchPicker";
 import type { Case } from "@shared/schema";
 import { AnimatedLegalNoteMark } from "@/components/AnimatedLegalNoteMark";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getApiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -31,7 +32,20 @@ import {
 const canConvert = (p: InkPageView) =>
   p.status === "closed" && p.hasImage && !p.corrected && (p.recognitionStatus === "not_run" || p.recognitionStatus === "failed");
 
-function WaitingRow({ page, onFile }: { page: InkPageView; onFile: (p: InkPageView) => void }) {
+/** A page still being written cannot be filed or discarded yet, so it cannot be selected. */
+const canSelect = (p: InkPageView) => p.status !== "open";
+
+function WaitingRow({
+  page,
+  onFile,
+  selected,
+  onSelect,
+}: {
+  page: InkPageView;
+  onFile: (p: InkPageView) => void;
+  selected: boolean;
+  onSelect: (id: string, on: boolean) => void;
+}) {
   const { toast } = useToast();
   const fileToSuggestion = useFileToSuggestion();
   const convert = useMutation({
@@ -51,6 +65,15 @@ function WaitingRow({ page, onFile }: { page: InkPageView; onFile: (p: InkPageVi
 
   return (
     <li className="flex gap-3 py-2.5 border-t border-[var(--ln-hair-soft)] first:border-t-0" data-testid={`handwriting-row-${page.id}`}>
+      <Checkbox
+        checked={selected}
+        onCheckedChange={(v) => onSelect(page.id, v === true)}
+        disabled={!canSelect(page)}
+        aria-label={`Select ${plainFirstLine(page) || "this page"}`}
+        title={canSelect(page) ? undefined : "Still being written"}
+        className="mt-5 flex-shrink-0"
+        data-testid={`checkbox-handwriting-${page.id}`}
+      />
       {page.hasImage ? (
         <button type="button" onClick={() => onFile(page)} aria-label="View this page" className="flex-shrink-0">
           <img src={`/api/ink/pages/${page.id}/image`} alt="" className="w-10 h-14 object-cover rounded border border-border bg-white" loading="lazy" />
@@ -145,8 +168,10 @@ export function HandwritingLauncher() {
   const [open, setOpen] = useState(false);
   const [filing, setFiling] = useState<InkPageView | null>(null);
   const [showWaiting, setShowWaiting] = useState(true);
-  const [confirmDiscardAll, setConfirmDiscardAll] = useState(false);
-  const [discardingAll, setDiscardingAll] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmDiscardSelected, setConfirmDiscardSelected] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFiling, setBulkFiling] = useState(false);
   const [writingNow, setWritingNow] = useState(false);
   const [location] = useLocation();
   const pen = usePen();
@@ -157,7 +182,7 @@ export function HandwritingLauncher() {
   const [sending, setSending] = useState(false);
   const [sendingBusy, setSendingBusy] = useState(false);
   const { toast } = useToast();
-  const { data: cases } = useQuery<Case[]>({ queryKey: ["/api/cases"], enabled: sending });
+  const { data: cases } = useQuery<Case[]>({ queryKey: ["/api/cases"], enabled: sending || bulkFiling });
   const openRef = useRef(open);
   openRef.current = open;
   // The meeting's notes window (over the call) already shows the writing: never a second copy here.
@@ -173,6 +198,32 @@ export function HandwritingLauncher() {
   const pages = Array.isArray(data) ? data : [];
   const waiting = pages.length;
   const usable = pen.access && penIsUsable(pen);
+
+  // Selection follows the list: a page filed or discarded elsewhere drops out of it.
+  const selectable = pages.filter(canSelect);
+  const chosen = selectable.filter((p) => selected.has(p.id));
+  const allChosen = selectable.length > 0 && chosen.length === selectable.length;
+  useEffect(() => {
+    setSelected((prev) => {
+      const ids = new Set(pages.filter(canSelect).map((p) => p.id));
+      const next = new Set(Array.from(prev).filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [data]);
+  useEffect(() => {
+    if (chosen.length === 0) {
+      setConfirmDiscardSelected(false);
+      setBulkFiling(false);
+    }
+  }, [chosen.length]);
+  const toggleOne = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const toggleAll = (on: boolean) => setSelected(on ? new Set(selectable.map((p) => p.id)) : new Set());
 
   // Open by itself the moment the pen starts writing, so the writing is on screen straight away.
   // Not on the write page (it already shows the whole sheet), and not again straight after the
@@ -220,25 +271,61 @@ export function HandwritingLauncher() {
   // place only, the Pen menu at the top, which opens by itself; this panel just points to it.
   const needsYou = pen.access && (pen.phase === "locked" || penNeedsPassword(pen) || !!pen.askSame);
 
-  // Clear test pages in one go. A page still being written is left; it can be discarded once done.
-  const discardAll = async () => {
-    setDiscardingAll(true);
+  /** Runs one action over every selected page, then reports how many went through. */
+  const runOnSelected = async (action: (p: InkPageView) => Promise<unknown>, pick: (p: InkPageView) => boolean = () => true) => {
+    const targets = chosen.filter(pick);
+    setBulkBusy(true);
     let done = 0;
-    let left = 0;
-    for (const p of pages) {
+    let failed = 0;
+    for (const p of targets) {
       try {
-        await inkApi.discard(p.id);
+        await action(p);
         done++;
       } catch {
-        left++;
+        failed++;
       }
     }
     await queryClient.invalidateQueries({ queryKey: UNFILED_KEY });
-    setDiscardingAll(false);
-    setConfirmDiscardAll(false);
+    setBulkBusy(false);
+    return { done, failed, skipped: chosen.length - targets.length };
+  };
+  const plural = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
+
+  const discardSelected = async () => {
+    const { done, failed } = await runOnSelected((p) => inkApi.discard(p.id));
+    setConfirmDiscardSelected(false);
+    setSelected(new Set());
     toast({
-      title: done === 1 ? "1 page discarded" : `${done} pages discarded`,
-      description: left ? `${left} still being written ${left === 1 ? "was" : "were"} left.` : "Discarded pages are kept in the audit trail, not deleted.",
+      title: `${plural(done)} discarded`,
+      description: failed ? `${plural(failed)} could not be discarded. Please try again.` : "Discarded pages are kept in the audit trail, not deleted.",
+      variant: failed ? "destructive" : undefined,
+    });
+  };
+
+  const convertSelected = async () => {
+    const { done, failed, skipped } = await runOnSelected((p) => inkApi.convertToText(p), canConvert);
+    toast({
+      title: done ? `Turning ${plural(done)} into text` : "Nothing to convert",
+      description: [
+        failed ? `${plural(failed)} could not be converted.` : "",
+        skipped ? `${plural(skipped)} already ${skipped === 1 ? "has" : "have"} text or no writing to read.` : "",
+      ].filter(Boolean).join(" ") || undefined,
+      variant: failed ? "destructive" : undefined,
+    });
+  };
+
+  const fileSelectedTo = async (caseId: string) => {
+    const { done, failed } = await runOnSelected(async (p) => convertOnArrival(await inkApi.file(p.id, { caseId, recordingType: "file_note" })));
+    queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0] ?? "").startsWith(`/api/cases/${caseId}`) });
+    const matter = (cases ?? []).find((c) => c.id === caseId);
+    setBulkFiling(false);
+    setSelected(new Set());
+    toast({
+      title: `${plural(done)} filed`,
+      description: failed
+        ? `${plural(failed)} could not be filed and ${failed === 1 ? "is" : "are"} still waiting. Please try again.`
+        : `${matter?.title ?? "The matter"} has ${done === 1 ? "it" : "them"} under Notes, turning into text now. The drawings stay with them.`,
+      variant: failed ? "destructive" : undefined,
     });
   };
 
@@ -466,37 +553,80 @@ export function HandwritingLauncher() {
                   <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", showWaiting && "rotate-180")} aria-hidden="true" />
                 </button>
                 {showWaiting && (<>
+                {selectable.length > 1 && (
+                  <label className="flex items-center gap-3 py-1.5 text-xs text-[var(--ln-text)] cursor-pointer select-none">
+                    <Checkbox
+                      checked={allChosen ? true : chosen.length > 0 ? "indeterminate" : false}
+                      onCheckedChange={(v) => toggleAll(v === true)}
+                      aria-label="Select all"
+                      data-testid="checkbox-handwriting-select-all"
+                    />
+                    {chosen.length > 0 ? `${chosen.length} of ${selectable.length} selected` : "Select all"}
+                  </label>
+                )}
                 <ul>
                   {pages.map((page) => (
-                    <WaitingRow key={page.id} page={page} onFile={setFiling} />
+                    <WaitingRow key={page.id} page={page} onFile={setFiling} selected={selected.has(page.id)} onSelect={toggleOne} />
                   ))}
                 </ul>
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <p className="text-xs text-[var(--ln-text)]">
-                    Turning a page into text reads the writing; the page itself is kept exactly as written.
-                  </p>
-                  {waiting > 1 &&
-                    (confirmDiscardAll ? (
-                      <span className="inline-flex flex-shrink-0 items-center gap-1 text-xs text-[var(--ln-text)]">
-                        Discard all {waiting}?
-                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[#A8322D]" onClick={() => void discardAll()} disabled={discardingAll} data-testid="button-handwriting-discard-all-yes">
-                          {discardingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Discard"}
+                {chosen.length > 0 && (
+                  <div
+                    className="sticky bottom-0 -mx-1 mt-2 rounded-xl border border-[rgba(176,138,69,0.35)] bg-[#FFFDF8] p-2.5 shadow-[0_-6px_16px_-8px_rgba(46,34,27,0.25)] dark:bg-[#2E221B]"
+                    data-testid="handwriting-bulk-bar"
+                  >
+                    {bulkFiling ? (
+                      <div className="space-y-2">
+                        <MatterSearchPicker
+                          matters={cases ?? []}
+                          value=""
+                          onChange={(id) => id && void fileSelectedTo(id)}
+                          idPrefix="handwriting-bulk-file"
+                          label={`File ${plural(chosen.length)} to`}
+                          autoFocus
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] text-[var(--ln-text)]">Each page goes to the matter's Notes as a file note and is turned into text.</p>
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setBulkFiling(false)} disabled={bulkBusy}>
+                            {bulkBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Cancel"}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : confirmDiscardSelected ? (
+                      <div className="flex flex-wrap items-center gap-1 text-xs text-[var(--ln-text)]">
+                        Discard {plural(chosen.length)}?
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[#A8322D]" onClick={() => void discardSelected()} disabled={bulkBusy} data-testid="button-handwriting-discard-selected-yes">
+                          {bulkBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Discard"}
                         </Button>
-                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setConfirmDiscardAll(false)} disabled={discardingAll}>
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setConfirmDiscardSelected(false)} disabled={bulkBusy}>
                           Keep
                         </Button>
-                      </span>
+                      </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDiscardAll(true)}
-                        className="flex-shrink-0 text-xs text-[var(--ln-text)] underline underline-offset-2 hover:text-foreground"
-                        data-testid="button-handwriting-discard-all"
-                      >
-                        Discard all
-                      </button>
-                    ))}
-                </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="mr-1 text-xs font-medium">{chosen.length} selected</span>
+                        <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => setBulkFiling(true)} disabled={bulkBusy} data-testid="button-handwriting-file-selected">
+                          <FolderInput className="w-3.5 h-3.5" />
+                          <span className="ml-1">File to matter</span>
+                        </Button>
+                        {chosen.some(canConvert) && (
+                          <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => void convertSelected()} disabled={bulkBusy} data-testid="button-handwriting-convert-selected">
+                            {bulkBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                            <span className="ml-1">Convert to text</span>
+                          </Button>
+                        )}
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[var(--ln-text)]" onClick={() => setConfirmDiscardSelected(true)} disabled={bulkBusy} aria-label="Discard selected pages" data-testid="button-handwriting-discard-selected">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                        <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-xs text-[var(--ln-text)] underline underline-offset-2 hover:text-foreground">
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-[var(--ln-text)]">
+                  Turning a page into text reads the writing; the page itself is kept exactly as written.
+                </p>
                 </>)}
               </section>
             )}
