@@ -26,6 +26,7 @@ import {
   FileSignature,
   FileCheck,
   ScrollText,
+  CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { OPEN_MOBILE_MORE_EVENT, openGlobalSearch, openHandwriting, openNotifications } from "@/lib/mobileChromeEvents";
@@ -51,6 +52,7 @@ interface MobileBottomNavProps {
 }
 
 const moreNavLinks = [
+  { path: "/calendar", label: "Calendar", icon: CalendarDays },
   { path: "/my-actions", label: "My Obligations", icon: CheckSquare },
   { path: "/clients", label: "Clients", icon: Users },
   { path: "/time-summary", label: "Summary", icon: BarChart3 },

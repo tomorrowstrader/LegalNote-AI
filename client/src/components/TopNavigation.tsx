@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { User, HelpCircle, Shield, Home, Mic, FolderOpen, Settings, CheckSquare, Users, BarChart3, ChevronDown, BadgePoundSterling, Link2 } from "lucide-react";
+import { User, HelpCircle, Shield, Home, Mic, FolderOpen, Settings, CheckSquare, Users, BarChart3, ChevronDown, BadgePoundSterling, Link2, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,6 +34,7 @@ const primaryNavLinks: NavLinkItem[] = [
   { path: "/", label: "Dashboard", testId: "link-dashboard", icon: Home },
   { path: "/capture", label: "Capture", testId: "link-capture", icon: Mic },
   { path: "/cases", label: "Matters", testId: "link-cases", icon: FolderOpen },
+  { path: "/calendar", label: "Calendar", testId: "link-calendar", icon: CalendarDays },
 ];
 
 const moreNavLinks: NavLinkItem[] = [

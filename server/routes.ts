@@ -203,7 +203,8 @@ import { senderLabelForUser } from "./clientFacingSender";
 import { assembleSraReportData, buildSraReportPreview } from "./services/sraReportService";
 import { compileSraReportPdf } from "./services/sraReportPdf";
 import { logPersonnelMatterAccess } from "./personnelAccessAudit";
-import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, getConnectedProviders, createMeetingCalendarEvent, createOutlookMeetingCalendarEvent, deleteOutlookCalendarEvent } from "./calendar";
+import { CALENDAR_VIEW_MAX_DAYS, type CalendarViewResponse } from "@shared/calendarView";
+import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, getConnectedProviders, createMeetingCalendarEvent, createOutlookMeetingCalendarEvent, deleteOutlookCalendarEvent, getCalendarViewEvents } from "./calendar";
 import { sendVerificationCode, generateVerificationCode, formatUKPhoneNumber, isValidUKPhoneNumber, phoneLastFour } from "./sms";
 import { validateNewTranscriptRedaction } from "./transcriptRedaction";
 import {
@@ -11258,6 +11259,65 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
   });
 
   // Get user's calendar connections (list format)
+  // In-app calendar: the signed-in user's own events, read live from their
+  // connected Google and Outlook calendars. Nothing is stored; the response is
+  // never cached. Meetings LegalNote is set to join carry their matter and status.
+  app.get("/api/calendar/view", isAuthenticated, pollingLimiter, async (req: any, res, next) => {
+    try {
+      const userId = req.user.claims.sub;
+      const from = new Date(String(req.query.from || ""));
+      const to = new Date(String(req.query.to || ""));
+      if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) {
+        return res.status(400).json({ message: "Give a valid from and to." });
+      }
+      if (to.getTime() - from.getTime() > CALENDAR_VIEW_MAX_DAYS * 86_400_000) {
+        return res.status(400).json({ message: `Ask for ${CALENDAR_VIEW_MAX_DAYS} days or fewer.` });
+      }
+
+      const result = await getCalendarViewEvents(userId, storage, getCanonicalBaseUrl(req), from, to);
+      for (const f of result.failed) {
+        if (!f.needsReconnect) console.warn(`[CALENDAR_VIEW] ${f.provider} could not be read for user ${userId}: ${f.error.slice(0, 200)}`);
+      }
+
+      // Link events to LegalNote's own scheduled meetings (same user only).
+      const meetings = (await storage.getScheduledMeetingsByUser(userId)).filter(
+        (m) => m.status !== "cancelled" && m.startTime >= new Date(from.getTime() - 86_400_000) && m.startTime <= to,
+      );
+      const byEvent = new Map(meetings.map((m) => [`${m.calendarProvider}:${m.calendarEventId}`, m]));
+      const matterTitles = new Map<string, string | null>();
+      for (const caseId of Array.from(new Set(meetings.map((m) => m.caseId).filter((id): id is string => !!id)))) {
+        const matter = await storage.getCase(caseId, userId);
+        matterTitles.set(caseId, matter?.title ?? null);
+      }
+      const events = result.events.map((ev) => {
+        const m = byEvent.get(ev.id);
+        if (!m) return ev;
+        return {
+          ...ev,
+          legalnote: {
+            scheduledMeetingId: m.id,
+            caseId: m.caseId ?? null,
+            matterTitle: m.caseId ? matterTitles.get(m.caseId) ?? null : null,
+            autoRecordEnabled: m.autoRecordEnabled,
+            consentStatus: m.consentStatus,
+            botStatus: m.botStatus ?? null,
+          },
+        };
+      });
+
+      const body: CalendarViewResponse = {
+        events,
+        providers: result.providers,
+        failed: result.failed.map(({ provider, needsReconnect }) => ({ provider, needsReconnect })),
+        connected: result.connected,
+      };
+      res.set("Cache-Control", "private, no-store");
+      res.json(body);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/calendar/connections", isAuthenticated, async (req: any, res, next) => {
     try {
       const userId = req.user.claims.sub;

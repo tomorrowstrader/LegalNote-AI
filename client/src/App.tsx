@@ -70,6 +70,7 @@ import AcceptanceCertificatePage from "@/pages/AcceptanceCertificatePage";
 import EvaluationSetupPage from "@/pages/EvaluationSetupPage";
 import Features from "@/pages/Features";
 import MyActions from "@/pages/MyActions";
+import CalendarPage from "@/pages/CalendarPage";
 import Clients from "@/pages/Clients";
 import ClientProfile from "@/pages/ClientProfile";
 import Login from "@/pages/Login";
@@ -275,6 +276,7 @@ function Router() {
           <Route path="/audit-logs" component={AuditLogs} />
           <Route path="/app/security" component={SecurityFeatures} />
           <Route path="/my-actions" component={MyActions} />
+          <Route path="/calendar" component={CalendarPage} />
           <Route path="/clients" component={Clients} />
           <Route path="/clients/:id" component={ClientProfile} />
           <Route path="/time-summary" component={TimeSummary} />

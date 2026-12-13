@@ -1,4 +1,4 @@
-import { google } from 'googleapis';
+import { google, type calendar_v3 } from 'googleapis';
 import { Client } from '@microsoft/microsoft-graph-client';
 import type { IStorage } from './storage';
 import type { CalendarIntegration } from '@shared/schema';
@@ -9,6 +9,15 @@ import { zonedTimeToUtc } from '@shared/discoveryBooking';
 import { isGoogleEventAlreadyExistsError } from './services/meetingIdempotency';
 import { reportCalendarTokenFailure } from './calendarConnectionHealth';
 import { googleCalendarsToRead, type GoogleCalendarListEntry } from './services/googleBusyCalendars';
+import {
+  CALENDAR_VIEW_TIMEZONE,
+  normaliseGoogleEvent,
+  normaliseOutlookEvent,
+  sortCalendarEvents,
+  type CalendarViewEvent,
+  type GoogleViewEvent,
+  type OutlookViewEvent,
+} from '@shared/calendarView';
 
 // Calendar integration types
 export interface CalendarEventData {
@@ -1396,4 +1405,137 @@ export async function getCalendarBusyIntervals(
     throw new Error(failed.map((f) => `${f.provider}: ${f.error}`).join('; '));
   }
   return { busy, providers, failed };
+}
+
+/**
+ * Events for the in-app calendar, read live from every connected calendar
+ * between `from` and `to`. Nothing is stored. Outlook reads every calendar in
+ * the mailbox; Google reads the primary calendar, as the meeting sync does.
+ * A calendar that can't be read is reported in `failed`, never thrown, so one
+ * broken connection doesn't blank the page.
+ */
+export async function getCalendarViewEvents(
+  userId: string,
+  storage: IStorage,
+  baseUrl: string,
+  from: Date,
+  to: Date,
+): Promise<{
+  events: CalendarViewEvent[];
+  providers: Array<'google' | 'outlook'>;
+  failed: Array<{ provider: 'google' | 'outlook'; needsReconnect: boolean; error: string }>;
+  connected: { google: boolean; outlook: boolean };
+}> {
+  const connected = await getConnectedProviders(userId, storage);
+  const events: CalendarViewEvent[] = [];
+  const providers: Array<'google' | 'outlook'> = [];
+  const failed: Array<{ provider: 'google' | 'outlook'; needsReconnect: boolean; error: string }> = [];
+  const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  const readOutlook = async () => {
+    const accessToken = await withTimeout(ensureFreshOutlookToken(storage, userId, baseUrl), 10000, 'Outlook token refresh');
+    const graphClient = Client.initWithMiddleware({ authProvider: { getAccessToken: async () => accessToken } });
+    const calendars = (await withTimeout(
+      graphClient.api('/me/calendars').select('id').top(50).get(),
+      10000,
+      'Outlook calendar list',
+    )) as { value?: Array<{ id: string }> };
+    const seen = new Set<string>();
+    await Promise.all((calendars.value ?? []).map(async (cal) => {
+      let request = graphClient
+        .api(`/me/calendars/${encodeURIComponent(cal.id)}/calendarView`)
+        .query({ startDateTime: from.toISOString(), endDateTime: to.toISOString() })
+        .header('Prefer', `outlook.timezone="${CALENDAR_VIEW_TIMEZONE}"`)
+        .select('id,subject,isAllDay,isCancelled,showAs,webLink,bodyPreview,location,start,end,attendees,responseStatus,onlineMeeting,onlineMeetingUrl')
+        .top(250);
+      let page = (await withTimeout(request.get(), 10000, 'Outlook calendar view')) as {
+        value?: OutlookViewEvent[];
+        '@odata.nextLink'?: string;
+      };
+      for (let guard = 0; guard < 10; guard++) {
+        for (const raw of page.value ?? []) {
+          const ev = normaliseOutlookEvent(raw);
+          if (ev && !seen.has(ev.id)) {
+            seen.add(ev.id);
+            events.push(ev);
+          }
+        }
+        const next = page['@odata.nextLink'];
+        if (!next) break;
+        request = graphClient.api(next).header('Prefer', `outlook.timezone="${CALENDAR_VIEW_TIMEZONE}"`);
+        page = await withTimeout(request.get(), 10000, 'Outlook calendar view');
+      }
+    }));
+  };
+
+  const readGoogle = async () => {
+    const { token } = await getValidAccessToken(userId, storage);
+    const auth = new google.auth.OAuth2();
+    auth.setCredentials({ access_token: token });
+    const calendar = google.calendar({ version: 'v3', auth });
+
+    // Every calendar ticked in Google Calendar where the calendar list permission was
+    // granted; otherwise the primary calendar only, as the meeting sync reads.
+    let calendarIds = ['primary'];
+    try {
+      const list = await withTimeout(calendar.calendarList.list({ maxResults: 250 }), 10000, 'Google calendar list');
+      calendarIds = googleCalendarsToRead((list.data.items ?? []) as GoogleCalendarListEntry[]);
+    } catch {
+      // No calendar list permission: primary only.
+    }
+
+    const seen = new Set<string>();
+    await Promise.all(calendarIds.map(async (calendarId) => {
+      let pageToken: string | undefined;
+      for (let guard = 0; guard < 10; guard++) {
+        const res = await withTimeout(
+          calendar.events.list({
+            calendarId,
+            timeMin: from.toISOString(),
+            timeMax: to.toISOString(),
+            singleEvents: true,
+            orderBy: 'startTime',
+            maxResults: 250,
+            pageToken,
+            conferenceDataVersion: 1,
+          } as calendar_v3.Params$Resource$Events$List) as Promise<{ data: calendar_v3.Schema$Events }>,
+          10000,
+          'Google calendar events',
+        );
+        const data = res.data as { items?: GoogleViewEvent[]; nextPageToken?: string | null };
+        for (const raw of data.items ?? []) {
+          const ev = normaliseGoogleEvent(raw);
+          if (ev && !seen.has(ev.id)) {
+            seen.add(ev.id);
+            events.push(ev);
+          }
+        }
+        pageToken = data.nextPageToken ?? undefined;
+        if (!pageToken) break;
+      }
+    }));
+  };
+
+  const tasks: Array<Promise<void>> = [];
+  for (const provider of ['outlook', 'google'] as const) {
+    const state = connected[provider];
+    if (!state.connected) continue;
+    if (state.needsReconnect) {
+      failed.push({ provider, needsReconnect: true, error: 'needs reconnect' });
+      continue;
+    }
+    tasks.push(
+      (provider === 'outlook' ? readOutlook() : readGoogle())
+        .then(() => { providers.push(provider); })
+        .catch((error) => { failed.push({ provider, needsReconnect: false, error: errorText(error) }); }),
+    );
+  }
+  await Promise.all(tasks);
+
+  return {
+    events: sortCalendarEvents(events),
+    providers,
+    failed,
+    connected: { google: connected.google.connected, outlook: connected.outlook.connected },
+  };
 }
