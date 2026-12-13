@@ -7,6 +7,7 @@ import session from "express-session";
 import type { Express, RequestHandler, Request, Response } from "express";
 import connectPg from "connect-pg-simple";
 import { AuthEmailCollisionError, AuthEmailRequiredError, storage } from "./storage";
+import { describeAuthFailure } from "./authLinkedEmail";
 import { selfServeFirmHasAccess } from "@shared/selfServeSignup";
 
 const SESSION_TTL = 4 * 60 * 60 * 1000;
@@ -285,7 +286,14 @@ function respondToOAuthResult(
   if (err instanceof AuthEmailRequiredError) {
     return res.redirect("/login?error=email_required");
   }
-  if (err) return next(err);
+  if (err) {
+    // Never show a raw 500 JSON page mid sign-in: log the real reason and go back to login.
+    console.error(
+      "[AUTH] OAuth callback failed:",
+      JSON.stringify({ path: req.path, ...describeAuthFailure(err) }),
+    );
+    return res.redirect("/login?error=auth_failed");
+  }
   if (!user) return res.redirect("/login?error=auth_failed");
   completeOAuthLogin(req, res, user);
 }

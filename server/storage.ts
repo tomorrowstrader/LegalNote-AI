@@ -1,4 +1,5 @@
 import { processingSuccessRate } from "@shared/processingSuccessRate";
+import { linkedUserEmailUpdate } from "./authLinkedEmail";
 import { 
   type User, type InsertUser, type UpsertUser,
   type AuthIdentity,
@@ -3377,6 +3378,41 @@ export class DbStorage implements IStorage {
   }
 
   /**
+   * A returning sign-in may report a new email (for example a Microsoft 365
+   * address moved to a custom domain). If another user already holds it, keep
+   * the stored email so the unique index does not fail the whole sign-in.
+   */
+  private async linkedUserEmailOrKeep(
+    provider: string,
+    userId: string,
+    canonicalEmail: string | null,
+  ): Promise<string | undefined> {
+    if (!canonicalEmail) return undefined;
+    const [emailOwner] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          isNotNull(users.email),
+          sql`lower(${users.email}) = ${canonicalEmail}`,
+        ),
+      )
+      .limit(1);
+    const { email, clash } = linkedUserEmailUpdate({
+      userId,
+      canonicalEmail,
+      emailOwnerId: emailOwner?.id ?? null,
+    });
+    if (clash) {
+      console.warn(
+        "[AUTH] Linked sign-in reports an email another account holds; keeping stored email:",
+        JSON.stringify({ provider, userId, otherUserId: emailOwner?.id }),
+      );
+    }
+    return email;
+  }
+
+  /**
    * Refuses when canonicalEmail belongs to another user and this provider subject
    * is not linked to them. Shared by resolveGoogleAuthUser and Phase 2 Microsoft login.
    */
@@ -3441,7 +3477,7 @@ export class DbStorage implements IStorage {
     if (identity) {
       const user = await this.upsertUser({
         id: identity.userId,
-        email: canonicalEmail ?? undefined,
+        email: await this.linkedUserEmailOrKeep("google", identity.userId, canonicalEmail),
         firstName: profile.firstName ?? undefined,
         lastName: profile.lastName ?? undefined,
         profileImageUrl: profile.profileImageUrl ?? undefined,
@@ -3490,7 +3526,7 @@ export class DbStorage implements IStorage {
     if (identity) {
       const user = await this.upsertUser({
         id: identity.userId,
-        email: canonicalEmail ?? undefined,
+        email: await this.linkedUserEmailOrKeep("microsoft", identity.userId, canonicalEmail),
         firstName: profile.firstName ?? undefined,
         lastName: profile.lastName ?? undefined,
         profileImageUrl: profile.profileImageUrl ?? undefined,
