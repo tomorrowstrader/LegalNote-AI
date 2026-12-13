@@ -7,6 +7,7 @@ import crypto from "crypto";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { configureSecurityHeaders } from "./securityHeaders";
+import { registerHostRedirects } from "./siteHostConfig";
 import { cleanupExpiredAudio } from "./audioCleanup";
 import { ensureSystemUser } from "./systemUser";
 import { initializeWorkers } from "./workers";
@@ -67,6 +68,9 @@ app.get("/healthz", (_req, res) => {
 // Security headers and CORS (must be first)
 configureSecurityHeaders(app);
 
+// Website on legalnote.ai, app on app.legalnote.ai: send each page to its host (off until APP_HOST is set).
+registerHostRedirects(app);
+
 // Initialize Stripe schema and sync data
 async function initStripe() {
   const databaseUrl = process.env.DATABASE_URL;
@@ -84,7 +88,7 @@ async function initStripe() {
 
     // Set up managed webhook
     console.log('[STRIPE] Setting up managed webhook...');
-    const webhookBaseUrl = process.env.APP_URL || `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+    const webhookBaseUrl = process.env.APP_URL || 'https://legalnote.ai';
     const { webhook, uuid } = await stripeSync.findOrCreateManagedWebhook(
       `${webhookBaseUrl}/api/stripe/webhook`,
       { enabled_events: ['*'], description: 'LegalNote Stripe webhook' }

@@ -18,6 +18,7 @@ import {
   googleEventIdForScheduleRequest,
 } from "./services/meetingIdempotency";
 import puppeteer from "puppeteer";
+import { getSiteUrl } from "./siteHostConfig";
 
 // Returns the canonical base URL for generating public-facing links (consent, share, OAuth, etc.)
 // Prefers APP_URL env var to prevent host-header spoofing. Falls back to request-derived
@@ -16450,7 +16451,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
         region: region || null,
         sraNumber: sraNumber || null,
         billingRate: Number.isFinite(rate) ? rate : null,
-        demoUrl: demoUrl && demoUrl.startsWith(getCanonicalBaseUrl(req)) ? demoUrl : null,
+        demoUrl: demoUrl && (demoUrl.startsWith(getSiteUrl()) || demoUrl.startsWith(getCanonicalBaseUrl(req))) ? demoUrl : null,
       });
       console.log(`[DEMO] Lead captured (practiceArea: ${practiceArea || 'unknown'})`);
       res.json({ success: true });
@@ -16503,7 +16504,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           to,
           senderName: cleanDemoName(senderName, 'A colleague'),
           firmName: cleanDemoName(firmName, 'their firm', 80),
-          demoUrl: demoLinkFor(getCanonicalBaseUrl(req), practiceArea),
+          demoUrl: demoLinkFor(getSiteUrl(), practiceArea),
         });
       } catch (emailErr) {
         console.error("[DEMO] Email send failed:", emailErr);
@@ -16554,7 +16555,7 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           to,
           senderName: cleanDemoName(senderName, 'A colleague'),
           firmName: cleanDemoName(firmName, 'their firm', 80),
-          demoUrl: demoLinkFor(getCanonicalBaseUrl(req), practiceArea),
+          demoUrl: demoLinkFor(getSiteUrl(), practiceArea),
         });
       } catch (emailErr) {
         console.error("[DEMO] Colleague link email failed:", emailErr);

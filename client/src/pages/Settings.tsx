@@ -1872,8 +1872,8 @@ function GrowthSettings() {
 
   const gradeColor = (g: string) => g === 'A' ? 'text-green-600' : g === 'B' ? 'text-blue-600' : g === 'C' ? 'text-amber-600' : g === 'D' ? 'text-orange-600' : 'text-red-600';
 
-  const badgeEmbedCode = badgeSlug ? `<a href="https://legalnote.app/badge/${badgeSlug}" target="_blank" rel="noopener">
-  <img src="https://legalnote.app/api/public/badge/${badgeSlug}/image" alt="LegalNote Compliance Badge" />
+  const badgeEmbedCode = badgeSlug ? `<a href="https://legalnote.ai/badge/${badgeSlug}" target="_blank" rel="noopener">
+  <img src="https://legalnote.ai/api/public/badge/${badgeSlug}/image" alt="LegalNote Compliance Badge" />
 </a>` : '';
 
   const copyEmbed = () => {

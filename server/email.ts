@@ -2131,7 +2131,7 @@ export async function sendInvitationEmail(params: SendInvitationEmailParams): Pr
           <p class="url-fallback">If the button does not work, copy and paste this link into your browser:<br>${acceptUrl}</p>
         </div>
         <div class="footer">
-          <p>${safeFirmName} via LegalNote &bull; legalnote.app</p>
+          <p>${safeFirmName} via LegalNote &bull; legalnote.ai</p>
           <p>This email was sent to ${safeEmail}. If you believe you received this in error, please disregard it.</p>
         </div>
       </div>

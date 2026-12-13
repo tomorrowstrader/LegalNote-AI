@@ -78,6 +78,7 @@ import { recordingTypesForMatterKind } from "@shared/recordingTypes";
 import { PRACTICE_AREA_LABELS, PRACTICE_AREAS, type PracticeArea } from "@shared/schema";
 import { isClientMatterKind, normalizeMatterKind, requiresParticipantConsent, requiresSealedConsentForProcessing } from "@shared/matterKinds";
 import { noteRoleTitle, professionalActionLabel } from "@shared/professionalIdentity";
+import { siteOrigin } from "@/lib/siteHost";
 import { CONSENT_DISCLAIMER_TEXT, CONSENT_DISCLAIMER_VERSION } from "@shared/consent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { isFeatureVisible } from "@/lib/features";
@@ -2973,7 +2974,7 @@ export default function CaseDetail() {
                     </p>
                   </div>
                   <div className="flex items-center justify-center gap-2">
-                    <Button variant="default" size="sm" onClick={() => window.open("/talk", "_blank")} data-testid="button-upgrade-compliance">
+                    <Button variant="default" size="sm" onClick={() => window.open(`${siteOrigin()}/talk`, "_blank")} data-testid="button-upgrade-compliance">
                       <Lock className="w-3.5 h-3.5 mr-1.5" />
                       Upgrade to Enable
                     </Button>

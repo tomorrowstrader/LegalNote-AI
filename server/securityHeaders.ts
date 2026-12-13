@@ -33,6 +33,7 @@ export function configureSecurityHeaders(app: Express) {
         /\.replit\.app$/,
         /^https:\/\/legalnote\.ai$/,
         /^https:\/\/www\.legalnote\.ai$/,
+        /^https:\/\/app\.legalnote\.ai$/,
       ];
 
       // Add production domains
@@ -89,6 +90,7 @@ export function configureSecurityHeaders(app: Express) {
           "https://*.replit.app",
           "https://legalnote.ai",
           "https://www.legalnote.ai",
+          "https://app.legalnote.ai",
         ],
     objectSrc: ["'none'"],
     mediaSrc: [

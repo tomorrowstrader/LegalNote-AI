@@ -102,6 +102,7 @@ import { markSignedIn, wasSignedInThisTab } from "@/lib/authSession";
 import { signInRedirectFor } from "@shared/signedInRoutes";
 import { isCalendarOAuthPopupWindow } from "@/lib/calendarOAuthBridge";
 import { usePageRevealOnInteraction } from "@/lib/revealOnInteraction";
+import { crossHostUrl, currentHostRole } from "@/lib/siteHost";
 
 const publicComplianceBadgeVisible = isFeatureVisible("publicComplianceBadge");
 const POST_LOGIN_COOKIE = "ln_post_login";
@@ -122,6 +123,21 @@ function SessionCheck() {
       <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
     </div>
   );
+}
+
+/** legalnote.ai shows the website, app.legalnote.ai the app; "other" is everything before the split. */
+const hostRole = currentHostRole();
+
+/** "/" on the app host while signed out: sign in, never the website. */
+function SignedOutAppRoot() {
+  const { isLoading } = useAuth();
+  return isLoading ? <SessionCheck /> : <Login />;
+}
+
+/** Full page load to the other host (in-app navigation never reaches the server's redirects). */
+function CrossHost({ to }: { to: string }) {
+  useEffect(() => { window.location.replace(to); }, [to]);
+  return <SessionCheck />;
 }
 
 function RedirectTo({ to, replace = false }: { to: string; replace?: boolean }) {
@@ -167,7 +183,7 @@ function Router() {
   const [signingIn] = useState(() => hasPostLoginFlag());
 
   // Subscribe to navigation so the signed-out redirect below re-evaluates.
-  useLocation();
+  const [location] = useLocation();
 
   useEffect(() => {
     if (!isLoading && signingIn) clearPostLoginFlag();
@@ -176,6 +192,10 @@ function Router() {
   useEffect(() => {
     if (isAuthenticated) markSignedIn();
   }, [isAuthenticated]);
+
+  // A page that belongs on the other host (website vs app): load it there.
+  const crossHostTarget = crossHostUrl(location, window.location.search);
+  if (crossHostTarget) return <CrossHost to={crossHostTarget} />;
 
   if (isLoading && signingIn) {
     return <SessionCheck />;
@@ -194,6 +214,8 @@ function Router() {
 
   return (
     <Switch>
+      {/* On legalnote.ai the home page is always the website, signed in or not. */}
+      {hostRole === "website" && <Route path="/" component={Home} />}
       {/* Public routes (accessible without authentication) */}
       <Route path="/demo/:practiceArea" component={PublicDemo} />
       <Route path="/demo-generator" component={DemoGenerator} />
@@ -243,7 +265,7 @@ function Router() {
       <Route path="/admin" component={AdminDashboard} />
       
       {isLoading || !isAuthenticated ? (
-        <Route path="/" component={Home} />
+        <Route path="/" component={hostRole === "app" ? SignedOutAppRoot : Home} />
       ) : isAccessPending ? (
         <>
           <Route path="/access-pending" component={AccessPending} />
@@ -296,7 +318,9 @@ function Router() {
 
 function AuthenticatedAppContent() {
   const { user, isAuthenticated, isLoading, isAdmin } = useAuth();
-  const hasAppAccess = isAuthenticated && (isAdmin || user?.accessAllowed !== false);
+  // The website host never shows app chrome, even with an old session cookie from before the split.
+  const hasAppAccess =
+    hostRole !== "website" && isAuthenticated && (isAdmin || user?.accessAllowed !== false);
   const { isFocusMode } = useFocusMode();
   const [restartTourTrigger, setRestartTourTrigger] = useState(0);
   const [location] = useLocation();

@@ -118,7 +118,7 @@ export default function ComplianceBadge() {
 
         <div className="mt-8 text-center">
           <a
-            href="https://legalnote.app"
+            href="https://legalnote.ai"
             className="inline-flex items-center gap-1.5 text-xs text-stone-400 hover:text-stone-600 transition-colors"
           >
             Powered by LegalNote

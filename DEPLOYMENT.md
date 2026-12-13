@@ -32,6 +32,16 @@ ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
 
 Multiple domains should be comma-separated.
 
+## Website and app addresses
+
+The website is served at `legalnote.ai` and the app at `app.legalnote.ai`, from the same server (see `shared/siteHosts.ts`).
+
+- `APP_HOST=app.legalnote.ai` switches the split on. Unset, every page is served on every host as before.
+- `APP_URL=https://app.legalnote.ai` is used for sign-in callbacks, emailed app links and webhooks.
+- `SITE_URL=https://legalnote.ai` (the default) is used for website links such as demo links and `/talk`.
+
+With the split on, app pages on `legalnote.ai` redirect to `app.legalnote.ai` (keeping path and query), and website pages on `app.legalnote.ai` redirect back. `/api`, files and `/consent` are served on both, so old webhooks and emailed links keep working. To undo the switch, remove `APP_HOST` and put `APP_URL` back.
+
 ## Required Environment Variables
 
 For production deployment, ensure these are set in Deployment secrets:

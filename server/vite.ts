@@ -5,6 +5,7 @@ import { createServer as createViteServer, createLogger } from "vite";
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { nanoid } from "nanoid";
+import { injectHostMeta } from "./siteHostConfig";
 import { applyPageHead, isIndexableHost, resolvePage, robotsTxt, sitemapXml } from "./seo/pageHead";
 
 const viteLogger = createLogger();
@@ -65,7 +66,7 @@ export async function setupVite(app: Express, server: Server) {
       res
         .status(page.status)
         .set({ "Content-Type": "text/html" })
-        .end(applyPageHead(html, page, { indexableHost: isIndexableHost(req.hostname) }));
+        .end(injectHostMeta(applyPageHead(html, page, { indexableHost: isIndexableHost(req.hostname) }), req));
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
       next(e);
@@ -92,7 +93,7 @@ export function serveStatic(app: Express) {
     res
       .status(page.status)
       .set({ "Content-Type": "text/html; charset=UTF-8", "Cache-Control": "public, max-age=0" })
-      .send(applyPageHead(template, page, { indexableHost: isIndexableHost(req.hostname) }));
+      .send(injectHostMeta(applyPageHead(template, page, { indexableHost: isIndexableHost(req.hostname) }), req));
   });
 }
 

@@ -34,6 +34,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { PRACTICE_AREA_LABELS, type PracticeAreaKey } from "@/data/demoData";
+import { siteOrigin } from "@/lib/siteHost";
 
 const schema = z.object({
   practiceArea: z.string().min(1, "Practice area is required"),
@@ -56,7 +57,7 @@ const FIRM_SIZES = [
 ];
 
 function buildDemoUrl(values: FormValues): string {
-  const base = `${window.location.origin}/demo/${values.practiceArea}`;
+  const base = `${siteOrigin()}/demo/${values.practiceArea}`;
   const params = new URLSearchParams();
   if (values.firstName) params.set("name", values.firstName);
   if (values.lastName) params.set("lastName", values.lastName);

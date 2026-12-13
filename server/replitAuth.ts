@@ -190,11 +190,8 @@ async function upsertGoogleUser(profile: any) {
   });
 }
 
+// Sign-in comes back to APP_URL (app.legalnote.ai once the website and app are split).
 function getCallbackURL(): string {
-  const domains = process.env.REPLIT_DOMAINS?.split(",") || [];
-  if (domains.length > 0) {
-    return `https://${domains[0]}/api/auth/google/callback`;
-  }
   const port = process.env.PORT || "5000";
   return process.env.APP_URL
     ? `${process.env.APP_URL}/api/auth/google/callback`
@@ -202,10 +199,6 @@ function getCallbackURL(): string {
 }
 
 function getMicrosoftLoginCallbackURL(): string {
-  const domains = process.env.REPLIT_DOMAINS?.split(",") || [];
-  if (domains.length > 0) {
-    return `https://${domains[0]}/api/auth/microsoft/callback`;
-  }
   const port = process.env.PORT || "5000";
   return process.env.APP_URL
     ? `${process.env.APP_URL}/api/auth/microsoft/callback`
