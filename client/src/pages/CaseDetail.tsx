@@ -2565,7 +2565,7 @@ export default function CaseDetail() {
               <div>
                 <p className="text-sm font-semibold text-foreground">This matter is an enquiry</p>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  Instructions have not been taken. The attendance note calls them the prospective client, and a client letter is not produced. When you are instructed, record it here. Notes already on the file stay as they are.
+                  No instructions yet. Record them here once received. Existing notes won't change.
                 </p>
               </div>
               <Button
