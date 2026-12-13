@@ -134,6 +134,8 @@ export interface RecordingControlCenterProps {
   defaultCorner?: ControlCenterCorner;
   /** Remember where the solicitor dragged it, under this key. Omit to make the panel fixed. */
   placementKey?: string;
+  /** Show it here for now, without changing the remembered corner, and don't let it move. */
+  cornerOverride?: ControlCenterCorner | null;
   /** A short line that stands in for the status for a few seconds ("Consent recorded 14:02"). */
   notice?: { id: number; text: string; tone: "info" | "done" | "action" | "error" } | null;
   className?: string;
@@ -207,13 +209,15 @@ export default function RecordingControlCenter({
   collapseWhen = false,
   defaultCorner = "bottom-right",
   placementKey,
+  cornerOverride = null,
   notice = null,
   className,
   "data-testid": testId = "recording-control-center",
 }: RecordingControlCenterProps) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
-  const [corner, setCorner] = useState<ControlCenterCorner>(() => readCorner(placementKey, defaultCorner));
-  const movable = !!placementKey;
+  const [savedCorner, setCorner] = useState<ControlCenterCorner>(() => readCorner(placementKey, defaultCorner));
+  const corner = cornerOverride ?? savedCorner;
+  const movable = !!placementKey && !cornerOverride;
   const panelRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);

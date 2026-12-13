@@ -463,6 +463,9 @@ export function LiveBotSessionIndicator() {
           // the solicitor can drag it to any corner and it stays there for the next meeting.
           defaultCorner="top-left"
           placementKey="video-meeting-v2"
+          // Once the call is over nothing is in the way: back to the bottom right, without
+          // changing where the solicitor keeps it during calls.
+          cornerOverride={phase === "ended" || phase === "processing" ? "bottom-right" : null}
           notice={notice}
           data-testid="live-bot-session-indicator"
           actions={
