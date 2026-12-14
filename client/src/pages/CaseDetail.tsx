@@ -468,6 +468,7 @@ function SessionDetails({ sessionId, caseId, onOpenAttendanceNote, litigationHol
           sessionId={sessionId}
           caseId={caseId}
           sessionLabel={data?.sessionTitle ? `"${data.sessionTitle}"` : "This meeting"}
+          recordingType={data?.recordingType}
           onClose={() => setShowMove(false)}
         />
       )}

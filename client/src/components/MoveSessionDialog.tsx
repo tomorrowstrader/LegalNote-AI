@@ -4,12 +4,15 @@ import { useLocation } from "wouter";
 import { Loader2 } from "lucide-react";
 import type { Case, Client, PracticeArea } from "@shared/schema";
 import { PRACTICE_AREAS, PRACTICE_AREA_LABELS } from "@shared/schema";
-import { CAPTURE_CONFLICT_DEFERRAL_NOTE, isClientMatterKind } from "@shared/matterKinds";
+import { CAPTURE_CONFLICT_DEFERRAL_NOTE, isClientMatterKind, MATTER_KIND_LABELS, type MatterKind } from "@shared/matterKinds";
+import { recordingTypesForMatterKind } from "@shared/recordingTypes";
 import { SESSION_MOVE_REASON_MAX } from "@shared/sessionMove";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MatterSearchPicker } from "@/components/MatterSearchPicker";
@@ -30,11 +33,14 @@ export function MoveSessionDialog({
   sessionId,
   caseId,
   sessionLabel,
+  recordingType,
   onClose,
 }: {
   sessionId: string;
   caseId: string;
   sessionLabel: string;
+  /** The meeting's type: a non-client matter only holds internal meetings and file notes. */
+  recordingType?: string | null;
   onClose: () => void;
 }) {
   const { toast } = useToast();
@@ -49,18 +55,40 @@ export function MoveSessionDialog({
   const [newClient, setNewClient] = useState<Client | null>(null);
   const [clientQuery, setClientQuery] = useState("");
   const [newPracticeArea, setNewPracticeArea] = useState<PracticeArea | "">("");
+  const [newKind, setNewKind] = useState<MatterKind>("client");
+  const [newExternal, setNewExternal] = useState(false);
+  const newIsClient = isClientMatterKind(newKind);
   const { data: cases = [] } = useQuery<Case[]>({ queryKey: ["/api/cases"] });
   const choices = useMemo(() => cases.filter((c) => c.id !== caseId && !c.archived), [cases, caseId]);
   const target = choices.find((c) => c.id === targetId);
   const needsPracticeArea = mode === "existing" && !!target && isClientMatterKind(target.matterKind) && !target.practiceArea;
   const reasonReady = reason.trim().length >= 3;
   const newClientName = (newClient?.name ?? clientQuery).trim();
-  const ready = mode === "new"
-    ? !!newTitle.trim() && !!newClientName && !!newPracticeArea && reasonReady
-    : !!target && reasonReady && (!needsPracticeArea || !!practiceArea);
+  // Said before anything is opened, so a refused move never leaves an empty matter behind.
+  const kindFits = (kind: string | null | undefined) => !recordingType || recordingTypesForMatterKind(kind).includes(recordingType);
+  const destinationKind = mode === "new" ? newKind : target?.matterKind;
+  const typeMismatch = (mode === "new" || !!target) && !kindFits(destinationKind)
+    ? "A non-client matter only holds internal meetings and file notes. Change this meeting's type first, or choose a client matter."
+    : null;
+  const ready = !typeMismatch && (mode === "new"
+    ? !!newTitle.trim() && reasonReady && (!newIsClient || (!!newClientName && !!newPracticeArea))
+    : !!target && reasonReady && (!needsPracticeArea || !!practiceArea));
 
   /** Opens the new matter the way Quick Record does: the client is found or added, conflict check deferred. */
   const openNewMatter = async (): Promise<Case> => {
+    if (!newIsClient) {
+      // A non-client matter: no client, practice area or conflict check. A contact is optional.
+      const created = await apiRequest<Case>("POST", "/api/cases", {
+        title: newTitle.trim(),
+        matterKind: newKind,
+        clientId: newClient?.id,
+        hasExternalAttendees: newExternal,
+        status: "pending",
+        priority: "normal",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
+      return created;
+    }
     let client = newClient;
     if (!client) {
       const matches = await apiRequest<Client[]>("GET", `/api/clients/search?q=${encodeURIComponent(newClientName)}`);
@@ -135,11 +163,12 @@ export function MoveSessionDialog({
               autoFocus
               createLabel="Not on LegalNote yet? Open a new matter"
               createForLabel={(query) => `New matter for "${query}"`}
-              createHint="Adds the client if they are new, then moves the meeting to it."
+              createHint="A client matter or a non-client meeting. A new client is added, then the meeting moves to it."
               onCreateNew={(query) => {
                 setTyped(query);
                 setClientQuery(query);
                 setNewClient(null);
+                setNewKind(recordingType === "internal_meeting" ? "internal" : "client");
                 setMode("new");
               }}
             />
@@ -157,8 +186,23 @@ export function MoveSessionDialog({
                   Back to existing matters
                 </button>
               </div>
+              <RadioGroup
+                value={newKind}
+                onValueChange={(v) => {
+                  setNewKind(v as MatterKind);
+                  if (isClientMatterKind(v)) setNewExternal(false);
+                }}
+                className="flex flex-col gap-2 sm:flex-row sm:gap-4"
+              >
+                {(Object.entries(MATTER_KIND_LABELS) as [MatterKind, string][]).map(([value, label]) => (
+                  <div key={value} className="flex items-center gap-2">
+                    <RadioGroupItem value={value} id={`move-matter-kind-${value}`} data-testid={`radio-move-matter-kind-${value}`} />
+                    <Label htmlFor={`move-matter-kind-${value}`} className="cursor-pointer font-normal">{label}</Label>
+                  </div>
+                ))}
+              </RadioGroup>
               <div className="space-y-1.5">
-                <Label htmlFor="move-new-client">Client</Label>
+                <Label htmlFor="move-new-client">{newIsClient ? "Client" : "Link a contact (optional)"}</Label>
                 <ClientNameAutocomplete
                   id="move-new-client"
                   initialQuery={typed}
@@ -172,20 +216,21 @@ export function MoveSessionDialog({
                     setClientQuery("");
                   }}
                   onQueryChange={setClientQuery}
-                  placeholder="Search existing clients or type a new name"
+                  placeholder={newIsClient ? "Search existing clients or type a new name" : "Search or add a person to find this meeting again later"}
                   data-testid="input-move-new-client"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="move-new-title">Matter title</Label>
+                <Label htmlFor="move-new-title">{newIsClient ? "Matter title" : "Meeting title"}</Label>
                 <Input
                   id="move-new-title"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. Purchase of 12 High Street"
+                  placeholder={newIsClient ? "e.g. Purchase of 12 High Street" : "e.g. Partners meeting, Q3 planning"}
                   data-testid="input-move-new-title"
                 />
               </div>
+              {newIsClient ? (<>
               <div className="space-y-1.5">
                 <Label htmlFor="move-new-practice-area">Practice area</Label>
                 <Select value={newPracticeArea || undefined} onValueChange={(v) => setNewPracticeArea(v as PracticeArea)}>
@@ -200,7 +245,23 @@ export function MoveSessionDialog({
                 </Select>
               </div>
               <p className="text-xs text-muted-foreground">The conflict check is marked to complete before the note is approved.</p>
+              </>) : (
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id="move-new-external"
+                    checked={newExternal}
+                    onCheckedChange={(checked) => setNewExternal(checked === true)}
+                    data-testid="checkbox-move-new-external"
+                  />
+                  <Label htmlFor="move-new-external" className="cursor-pointer font-normal text-sm leading-snug">
+                    External attendees present (outside the firm)
+                  </Label>
+                </div>
+              )}
             </div>
+          )}
+          {typeMismatch && (
+            <p className="text-xs text-destructive" data-testid="text-move-type-mismatch">{typeMismatch}</p>
           )}
           {needsPracticeArea && (
             <div className="space-y-1.5">
