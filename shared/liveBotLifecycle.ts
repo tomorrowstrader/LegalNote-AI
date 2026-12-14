@@ -27,7 +27,7 @@ export const NOONE_JOINED_TIMEOUT_SEC = 900;
  * after the call ends without anyone pressing Stop. If someone drops out and LegalNote
  * leaves, Send LegalNote back in adds the rest to the same note.
  */
-export const EVERYONE_LEFT_TIMEOUT_SEC = 60;
+export const EVERYONE_LEFT_TIMEOUT_SEC = 30;
 
 /**
  * Seconds of continuous silence before LegalNote leaves (Recall). Set by LegalNote rather than
