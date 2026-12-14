@@ -71,3 +71,13 @@ describe("reportCalendarTokenFailure for a disabled Microsoft tenant", () => {
     expect(sendReconnectEmail).toHaveBeenCalledWith(expect.objectContaining({ providerName: "Outlook", reason: "outlook_unavailable" }));
   });
 });
+
+describe("reportCalendarTokenFailure from a Graph call", () => {
+  it("flags Outlook as switched off when the refusal arrives as the scheduler's raw text", async () => {
+    const storage = fakeStorage([false]);
+    const raw =
+      "AADSTS500014: The service principal for resource 'https://outlook.office365.com/' is disabled. This indicate that a subscription within the tenant has lapsed \"\"";
+    expect(await reportCalendarTokenFailure(storage, "u1", "outlook", raw, { sendReconnectEmail: vi.fn() })).toBe(true);
+    expect(storage.markCalendarIntegrationNeedsReconnect).toHaveBeenCalledWith("u1", "outlook", "outlook_unavailable");
+  });
+});

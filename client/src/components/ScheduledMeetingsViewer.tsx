@@ -2057,8 +2057,8 @@ export function ScheduledMeetingsViewer() {
       <ScheduleMeetingModal
         open={showScheduleModal}
         onOpenChange={setShowScheduleModal}
-        googleConnected={!!connections?.google?.connected}
-        outlookConnected={!!connections?.outlook?.connected}
+        googleConnected={!!connections?.google?.connected && !connections?.google?.needsReconnect}
+        outlookConnected={!!connections?.outlook?.connected && !connections?.outlook?.needsReconnect}
         googleEmail={connections?.google?.email}
         outlookEmail={connections?.outlook?.email}
         onNeedsCalendarConnection={() => setShowCalendarModal(true)}

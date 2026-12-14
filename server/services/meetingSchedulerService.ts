@@ -277,6 +277,9 @@ export class MeetingSchedulerService {
           ? `${err.message} ${JSON.stringify((err as { body?: unknown; response?: { data?: unknown } }).body ?? (err as { response?: { data?: unknown } }).response?.data ?? '')}`
           : String(err);
         console.warn(`[MEETING_SCHEDULER] ${provider} calendar could not be read for user ${userId}: ${raw.slice(0, 300)}`);
+        // Graph returns "Outlook switched off" (AADSTS500014) on the API call, not the token
+        // refresh, so flag it here too: the dashboard then says so and scheduling uses Google.
+        void reportCalendarTokenFailure(storage, userId, provider, raw);
         failures.push({ provider, message: calendarSyncFailureMessage(provider, raw) });
       }
     }

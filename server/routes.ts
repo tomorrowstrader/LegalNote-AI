@@ -14027,8 +14027,11 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
   // The calendar refused the saved sign-in (revoked or expired). Status 502 must not be
   // used here or below: the proxy in front of the app swaps a 502 body for its own
   // error page, so the user would see "no reply" instead of this message.
-  const calendarReconnectResponse = (providerName: "Google" | "Outlook") => ({
-    message: `Your ${providerName} Calendar connection has expired. Reconnect your calendar, then schedule again.`,
+  const calendarReconnectResponse = (providerName: "Google" | "Outlook", reason?: string) => ({
+    message:
+      providerName === "Outlook" && reason === "outlook_unavailable"
+        ? "Outlook isn't available on the Microsoft account you connected, so LegalNote can't create a Teams meeting there. Disconnect Outlook in Settings to schedule with Google Calendar, or ask IT to restore Outlook."
+        : `Your ${providerName} Calendar connection has expired. Reconnect your calendar, then schedule again.`,
     code: "calendar_reconnect_required",
     needsCalendarConnection: true,
   });
@@ -14131,13 +14134,16 @@ app.post("/api/cases/:id/transcript/redaction-amendment", isAuthenticated, async
           loginEmail: req.user?.claims?.email,
           googleEmail: connections.google.email,
           outlookEmail: connections.outlook.email,
-          googleConnected,
-          outlookConnected,
+          // A connection Google/Microsoft already refused is not a usable default.
+          googleConnected: googleConnected && !connections.google.needsReconnect,
+          outlookConnected: outlookConnected && !connections.outlook.needsReconnect,
         });
 
       // Google/Microsoft already refused this connection: say so before trying again.
       if (connections[provider].needsReconnect) {
-        return res.status(400).json(calendarReconnectResponse(provider === "google" ? "Google" : "Outlook"));
+        return res.status(400).json(
+          calendarReconnectResponse(provider === "google" ? "Google" : "Outlook", connections[provider].reconnectReason),
+        );
       }
 
       const providedMeetingUrl =

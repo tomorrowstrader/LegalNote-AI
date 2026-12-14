@@ -8,6 +8,7 @@ import { formatGraphLocalDateTime } from './graphDateTime';
 import { zonedTimeToUtc } from '@shared/discoveryBooking';
 import { isGoogleEventAlreadyExistsError } from './services/meetingIdempotency';
 import { reportCalendarTokenFailure } from './calendarConnectionHealth';
+import { calendarSyncFailureMessage, isOutlookUnavailableError } from './calendarTokenErrors';
 import { googleCalendarsToRead, type GoogleCalendarListEntry } from './services/googleBusyCalendars';
 import {
   CALENDAR_VIEW_TIMEZONE,
@@ -934,6 +935,15 @@ export async function createOutlookMeetingCalendarEvent(
         );
         await deleteEventQuietly(eventId);
       }
+    }
+
+    if (isOutlookUnavailableError(lastError)) {
+      void reportCalendarTokenFailure(storage, userId, 'outlook', lastError);
+      return {
+        success: false,
+        provider: 'outlook',
+        error: calendarSyncFailureMessage('outlook', lastError),
+      };
     }
 
     return {
