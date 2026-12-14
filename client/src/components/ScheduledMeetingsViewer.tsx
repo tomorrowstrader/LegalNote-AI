@@ -1588,8 +1588,13 @@ type ProposalWithSlots = MeetingBookingProposal & {
   bookingUrl?: string;
 };
 
+/** Personal booking links keep their own times and windows; they're edited on the booking links page. */
+const isPersonalLink = (p: { bookingKind?: string | null }) =>
+  p.bookingKind === "personal_open" || p.bookingKind === "personal_choose";
+
 export function ScheduledMeetingsViewer() {
   const { toast } = useToast();
+  const [, navigate] = useLocation();
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [editingProposal, setEditingProposal] = useState<ProposalWithSlots | null>(null);
@@ -1908,7 +1913,11 @@ export function ScheduledMeetingsViewer() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setEditingProposal(proposal)}
+                        onClick={() =>
+                          isPersonalLink(proposal)
+                            ? navigate(`/admin/booking-links?edit=${encodeURIComponent(proposal.id)}`)
+                            : setEditingProposal(proposal)
+                        }
                         data-testid={`button-edit-proposal-${proposal.id}`}
                       >
                         <Pencil className="w-3.5 h-3.5 mr-1" />

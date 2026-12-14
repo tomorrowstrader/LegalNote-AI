@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -213,6 +213,20 @@ export default function AdminBookingLinksPage() {
     );
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
+  // Opened from the dashboard's Edit button (?edit=<id>): open that link in the editor once.
+  const openedFromUrl = useRef(false);
+  useEffect(() => {
+    if (openedFromUrl.current || !links.data) return;
+    const id = new URLSearchParams(window.location.search).get("edit");
+    if (!id) return;
+    openedFromUrl.current = true;
+    const target = links.data.links.find((l) => l.id === id && l.status === "waiting" && l.mode !== "fixed");
+    if (target) startEdit(target);
+    else toast({ title: "Can't edit that link", description: "It has been booked, withdrawn or has expired." });
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [links.data]);
 
   const cancel = useMutation({
     mutationFn: (id: string) => apiRequest("POST", `/api/booking-links/${id}/cancel`),

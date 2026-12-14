@@ -350,6 +350,15 @@ export async function updateMeetingBookingProposalSlots(
     throw Object.assign(new Error("Only pending proposals can be edited"), { status: 400 });
   }
 
+  // Personal booking links store the times and windows as entered; editing their
+  // slots here would leave those out of step. They're changed on the booking links page.
+  if (proposal.bookingKind !== "proposal") {
+    throw Object.assign(
+      new Error("Edit this link's times on the Booking links page"),
+      { status: 400 },
+    );
+  }
+
   const slots = await db
     .select()
     .from(meetingBookingSlots)
