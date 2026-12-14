@@ -170,7 +170,7 @@ export function MatterSearchPicker({
               {archivedHits.length > 0
                 ? `${archivedHits[0].clientName || archivedHits[0].title} is on an archived matter (${archivedHits[0].title}). Restore it from Matters to file to it.`
                 : clientWithoutMatter
-                  ? `${clientWithoutMatter.title} is a client with no matter yet. Open a matter for them first.`
+                  ? `${clientWithoutMatter.title} is a client with no matter yet. ${onCreateNew ? "Open a new matter for them below." : "Open a matter for them first."}`
                   : `No matter matches "${query.trim()}". Try part of the client's name, the matter title or its reference.`}
             </p>
           ) : (

@@ -16,6 +16,8 @@ interface ClientNameAutocompleteProps {
   onSelect: (client: Client) => void;
   onClear: () => void;
   onQueryChange?: (value: string) => void;
+  /** Text already typed elsewhere (e.g. a matter search), to start from. */
+  initialQuery?: string;
   disabled?: boolean;
   placeholder?: string;
   className?: string;
@@ -40,6 +42,7 @@ export default function ClientNameAutocomplete({
   onSelect,
   onClear,
   onQueryChange,
+  initialQuery = "",
   disabled = false,
   placeholder = "Search existing clients or type a new name...",
   className,
@@ -50,7 +53,7 @@ export default function ClientNameAutocomplete({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
 
