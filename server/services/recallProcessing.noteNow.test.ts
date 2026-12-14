@@ -8,6 +8,7 @@ const { storageMock, files, joinMock, trimMock } = vi.hoisted(() => ({
     getMeetingImport: vi.fn(),
     getMeetingImportContinuations: vi.fn(),
     getScheduledMeeting: vi.fn(),
+    getCase: vi.fn(),
   },
   files: new Map<string, Buffer>(),
   joinMock: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock("./audioCutting", () => ({ joinMp3s: joinMock, trimMp3Start: trimMock })
 vi.mock("./litigationHoldObjectLockService", () => ({ applyObjectLegalHoldForNewRecording: vi.fn() }));
 vi.mock("./consentSegmentService", () => ({ preserveConsentSegmentFromFullAudio: vi.fn() }));
 
-import { prepareMeetingAudio, rawPartLengthSeconds, rejoinGate } from "./recallProcessing";
+import { matterFromMeetingCard, prepareMeetingAudio, rawPartLengthSeconds, rejoinGate } from "./recallProcessing";
 
 const t0 = new Date("2026-12-13T10:00:00Z");
 const sec = (s: number) => new Date(t0.getTime() + s * 1000);
@@ -180,5 +181,27 @@ describe("a rejoin after the note was made joins the whole meeting again", () =>
         ],
       },
     });
+  });
+});
+
+describe("matterFromMeetingCard", () => {
+  const part = { id: "imp-1", userId: "u1", scheduledMeetingId: "m1", caseId: null } as any;
+
+  it("uses the matter linked to the meeting card after LegalNote joined", async () => {
+    storageMock.getScheduledMeeting.mockResolvedValue({ id: "m1", userId: "u1", caseId: "case-1" });
+    storageMock.getCase.mockResolvedValue({ id: "case-1" });
+    expect(await matterFromMeetingCard(part)).toBe("case-1");
+    expect(storageMock.getCase).toHaveBeenCalledWith("case-1", "u1");
+  });
+
+  it("ignores another user's card, a card with no matter, and a matter the user cannot open", async () => {
+    storageMock.getScheduledMeeting.mockResolvedValue({ id: "m1", userId: "someone-else", caseId: "case-1" });
+    expect(await matterFromMeetingCard(part)).toBeNull();
+    storageMock.getScheduledMeeting.mockResolvedValue({ id: "m1", userId: "u1", caseId: null });
+    expect(await matterFromMeetingCard(part)).toBeNull();
+    storageMock.getScheduledMeeting.mockResolvedValue({ id: "m1", userId: "u1", caseId: "case-1" });
+    storageMock.getCase.mockResolvedValue(undefined);
+    expect(await matterFromMeetingCard(part)).toBeNull();
+    expect(await matterFromMeetingCard({ ...part, scheduledMeetingId: null })).toBeNull();
   });
 });

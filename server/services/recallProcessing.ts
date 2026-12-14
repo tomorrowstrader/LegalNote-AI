@@ -576,6 +576,23 @@ async function markEarlierPartsJoined(prepared: PreparedMeetingAudio, tailId: st
 }
 
 /**
+ * The matter on the meeting card LegalNote was sent from, when the recording has none of its own.
+ * Only the same user's card and a matter that user can open.
+ */
+export async function matterFromMeetingCard(importRecord: MeetingImport): Promise<string | null> {
+  if (!importRecord.scheduledMeetingId) return null;
+  try {
+    const meeting = await storage.getScheduledMeeting(importRecord.scheduledMeetingId);
+    if (!meeting?.caseId || meeting.userId !== importRecord.userId) return null;
+    const matter = await storage.getCase(meeting.caseId, importRecord.userId);
+    return matter ? matter.id : null;
+  } catch (err: any) {
+    console.warn(`[RecallProcessing] Could not read the meeting card for import ${importRecord.id}:`, err.message);
+    return null;
+  }
+}
+
+/**
  * Process a completed bot recording: download, store, and trigger transcription + doc generation.
  * Safe to call multiple times - guarded by import status check.
  */
@@ -583,7 +600,14 @@ export async function processBotRecording(
   importRecord: MeetingImport,
   options: { sessionId?: string } = {},
 ): Promise<void> {
-  const { id: importId, recallBotId: botId, caseId, userId } = importRecord;
+  const { id: importId, recallBotId: botId, userId } = importRecord;
+  // A matter linked to the meeting card after LegalNote joined: the recording goes to it,
+  // instead of waiting to be assigned by hand.
+  const caseId = importRecord.caseId || (await matterFromMeetingCard(importRecord));
+  if (caseId && !importRecord.caseId) {
+    await storage.updateMeetingImport(importId, { caseId });
+    importRecord = { ...importRecord, caseId };
+  }
 
   if (isConsentDeclinedImport(importRecord) || isUserCancelledImport(importRecord)) {
     console.log(`[RecallProcessing] Import ${importId} declined/cancelled - skipping processing`);

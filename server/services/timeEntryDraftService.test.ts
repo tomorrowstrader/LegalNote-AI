@@ -95,7 +95,7 @@ describe("ensureDraftTimeEntryForSession", () => {
     expect(createTimeEntrySpy).not.toHaveBeenCalled();
   });
 
-  it("still creates a draft time entry for a client matter", async () => {
+  it("records confirmed time for a client matter", async () => {
     const caseRecord = await seedCase("client");
     const session = await seedSession(caseRecord.id);
 
@@ -121,8 +121,67 @@ describe("ensureDraftTimeEntryForSession", () => {
 
     expect(result).toEqual(fakeEntry);
     expect(storage.createTimeEntry).toHaveBeenCalledWith(
-      expect.objectContaining({ caseId: caseRecord.id, durationMinutes: 1 }),
+      expect.objectContaining({ caseId: caseRecord.id, durationMinutes: 1, status: "confirmed" }),
     );
+  });
+
+  it("grows the entry when LegalNote is sent back in and the meeting gets longer", async () => {
+    const caseRecord = await seedCase("client");
+    const session = await seedSession(caseRecord.id, 600);
+    const entry = {
+      id: "entry-1",
+      caseId: caseRecord.id,
+      userId: USER_ID,
+      meetingSessionId: session.id,
+      durationMinutes: 4,
+      description: "Meeting time (recorded by LegalNote)",
+      hourlyRate: "0.00",
+      status: "confirmed",
+      clioTimeEntryId: null,
+    };
+    vi.spyOn(storage, "getTimeEntriesByCase").mockResolvedValue([entry] as any);
+    const update = vi.spyOn(storage, "updateTimeEntry").mockResolvedValue({ ...entry, durationMinutes: 10 } as any);
+    vi.spyOn(storage, "createAuditLog").mockResolvedValue({} as any);
+    const create = vi.spyOn(storage, "createTimeEntry");
+
+    const result = await ensureDraftTimeEntryForSession({
+      caseId: caseRecord.id,
+      userId: USER_ID,
+      sessionId: session.id,
+      durationSeconds: 600,
+    });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith("entry-1", { durationMinutes: 10 });
+    expect(result?.durationMinutes).toBe(10);
+  });
+
+  it("leaves time the fee earner has changed", async () => {
+    const caseRecord = await seedCase("client");
+    const session = await seedSession(caseRecord.id, 600);
+    const entry = {
+      id: "entry-1",
+      caseId: caseRecord.id,
+      userId: USER_ID,
+      meetingSessionId: session.id,
+      durationMinutes: 4,
+      description: "Advice on next steps",
+      hourlyRate: "0.00",
+      status: "confirmed",
+      clioTimeEntryId: null,
+    };
+    vi.spyOn(storage, "getTimeEntriesByCase").mockResolvedValue([entry] as any);
+    const update = vi.spyOn(storage, "updateTimeEntry");
+
+    const result = await ensureDraftTimeEntryForSession({
+      caseId: caseRecord.id,
+      userId: USER_ID,
+      sessionId: session.id,
+      durationSeconds: 600,
+    });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(result).toEqual(entry);
   });
 
   it("defaults to treating a case as a client matter when matterKind predates the column", async () => {
