@@ -43,7 +43,14 @@ export function normaliseExtraGuests(
 }
 
 /** "Pick from my times": a window's start times move in steps of this many minutes. */
-export const PERSONAL_LINK_WINDOW_STEP_MINUTES = 15;
+export const PERSONAL_LINK_WINDOW_STEP_MINUTES = 30;
+/** A time can't be booked once it is less than this many minutes away: it drops off the link. */
+export const PERSONAL_LINK_MIN_NOTICE_MINUTES = 60;
+
+/** The earliest start a guest may still book. */
+export function earliestBookableStart(now: Date, noticeMinutes = PERSONAL_LINK_MIN_NOTICE_MINUTES): Date {
+  return new Date(now.getTime() + noticeMinutes * 60_000);
+}
 /** Most rows (single times or windows) the owner can offer on one link. */
 export const PERSONAL_LINK_MAX_WINDOWS = 10;
 /** Most start times one link can offer once windows are expanded. */

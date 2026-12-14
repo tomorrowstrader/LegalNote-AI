@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandOfferedTimes, freeOfBusy, normaliseExtraGuests } from "./personalBookingLinks";
+import { earliestBookableStart, expandOfferedTimes, freeOfBusy, normaliseExtraGuests } from "./personalBookingLinks";
 
 const at = (iso: string) => new Date(iso);
 const slot = (start: string, end: string) => ({ startsAt: at(start), endsAt: at(end) });
@@ -34,9 +34,13 @@ describe("expandOfferedTimes", () => {
     expect(hhmm(expandOfferedTimes([{ start: at("2026-12-08T10:00:00Z") }], 30, now))).toEqual(["10:00"]);
   });
 
-  it("offers every 15 minute start that finishes inside a window", () => {
-    const out = expandOfferedTimes([{ start: at("2026-12-08T10:00:00Z"), end: at("2026-12-08T11:00:00Z") }], 30, now);
-    expect(hhmm(out)).toEqual(["10:00", "10:15", "10:30"]);
+  it("offers every 30 minute start that finishes inside a window", () => {
+    const out = expandOfferedTimes([{ start: at("2026-12-08T10:00:00Z"), end: at("2026-12-08T11:30:00Z") }], 20, now);
+    expect(hhmm(out)).toEqual(["10:00", "10:30", "11:00"]);
+  });
+
+  it("stops booking an hour before the start", () => {
+    expect(earliestBookableStart(now).toISOString()).toBe("2026-12-01T10:00:00.000Z");
   });
 
   it("offers nothing from a window shorter than the call", () => {

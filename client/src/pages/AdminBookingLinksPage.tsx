@@ -15,6 +15,7 @@ import {
   PERSONAL_LINK_MAX_EXTRA_GUESTS,
   PERSONAL_LINK_MAX_TIMES,
   PERSONAL_LINK_MAX_WINDOWS,
+  PERSONAL_LINK_MIN_NOTICE_MINUTES,
   PERSONAL_LINK_WINDOW_STEP_MINUTES,
   expandOfferedTimes,
 } from "@shared/personalBookingLinks";
@@ -452,7 +453,8 @@ export default function AdminBookingLinksPage() {
                 <Label>Times to offer</Label>
                 <p className="text-xs text-muted-foreground">
                   Add a single time, or set "until" to offer a window: they can start any time inside it, every{" "}
-                  {PERSONAL_LINK_WINDOW_STEP_MINUTES} minutes, and anything already in your diary is hidden.
+                  {PERSONAL_LINK_WINDOW_STEP_MINUTES} minutes. Anything already in your diary is hidden, and so is any time
+                  less than {PERSONAL_LINK_MIN_NOTICE_MINUTES / 60} hour away.
                 </p>
                 {rows.map((r, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">

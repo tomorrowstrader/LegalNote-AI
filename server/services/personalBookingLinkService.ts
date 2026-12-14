@@ -14,6 +14,7 @@ import {
   PERSONAL_LINK_MAX_SCHEDULE_DAYS,
   PERSONAL_LINK_MAX_TIMES,
   expandOfferedTimes,
+  earliestBookableStart,
   freeOfBusy,
   normaliseExtraGuests,
   type ExtraGuest,
@@ -97,9 +98,10 @@ async function openSlots(owner: Owner, durationMinutes: number, baseUrl: string,
 
 type SlotRow = { id: string; startsAt: Date; endsAt: Date; status: string };
 
-/** Offered times that are still in the future and still free in the diary. */
+/** Offered times at least an hour away and still free in the diary. */
 async function stillFreeSlots(owner: Owner, slots: SlotRow[], baseUrl: string, now = new Date()): Promise<SlotRow[]> {
-  const future = slots.filter((s) => s.status === "available" && s.startsAt.getTime() > now.getTime());
+  const earliest = earliestBookableStart(now).getTime();
+  const future = slots.filter((s) => s.status === "available" && s.startsAt.getTime() >= earliest);
   if (future.length === 0) return [];
   if (process.env.NODE_ENV === "development" && process.env.DISCOVERY_BOOKING_PREVIEW === "1") return future;
   const from = future[0].startsAt;
@@ -543,7 +545,7 @@ export async function bookPersonalLink(
     } else {
       const free = await stillFreeSlots(owner, await loadSlots(row.id), input.baseUrl);
       const match = free.find((s) => s.startsAt.getTime() === input.startsAt.getTime());
-      if (!match) throw httpError(409, "That time is no longer free. Please choose another.");
+      if (!match) throw httpError(409, "That time is no longer available. Please choose another.");
       selectedSlotId = match.id;
     }
   } catch (error: any) {
