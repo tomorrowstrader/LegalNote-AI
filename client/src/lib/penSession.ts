@@ -31,7 +31,11 @@ const PEN_CHOOSER_FILTERS = [{ services: [0x19f1] }, { services: ["4f99f138-9d53
  *   write page's meeting. With nothing claimed it goes to Unfiled pages. When the claim changes,
  *   pages written so far are sealed where they were going, and new writing goes to the new place.
  * - After a long pause while writing into a meeting, LegalNote asks whether it is still the same
- *   meeting, holding the writing until answered.
+ *   meeting, holding the writing until answered. During a call pauses are normal, so it does not
+ *   ask until the call is over.
+ * - A note ends when the fee earner says so (Start new note), when the meeting changes, or after a
+ *   long pause with no meeting. Several notes can share one sheet of paper; each is its own page
+ *   here, and only the note on screen is ever sent to a matter.
  * - Pages written away from LegalNote come in from the pen's memory, split by meeting, and wait in
  *   Unfiled pages with the meeting suggested. Nothing reaches a matter until the fee earner confirms.
  */
@@ -63,13 +67,18 @@ export type PenState = {
   clockDone: boolean;
   lines: PenLine[];
   livePageCount: number;
+  /** Pages in the note being written now (what Send to a matter sends). */
+  notePageCount: number;
+  /** A meeting has the pen, but the fee earner started a separate note: its name, to go back to. */
+  setAside: { label: string | null } | null;
   syncing: null | { done: number; total: number; percent: number; saving: boolean };
   removeAfter: boolean;
   passwordBusy: "set" | "change" | null;
   /** Bumped when a password change succeeds, so forms can clear themselves. */
   passwordVersion: number;
   unlock: { tries: number; max: number } | null;
-  askSame: null | { minutes: number };
+  /** "Same meeting?": how long the pause was, or null when it is the call having ended that asks. */
+  askSame: null | { minutes: number | null };
   /** Where live writing goes now, in words. Null label with unfiled false: "this meeting". */
   into: { label: string | null; unfiled: boolean };
   syncedToFile: number;
@@ -85,7 +94,14 @@ type LivePage = {
   strokes: PendingStroke[];
   queue: PendingStroke[];
 };
-type Claim = { id: number; target: InkTarget; label: string | null; onSession?: (sessionId: string) => void };
+/** When the meeting being written into is over. */
+export type PenMeetingEnd = {
+  /** Its planned end (ms): after it, a long pause asks "same meeting?" again. */
+  endsAt?: number | null;
+  /** The call is known to be over: the next writing asks first. */
+  over?: boolean;
+};
+type Claim = { id: number; target: InkTarget; label: string | null; onSession?: (sessionId: string) => void; end?: PenMeetingEnd; confirmedAfterEnd?: boolean };
 type HeldDot = { dot: any; receivedAt: number };
 
 export const penHasMeeting = (t: InkTarget) => !!(t.caseId || t.meetingSessionId || t.meetingImportId || t.scheduledMeetingId);
@@ -110,6 +126,8 @@ class PenSession {
     clockDone: false,
     lines: [],
     livePageCount: 0,
+    notePageCount: 0,
+    setAside: null,
     syncing: null,
     removeAfter: true,
     passwordBusy: null,
@@ -232,33 +250,86 @@ class PenSession {
   private refreshInto() {
     const top = this.top();
     const unfiled = this.unfiledOverride || !top || !penHasMeeting(top.target);
-    this.set({ into: { label: unfiled ? null : top!.label, unfiled } });
+    this.set({
+      into: { label: unfiled ? null : top!.label, unfiled },
+      setAside: this.unfiledOverride && top && penHasMeeting(top.target) ? { label: top.label } : null,
+    });
   }
+  /** Pages of the note being written now, never an earlier note still waiting to be saved. */
+  private notePages(): LivePage[] {
+    return Array.from(this.pages.values()).filter((p) => p.gen === this.gen);
+  }
+  private countPages() {
+    this.set({ livePageCount: this.pages.size, notePageCount: this.notePages().length });
+  }
+  private finishStroke() {
+    if (!this.current) return;
+    const { key, stroke } = this.current;
+    this.current = null;
+    const page = this.pages.get(key);
+    if (page && stroke.p.length) {
+      page.strokes.push(stroke);
+      page.queue.push(stroke);
+    }
+  }
+  /** End the note being written: it is saved where it was going, and new writing starts a new one. */
+  private nextNote() {
+    this.finishStroke();
+    this.gen++;
+    this.activeKey = null;
+    this.countPages();
+    if (this.pages.size) this.sealEarlier(this.gen);
+  }
+  /**
+   * "Start new note", on the same sheet of paper or a new one. In a meeting, the new note is not
+   * the meeting's: it goes to Unfiled pages until the fee earner goes back or the meeting changes.
+   */
+  startNewNote() {
+    this.nextNote();
+    this.lastLiveAt = null;
+    if (penHasMeeting(this.currentTarget().target)) this.unfiledOverride = true;
+    this.refreshInto();
+    if (this.hold === "same_meeting") {
+      // Asked "same meeting?" and answered by starting a new note.
+      this.set({ askSame: null });
+      this.releaseHeld();
+    }
+    this.inkChanged();
+  }
+  /** Back to the meeting after a separate note. */
+  returnToMeeting() {
+    if (!this.unfiledOverride) return;
+    this.nextNote();
+    this.lastLiveAt = null;
+    this.unfiledOverride = false;
+    this.refreshInto();
+    this.inkChanged();
+  }
+
   /** The newest claim decides where live writing goes; a change seals what was written so far. */
   private claimsChanged() {
     const topId = this.top()?.id ?? null;
     if (topId !== this.activeClaimId) {
       this.activeClaimId = topId;
       this.unfiledOverride = false;
-      this.gen++;
+      this.nextNote();
       this.lastLiveAt = null;
       if (this.hold === "same_meeting") {
         // The meeting changed while LegalNote was asking: the answer no longer matters.
         this.set({ askSame: null });
         this.releaseHeld();
       }
-      if (this.pages.size) this.sealEarlier(this.gen);
     }
     this.refreshInto();
   }
-  claim(target: InkTarget, label: string | null, onSession?: (sessionId: string) => void): number {
+  claim(target: InkTarget, label: string | null, onSession?: (sessionId: string) => void, end?: PenMeetingEnd): number {
     const id = this.nextClaimId++;
-    this.claims.push({ id, target, label, onSession });
+    this.claims.push({ id, target, label, onSession, end });
     this.claimsChanged();
     return id;
   }
   /** Same place, new details (a session made for the first page, a matter name loaded). */
-  updateClaim(id: number, target: InkTarget, label: string | null, onSession?: (sessionId: string) => void) {
+  updateClaim(id: number, target: InkTarget, label: string | null, onSession?: (sessionId: string) => void, end?: PenMeetingEnd) {
     const c = this.claims.find((x) => x.id === id);
     if (!c) return;
     // Keep a session LegalNote already made for this place unless the place itself changed.
@@ -269,6 +340,7 @@ class PenSession {
     c.target = samePlace && c.target.meetingSessionId && !target.meetingSessionId ? c.target : target;
     c.label = label;
     c.onSession = onSession;
+    c.end = end;
     this.refreshInto();
   }
   release(id: number) {
@@ -355,7 +427,7 @@ class PenSession {
         ok = false;
       }
     }
-    this.set({ livePageCount: this.pages.size });
+    this.countPages();
     this.inkChanged();
     if (saved) {
       invalidateInk();
@@ -401,17 +473,17 @@ class PenSession {
   }
 
   /**
-   * Seal the pages being written live so they can be filed to a matter. Returns the sealed page
-   * ids, or false when some writing has not reached LegalNote yet (it keeps trying).
+   * Seal the note on screen so it can be filed to a matter. Returns its page ids, or false when
+   * some of it has not reached LegalNote yet (it keeps trying). An earlier note, perhaps another
+   * client's, is never included: it waits in Unfiled pages.
    */
   async sealForFiling(): Promise<string[] | false> {
-    const ids = Array.from(this.pages.values())
-      .filter((p) => p.strokes.length > 0 && p.id)
-      .map((p) => p.id as string);
-    const result = await this.sealPages(() => true, true);
+    const gen = this.gen;
+    const note = this.notePages().filter((p) => p.strokes.length > 0);
+    const result = await this.sealPages((p) => p.gen === gen, true);
     if (result === false) return false;
-    const still = new Set(Array.from(this.pages.values()).map((p) => p.id));
-    return ids.filter((id) => !still.has(id));
+    const still = new Set(this.pages.values());
+    return note.filter((p) => p.id && !still.has(p)).map((p) => p.id as string);
   }
 
   async saveLive() {
@@ -423,13 +495,7 @@ class PenSession {
     if (dot?.dotType === 2 || !isWritingDot(dot) || !ref) {
       // Pen up (or a dot that is not writing): finish the stroke in progress.
       if (dot?.dotType === 2 && this.current) {
-        const { key, stroke } = this.current;
-        this.current = null;
-        const page = this.pages.get(key);
-        if (page && stroke.p.length) {
-          page.strokes.push(stroke);
-          page.queue.push(stroke);
-        }
+        this.finishStroke();
         this.inkChanged();
       }
       return;
@@ -440,7 +506,7 @@ class PenSession {
       const { target, claimId } = this.currentTarget();
       page = { key, gen: this.gen, claimId, target: { ...target }, id: null, opening: null, strokes: [], queue: [] };
       this.pages.set(key, page);
-      this.set({ livePageCount: this.pages.size });
+      this.countPages();
       void this.ensureLivePage(page).catch((error) => this.sayError(error, "The page could not be started. Your writing is kept and LegalNote keeps trying."));
     }
     this.activeKey = key;
@@ -472,11 +538,21 @@ class PenSession {
     }
     const startingStroke = !this.current && isWritingDot(dot);
     const last = this.lastLiveAt;
+    const claim = this.unfiledOverride ? null : this.top();
+    if (startingStroke && claim?.end?.over && !claim.confirmedAfterEnd && penHasMeeting(claim.target)) {
+      // The call is over: writing up, or the next client? Only the fee earner knows.
+      this.hold = "same_meeting";
+      this.held.push({ dot, receivedAt });
+      this.set({ askSame: { minutes: null } });
+      this.inkChanged();
+      return;
+    }
     if (startingStroke && last !== null && receivedAt - last >= SAME_MEETING_CHECK_MS && this.pages.size > 0) {
       const target = this.currentTarget().target as { meetingImportId?: string | null; scheduledMeetingId?: string | null } | null;
       // During a call (the meeting's notes window has the pen) pauses are normal, sometimes for
       // hours: writing carries on into the same meeting without asking.
-      const inCall = !!(target?.meetingImportId || target?.scheduledMeetingId);
+      const pastEnd = !!claim?.end?.over || (typeof claim?.end?.endsAt === "number" && receivedAt > claim.end.endsAt);
+      const inCall = !!(target?.meetingImportId || target?.scheduledMeetingId) && !pastEnd;
       if (inCall) {
         // fall through: same meeting, same pages
       } else if (penHasMeeting(this.currentTarget().target)) {
@@ -486,8 +562,9 @@ class PenSession {
         this.inkChanged();
         return;
       } else {
-        // Writing into Unfiled pages: a long pause simply starts separate pages.
-        this.gen++;
+        // Writing into Unfiled pages: a long pause simply starts a separate note, and the earlier
+        // one is saved to Unfiled pages.
+        this.nextNote();
       }
     }
     this.handleDot(dot, receivedAt);
@@ -501,6 +578,8 @@ class PenSession {
 
   async answerSame(same: boolean) {
     if (same) {
+      const top = this.top();
+      if (top?.end?.over) top.confirmedAfterEnd = true;
       this.set({ askSame: null });
       this.releaseHeld();
       return;
@@ -509,7 +588,7 @@ class PenSession {
     // Unfiled pages, where the fee earner files it to the right meeting.
     const sealed = await this.sealPages(() => true);
     if (sealed === false) return; // still holding; the fee earner can answer again
-    this.gen++;
+    this.nextNote();
     this.unfiledOverride = true;
     this.refreshInto();
     this.set({ askSame: null });
@@ -913,7 +992,9 @@ class PenSession {
   }
 }
 
-export const penSession = new PenSession();
+/** For tests. The app uses the one penSession below. */
+export const createPenSession = () => new PenSession();
+export const penSession = createPenSession();
 
 export function usePen(): PenState {
   return useSyncExternalStore(penSession.subscribe, penSession.getState, penSession.getState);
@@ -927,12 +1008,12 @@ export const penIsUsable = (s: PenState) => s.phase === "ready" && !!s.facts?.pa
  * While mounted (and enabled), live pen writing goes to this target. The newest mounted claim
  * wins; when it unmounts, writing goes back to the one before, or to Unfiled pages.
  */
-export function usePenTarget(target: InkTarget | null, label: string | null, onSession?: (sessionId: string) => void) {
+export function usePenTarget(target: InkTarget | null, label: string | null, onSession?: (sessionId: string) => void, end?: PenMeetingEnd) {
   const idRef = useRef<number | null>(null);
   const enabled = !!target;
   useEffect(() => {
     if (!enabled) return;
-    idRef.current = penSession.claim(target!, label, onSession);
+    idRef.current = penSession.claim(target!, label, onSession, end);
     return () => {
       if (idRef.current !== null) penSession.release(idRef.current);
       idRef.current = null;
@@ -942,7 +1023,7 @@ export function usePenTarget(target: InkTarget | null, label: string | null, onS
   }, [enabled]);
   const key = JSON.stringify(target ?? null);
   useEffect(() => {
-    if (idRef.current !== null && target) penSession.updateClaim(idRef.current, target, label, onSession);
+    if (idRef.current !== null && target) penSession.updateClaim(idRef.current, target, label, onSession, end);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, label, onSession]);
+  }, [key, label, onSession, end?.endsAt, end?.over]);
 }

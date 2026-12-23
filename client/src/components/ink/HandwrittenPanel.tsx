@@ -183,7 +183,17 @@ function PageCard({
                         {formatAudioSecond(line.audioSecond)}
                       </button>
                     ) : null}
-                    <span className="min-w-0"><LineText line={line} /></span>
+                    <span className="min-w-0 flex-1"><LineText line={line} /></span>
+                    {typeof line.at === "number" && (
+                      <time
+                        dateTime={new Date(line.at).toISOString()}
+                        className="flex-shrink-0 text-xs text-muted-foreground tabular-nums mt-0.5"
+                        title={`When this line was started. ${page.evidence ? INK_EVIDENCE_LABELS[page.evidence] : ""}`.trim()}
+                        data-testid={`text-ink-line-time-${page.id}-${i}`}
+                      >
+                        {new Date(line.at).toLocaleTimeString("en-GB")}
+                      </time>
+                    )}
                   </li>
                 ))}
               </ol>

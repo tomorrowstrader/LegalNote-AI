@@ -1,5 +1,5 @@
 import type { Express, NextFunction, Response } from "express";
-import { isInkSource, INK_SOURCES } from "@shared/ink";
+import { isInkSource, INK_SOURCES, placeLinesOnAudio } from "@shared/ink";
 import type { InkPage } from "@shared/schema";
 import { isAuthenticated } from "./replitAuth";
 import { storage } from "./storage";
@@ -18,6 +18,7 @@ import {
   listMatterPages,
   discardPage,
   listUnfiledPages,
+  linesWithTimes,
   pageImage,
   requestRecognition,
   saveCorrections,
@@ -196,7 +197,10 @@ export async function registerInkRoutes(app: Express): Promise<void> {
   app.get("/api/cases/:caseId/sessions/:sessionId/ink", isAuthenticated, async (req: any, res, next) => {
     try {
       const pages = await listSessionPages(storage, req.user.claims.sub, req.params.caseId, req.params.sessionId);
-      res.json(pages.map((p) => view(p)));
+      // Each line's place in the recording, so it can be played from the moment it was written.
+      const session = await storage.getMeetingSession(req.params.sessionId);
+      const clock = session && session.caseId === req.params.caseId ? session.audioClock : null;
+      res.json(pages.map((p) => ({ ...view(p), lines: placeLinesOnAudio(linesWithTimes(p), clock) })));
     } catch (error) {
       fail(res, next, error);
     }

@@ -11,6 +11,8 @@ import {
   parseInkLines,
   penStrokeKey,
   placeLinesOnAudio,
+  publishedPageSvg,
+  retimeLines,
   timeLinesFromStrokes,
   MAX_STROKES_PER_PAGE,
   type AudioClock,
@@ -528,6 +530,12 @@ export function currentLines(page: Pick<InkPage, "correctedLines" | "recognisedL
   return parseInkLines(page.correctedLines ?? page.recognisedLines ?? []);
 }
 
+/** The current lines with their times, for the Handwritten tab and the note. Reading only. */
+export function linesWithTimes(page: Pick<InkPage, "correctedLines" | "recognisedLines" | "strokes" | "source">): InkLine[] {
+  const strokes = page.source === "photo" ? [] : ((page.strokes ?? []) as InkStroke[]);
+  return retimeLines(currentLines(page), parseInkLines(page.recognisedLines ?? []).length, strokes);
+}
+
 /** Corrections sit beside the recognised text; the strokes and the first reading are never changed. */
 export async function saveCorrections(params: {
   storage: IStorage;
@@ -728,7 +736,7 @@ export async function handwrittenPagesForNote(sessionId: string, audioClock?: Au
     .where(and(eq(inkPages.meetingSessionId, sessionId), eq(inkPages.status, "closed"), eq(inkPages.includeInNote, true)))
     .orderBy(asc(inkPages.pageNumber), asc(inkPages.createdAt));
   return pages
-    .map((p) => ({ source: p.source as InkSource, lines: placeLinesOnAudio(currentLines(p), audioClock) }))
+    .map((p) => ({ source: p.source as InkSource, lines: placeLinesOnAudio(linesWithTimes(p), audioClock) }))
     .filter((p) => p.lines.length > 0);
 }
 
@@ -797,10 +805,17 @@ export async function createNoteFromHandwriting(params: {
   return { jobId, transcriptId: transcript.id };
 }
 
-/** The original image of a page (photo or rendering), for the Handwritten tab. */
+/**
+ * The picture of a page. A photo is shown exactly as taken. Pen and screen writing is drawn from
+ * its sealed strokes, starting at the top of the page wherever it began on the paper.
+ */
 export async function pageImage(storage: IStorage, userId: string, pageId: string): Promise<{ buffer: Buffer; mime: string } | null> {
   const page = await getOwnPage(storage, pageId, userId);
   if (!page.imageKey) return null;
+  const strokes = (page.strokes ?? []) as InkStroke[];
+  if (page.source !== "photo" && strokes.length > 0) {
+    return { buffer: Buffer.from(publishedPageSvg(strokes), "utf8"), mime: "image/svg+xml" };
+  }
   const buffer = await (await objectStore()).getFile(page.imageKey);
   return { buffer, mime: page.imageMime || "image/png" };
 }

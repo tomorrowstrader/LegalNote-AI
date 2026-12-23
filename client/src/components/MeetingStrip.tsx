@@ -160,7 +160,7 @@ export function MeetingStrip({ importId, caseTitle }: { importId: string; caseTi
             <i />
             <span />
           </div>
-          <StripPen target={{ meetingImportId: importId }} label={caseTitle || "this meeting"} />
+          <StripPen target={{ meetingImportId: importId }} label={caseTitle || "this meeting"} end={{ over: !!imp && !live }} />
         </div>
       )}
 

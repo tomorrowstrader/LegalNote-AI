@@ -127,7 +127,8 @@ export function PenAttention() {
       {pen.askSame && (
         <div className="lnw-note lnw-note-warn" role="alert" data-testid="pen-same-meeting">
           <p>
-            Still <strong>{pen.into.label || "the same meeting"}</strong>? You paused for {pen.askSame.minutes} minutes.
+            Still <strong>{pen.into.label || "the same meeting"}</strong>?{" "}
+            {pen.askSame.minutes === null ? "The meeting has finished." : `You paused for ${pen.askSame.minutes} minutes.`}
           </p>
           <div className="lnw-row">
             <button type="button" className="lnw-btn" onClick={() => void penSession.answerSame(true)}>
@@ -235,6 +236,35 @@ export function PenInto() {
     <p className="lnw-sm" data-testid="pen-into">
       Saving as you write, into <strong>{pen.into.unfiled ? "Unfiled pages, for you to file" : pen.into.label || "this meeting"}</strong>.
     </p>
+  );
+}
+
+/**
+ * Where one note ends and the next begins, said by the fee earner and never guessed from a gap on
+ * the paper. In a meeting, a new note is kept apart from it until they go back.
+ */
+export function PenNewNote() {
+  const pen = usePen();
+  if (!pen.setAside && pen.notePageCount === 0) return null;
+  return (
+    <div className="lnw-row" data-testid="pen-new-note">
+      {pen.notePageCount > 0 && (
+        <button
+          type="button"
+          className="lnw-btn lnw-btn-cream lnw-btn-sm"
+          title={pen.into.unfiled ? "This note is kept in Unfiled pages" : "For another client or matter. This meeting's note is saved"}
+          onClick={() => penSession.startNewNote()}
+          data-testid="button-pen-new-note"
+        >
+          Start new note
+        </button>
+      )}
+      {pen.setAside && (
+        <button type="button" className="lnw-link" onClick={() => penSession.returnToMeeting()} data-testid="button-pen-return-meeting">
+          Back to {pen.setAside.label || "the meeting"}
+        </button>
+      )}
+    </div>
   );
 }
 

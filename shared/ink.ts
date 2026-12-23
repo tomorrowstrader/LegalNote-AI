@@ -239,6 +239,100 @@ export function strokesToSvg(strokes: InkStroke[], opts: { width?: number; pad?:
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#fff"/>${paths}</svg>`;
 }
 
+/** Logical page width; strokes are stored in these units so any screen size draws the same page. */
+export const PAGE_UNITS_W = 1000;
+export const PAGE_UNITS_H = 1414; // A4 portrait
+
+/**
+ * The area to show for a page: the A4 sheet, grown to take in any writing outside it. Some pen
+ * papers report positions beyond the sheet LegalNote assumes; cropping to A4 would hide them.
+ */
+export function pageBox(strokes: Array<{ p: Array<[number, number, number, number]> }>) {
+  let x0 = 0;
+  let y0 = 0;
+  let x1 = PAGE_UNITS_W;
+  let y1 = PAGE_UNITS_H;
+  for (const s of strokes) {
+    for (const [x, y] of s.p) {
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x0 >= 0 && y0 >= 0 && x1 <= PAGE_UNITS_W && y1 <= PAGE_UNITS_H) return { x0: 0, y0: 0, w: PAGE_UNITS_W, h: PAGE_UNITS_H };
+  // Writing outside the sheet: frame the writing itself, at A4 proportions, so it stays readable.
+  let wx0 = Infinity;
+  let wy0 = Infinity;
+  let wx1 = -Infinity;
+  let wy1 = -Infinity;
+  for (const s of strokes) {
+    for (const [x, y] of s.p) {
+      wx0 = Math.min(wx0, x);
+      wy0 = Math.min(wy0, y);
+      wx1 = Math.max(wx1, x);
+      wy1 = Math.max(wy1, y);
+    }
+  }
+  const pad = 40;
+  const w = Math.max(wx1 - wx0 + pad * 2, ((wy1 - wy0 + pad * 2) * PAGE_UNITS_W) / PAGE_UNITS_H, 300);
+  const h = Math.max(wy1 - wy0 + pad * 2, (w * PAGE_UNITS_H) / PAGE_UNITS_W);
+  return { x0: wx0 - pad, y0: wy0 - pad, w, h };
+}
+
+/** Room left above the first line when a note is shown from the top of its page. */
+const PUBLISHED_TOP_MARGIN = 70;
+
+/**
+ * The picture of a finished note, as SVG. A note often starts partway down the paper, under an
+ * earlier one; shown where it sat, it reads as if something above it is missing. So the writing
+ * is moved up to a normal top margin. Spacing, line order and left indent stay as written, and
+ * the strokes themselves (the sealed record) keep their true place on the paper.
+ */
+export function publishedPageSvg(strokes: InkStroke[]): string {
+  const box = pageBox(strokes);
+  const b = strokeBounds(strokes);
+  const y0 = b ? Math.max(box.y0, b.y0 - PUBLISHED_TOP_MARGIN) : box.y0;
+  const n = (v: number) => String(Math.round(v * 10) / 10);
+  const width = 1240;
+  const height = Math.round((width * box.h) / box.w);
+  // Never thinner than one pixel of the picture, as on screen.
+  const min = box.w / width;
+  const parts: string[] = [];
+  for (const s of strokes) {
+    const col = strokeHex(s.c, "#000000");
+    const scale = strokeWidthScale(s.w) * 1.4;
+    if (s.p.length === 1) {
+      const [x, y, f] = s.p[0];
+      parts.push(`<circle cx="${n(x)}" cy="${n(y)}" r="${n((1 + f * 1.6) * scale)}" fill="${col}"/>`);
+      continue;
+    }
+    // Pressure changes the thickness along a stroke: one path per run of the same thickness.
+    let run = "";
+    let runWidth = -1;
+    const flush = () => {
+      if (run) parts.push(`<path d="${run}" stroke="${col}" stroke-width="${n(runWidth)}"/>`);
+    };
+    for (let i = 1; i < s.p.length; i++) {
+      const [px, py] = s.p[i - 1];
+      const [x, y, f] = s.p[i];
+      const w = Math.max(min, Math.round((1.4 + f * 2.6) * scale));
+      if (w !== runWidth) {
+        flush();
+        runWidth = w;
+        run = `M${n(px)} ${n(py)}`;
+      }
+      run += `L${n(x)} ${n(y)}`;
+    }
+    flush();
+  }
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(box.x0)} ${n(y0)} ${n(box.w)} ${n(box.h)}" width="${width}" height="${height}">` +
+    `<rect x="${n(box.x0)}" y="${n(y0)}" width="${n(box.w)}" height="${n(box.h)}" fill="#fff"/>` +
+    `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${parts.join("")}</g></svg>`
+  );
+}
+
 /** A recognised line. `y` is the line's centre as a fraction of the page height (0 top, 1 bottom). */
 export type InkLine = {
   text: string;
@@ -270,22 +364,55 @@ export function parseInkLines(value: unknown): InkLine[] {
   return out;
 }
 
+/** How far the reader's idea of where the lines sit may be out, as a fraction of the page. */
+const MAX_LINE_SHIFT = 0.04;
+
 /**
  * Give each recognised line the time of the earliest stroke written on it. Each stroke goes to
  * the line whose centre is nearest its own vertical centre. Lines with no strokes keep `at` null.
+ *
+ * A line's `y` is a fraction of the page picture it was read from (pageBox), so strokes are placed
+ * in that same frame, not against the edges of the writing. The reader can place every line
+ * slightly too high or low; the small shared shift that best fits the strokes is taken out first.
  */
 export function timeLinesFromStrokes(lines: InkLine[], strokes: InkStroke[]): InkLine[] {
-  const b = strokeBounds(strokes);
-  if (!b || lines.length === 0) return lines.map((l) => ({ ...l, at: null }));
-  const h = Math.max(b.y1 - b.y0, 1);
-  const earliest: Array<number | null> = lines.map(() => null);
-  for (const s of strokes) {
-    const cy = (s.p.reduce((n, pt) => n + pt[1], 0) / s.p.length - b.y0) / h;
+  if (strokes.length === 0 || lines.length === 0) return lines.map((l) => ({ ...l, at: null }));
+  const box = pageBox(strokes);
+  const centres = strokes.map((s) => (s.p.reduce((n, pt) => n + pt[1], 0) / s.p.length - box.y0) / box.h);
+  const nearest = (cy: number) => {
     let best = 0;
     for (let i = 1; i < lines.length; i++) if (Math.abs(lines[i].y - cy) < Math.abs(lines[best].y - cy)) best = i;
-    if (earliest[best] === null || s.s < (earliest[best] as number)) earliest[best] = s.s;
+    return best;
+  };
+  let shift = 0;
+  let bestCost = Infinity;
+  const STEPS = 20;
+  for (let k = 0; k <= STEPS * 2; k++) {
+    // 0, then outwards either way, so the smallest shift wins a tie.
+    const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (MAX_LINE_SHIFT / STEPS);
+    const cost = centres.reduce((n, cy) => n + (lines[nearest(cy + d)].y - cy - d) ** 2, 0);
+    if (cost < bestCost - 1e-12) {
+      bestCost = cost;
+      shift = d;
+    }
   }
+  const earliest: Array<number | null> = lines.map(() => null);
+  strokes.forEach((s, i) => {
+    const line = nearest(centres[i] + shift);
+    if (earliest[line] === null || s.s < (earliest[line] as number)) earliest[line] = s.s;
+  });
   return lines.map((l, i) => ({ ...l, at: earliest[i] }));
+}
+
+/**
+ * The lines to show, with their times worked out from the strokes now rather than read back from
+ * when the page was first read: pages read before the timing was corrected stored wrong ones. The
+ * stored reading is not changed. If the fee earner added or removed lines, a line can no longer be
+ * matched to its place on the page, so no time is given rather than a wrong one.
+ */
+export function retimeLines(lines: InkLine[], recognisedCount: number, strokes: InkStroke[]): InkLine[] {
+  if (strokes.length === 0 || lines.length !== recognisedCount) return lines.map((l) => ({ ...l, at: null }));
+  return timeLinesFromStrokes(lines, strokes);
 }
 
 /** Text with uncertain words marked [?], for the note prompt and for plain display. */

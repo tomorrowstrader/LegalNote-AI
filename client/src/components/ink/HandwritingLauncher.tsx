@@ -17,7 +17,7 @@ import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen } fro
 import { OPEN_HANDWRITING_EVENT } from "@/lib/mobileChromeEvents";
 import { INK_SOURCE_LABELS, struckParts } from "@shared/ink";
 import { cn } from "@/lib/utils";
-import { PenConnectButton, PenInto, PenMessages } from "./PenControls";
+import { PenConnectButton, PenInto, PenMessages, PenNewNote } from "./PenControls";
 import { InkLookBar, PenInk } from "./PenInk";
 import {
   FilePageDialog,
@@ -501,7 +501,8 @@ export function HandwritingLauncher() {
                     <InkLookBar />
                   </div>
                   <PenInto />
-                  {pen.livePageCount > 0 &&
+                  <PenNewNote />
+                  {pen.notePageCount > 0 &&
                     (sending ? (
                       <div className="rounded-lg border border-[var(--ln-hair-soft)] bg-white p-2.5 space-y-2" data-testid="handwriting-send-picker">
                         <MatterSearchPicker
@@ -509,11 +510,11 @@ export function HandwritingLauncher() {
                           value=""
                           onChange={(id) => id && void sendLiveTo(id)}
                           idPrefix="handwriting-send"
-                          label="Send this page to"
+                          label={pen.notePageCount > 1 ? `Send this note (${pen.notePageCount} pages) to` : "Send this note to"}
                           autoFocus
                         />
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-[11px] text-[var(--ln-text)]">It goes to the matter's Notes and is turned into text.</p>
+                          <p className="text-[11px] text-[var(--ln-text)]">{pen.notePageCount > 1 ? `All ${pen.notePageCount} pages of this note go` : "Only this note goes"} to the matter's Notes and {pen.notePageCount > 1 ? "are" : "is"} turned into text.</p>
                           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setSending(false)} disabled={sendingBusy}>
                             {sendingBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Cancel"}
                           </Button>
@@ -522,7 +523,7 @@ export function HandwritingLauncher() {
                     ) : (
                       <Button size="sm" className="h-8" onClick={() => setSending(true)} data-testid="button-handwriting-send">
                         <FolderInput className="w-3.5 h-3.5" />
-                        <span className="ml-1.5">Send to a matter</span>
+                        <span className="ml-1.5">{pen.notePageCount > 1 ? `Send ${pen.notePageCount} pages to a matter` : "Send to a matter"}</span>
                       </Button>
                     ))}
                 </div>

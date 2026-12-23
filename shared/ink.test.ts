@@ -15,6 +15,8 @@ import {
   NCODE_UNITS_A4_WIDTH,
   parseInkLines,
   penStrokeKey,
+  publishedPageSvg,
+  retimeLines,
   planPenBlocks,
   strokesToSvg,
   struckParts,
@@ -70,13 +72,60 @@ describe("lines", () => {
   it("times each line from its earliest stroke", () => {
     const lines = timeLinesFromStrokes(
       [
-        { text: "first", uncertain: [], y: 0.02 },
-        { text: "second", uncertain: [], y: 0.98 },
+        // Fractions of the whole A4 page (1414 units), which is what the reader is shown.
+        { text: "first", uncertain: [], y: 1 / 1414 },
+        { text: "second", uncertain: [], y: 100 / 1414 },
         { text: "empty", uncertain: [], y: 0.5 },
       ],
       strokes,
     );
     expect(lines.map((l) => l.at)).toEqual([100, 900, null]);
+  });
+
+  // Lines written ten seconds apart, `gap` page units apart, starting `first` units down the page.
+  const written = (first: number, gap: number, count: number, readerOff = 0) => {
+    const strokes: InkStroke[] = [];
+    const lines = Array.from({ length: count }, (_, i) => {
+      const y = first + i * gap;
+      for (let k = 0; k < 8; k++) {
+        const s = i * 10_000 + k * 1000;
+        strokes.push({ s, d: s, p: [[100 + k * 60, y - 12, 0.5, 0], [130 + k * 60, y + 12, 0.5, 100]] });
+      }
+      return { text: `line ${i}`, uncertain: [], y: y / 1414 + readerOff };
+    });
+    return { strokes, lines, expected: lines.map((_, i) => i * 10_000) };
+  };
+  it.each([
+    ["six lines halfway down", 525, 35, 6, 0],
+    ["six lines at the top", 100, 35, 6, 0],
+    ["a full page", 60, 44, 30, 0],
+    ["one line near the bottom", 1200, 35, 1, 0],
+    ["a reader placing every line 2% too low", 525, 35, 6, 0.02],
+    ["a reader placing every line 2% too high", 525, 35, 6, -0.02],
+  ])("times every line wherever the note sits on the paper: %s", (_name, first, gap, count, off) => {
+    const n = written(first, gap, count, off);
+    expect(timeLinesFromStrokes(n.lines, n.strokes).map((l) => l.at)).toEqual(n.expected);
+  });
+
+  it("corrects times stored wrongly, and gives none once lines were added or removed", () => {
+    const n = written(525, 35, 6);
+    const stored = n.lines.map((l) => ({ ...l, at: 999 }));
+    expect(retimeLines(stored, 6, n.strokes).map((l) => l.at)).toEqual(n.expected);
+    expect(retimeLines(stored.slice(1), 6, n.strokes).map((l) => l.at)).toEqual([null, null, null, null, null]);
+  });
+
+  it("shows a finished note from the top of the page, keeping its indent and the strokes", () => {
+    const n = written(700, 35, 4);
+    const before = JSON.stringify(n.strokes);
+    const svg = publishedPageSvg(n.strokes);
+    // First ink is at 688: the page starts 70 above it, still full width and A4 height.
+    expect(svg).toContain('viewBox="0 618 1000 1414"');
+    expect(svg).toContain("M100 688");
+    expect(JSON.stringify(n.strokes)).toBe(before);
+  });
+
+  it("leaves a note already at the top where it is", () => {
+    expect(publishedPageSvg(written(50, 35, 2).strokes)).toContain('viewBox="0 0 1000 1414"');
   });
 
   it("marks uncertain words", () => {

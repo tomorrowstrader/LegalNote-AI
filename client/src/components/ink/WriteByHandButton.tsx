@@ -9,7 +9,7 @@ import { openPenStrip } from "@/lib/meetingStrip";
  * bar for this meeting (in person, or any meeting). Without an on-top window (not Chrome or Edge),
  * the write page opens instead.
  */
-export function WriteByHandButton({ meeting, caseTitle }: { meeting: { id: string; title: string }; caseTitle?: string | null }) {
+export function WriteByHandButton({ meeting, caseTitle }: { meeting: { id: string; title: string; startTime: string | Date; endTime?: string | Date | null }; caseTitle?: string | null }) {
   const pen = usePen();
   const [, setLocation] = useLocation();
   if (!pen.access) return null;
@@ -19,7 +19,9 @@ export function WriteByHandButton({ meeting, caseTitle }: { meeting: { id: strin
       variant="outline"
       onClick={() => {
         // Opening the on-top window must happen in the click itself.
-        void openPenStrip({ id: meeting.id, title: meeting.title, caseTitle: caseTitle ?? null }).then((ok) => {
+        // With no end time in the calendar, an hour is assumed.
+        const end = meeting.endTime ? new Date(meeting.endTime).getTime() : new Date(meeting.startTime).getTime() + 60 * 60_000;
+        void openPenStrip({ id: meeting.id, title: meeting.title, caseTitle: caseTitle ?? null, endsAt: Number.isFinite(end) ? end : null }).then((ok) => {
           if (!ok) setLocation(`/write?scheduledMeetingId=${encodeURIComponent(meeting.id)}`);
         });
       }}

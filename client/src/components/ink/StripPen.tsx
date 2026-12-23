@@ -3,20 +3,20 @@ import { PenLine } from "lucide-react";
 import "./ink.css";
 import "@/components/meetingStrip.css";
 import type { InkTarget } from "@/lib/ink";
-import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen, usePenTarget } from "@/lib/penSession";
+import { penIsConnected, penIsUsable, penNeedsPassword, penSession, usePen, usePenTarget, type PenMeetingEnd } from "@/lib/penSession";
 import { closeMeetingStrip, usePenStripMeeting, useMeetingStripOwner, useMeetingStripWindow } from "@/lib/meetingStrip";
 import { PipPortal } from "@/components/ConsentPip";
 import { PenInk } from "./PenInk";
-import { PenAttention, PenBattery, PenConnectButton, PenMessages, PenUnsupported } from "./PenControls";
+import { PenAttention, PenBattery, PenConnectButton, PenMessages, PenNewNote, PenUnsupported } from "./PenControls";
 
 /**
  * The pen in the meeting strip: the latest lines as they are written, where they go, and anything
  * that needs the fee earner (unlocking, a password, "same meeting?"). While the strip is open,
  * pen writing goes to this meeting.
  */
-export function StripPen({ target, label }: { target: InkTarget; label: string }) {
+export function StripPen({ target, label, end }: { target: InkTarget; label: string; end?: PenMeetingEnd }) {
   const pen = usePen();
-  usePenTarget(pen.access ? target : null, label);
+  usePenTarget(pen.access ? target : null, label, undefined, end);
   if (!pen.access) return null;
 
   const usable = penIsUsable(pen);
@@ -59,6 +59,7 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
           <p className="lnw-sm" data-testid="strip-pen-into">
             Saving into <strong>{pen.into.unfiled ? "Unfiled pages" : pen.into.label || "this meeting"}</strong> as you write
           </p>
+          <PenNewNote />
         </>
       )}
       <PenMessages max={1} problemsOnly />
@@ -67,7 +68,7 @@ export function StripPen({ target, label }: { target: InkTarget; label: string }
 }
 
 /** The strip for an in-person meeting: the meeting's name and the pen, nothing a bot needs. */
-function PenMeetingStrip({ meetingId, title, caseTitle }: { meetingId: string; title: string; caseTitle: string | null }) {
+function PenMeetingStrip({ meetingId, title, caseTitle, endsAt }: { meetingId: string; title: string; caseTitle: string | null; endsAt: number | null }) {
   return (
     <div className="lns lns-has-pen" data-testid="pen-meeting-strip">
       <div className="lns-top">
@@ -89,7 +90,7 @@ function PenMeetingStrip({ meetingId, title, caseTitle }: { meetingId: string; t
           <i />
           <span />
         </div>
-        <StripPen target={{ scheduledMeetingId: meetingId }} label={title} />
+        <StripPen target={{ scheduledMeetingId: meetingId }} label={title} end={{ endsAt }} />
       </div>
       <button type="button" className="lns-btn lns-btn-cream lns-btn-block" onClick={() => void penSession.saveLive().then(closeMeetingStrip)} data-testid="button-pen-strip-finish">
         Finish and close
@@ -112,7 +113,7 @@ export function PenStripHost() {
   if (!stripWindow || owner !== "pen" || !meeting) return null;
   return (
     <PipPortal pipWindow={stripWindow}>
-      <PenMeetingStrip meetingId={meeting.id} title={meeting.title} caseTitle={meeting.caseTitle} />
+      <PenMeetingStrip meetingId={meeting.id} title={meeting.title} caseTitle={meeting.caseTitle} endsAt={meeting.endsAt} />
     </PipPortal>
   );
 }

@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/queryClient";
-import { strokeHex, strokeWidthScale, type InkColourId, type InkWidthId } from "@shared/ink";
+import { PAGE_UNITS_H, PAGE_UNITS_W, pageBox, strokeHex, strokeWidthScale, type InkColourId, type InkWidthId } from "@shared/ink";
 import type { ClockCheck, InkEvidence, InkLine, InkSource, InkStroke, MeetingWindow } from "@shared/ink";
 
 /** A handwritten page as the API returns it (server/inkRoutes.ts). */
@@ -93,9 +93,7 @@ export const inkApi = {
   },
 };
 
-/** Logical page width; strokes are stored in these units so any screen size draws the same page. */
-export const PAGE_UNITS_W = 1000;
-export const PAGE_UNITS_H = 1414; // A4 portrait
+export { PAGE_UNITS_W, PAGE_UNITS_H, pageBox };
 
 /** Draw strokes onto a canvas context sized w x h (page units scaled to fit). */
 export function drawStrokes(
@@ -133,43 +131,6 @@ export function drawStrokes(
       ctx.stroke();
     }
   }
-}
-
-/**
- * The area to show for a page: the A4 sheet, grown to take in any writing outside it. Some pen
- * papers report positions beyond the sheet LegalNote assumes; cropping to A4 would hide them.
- */
-export function pageBox(strokes: Array<{ p: Array<[number, number, number, number]> }>) {
-  let x0 = 0;
-  let y0 = 0;
-  let x1 = PAGE_UNITS_W;
-  let y1 = PAGE_UNITS_H;
-  for (const s of strokes) {
-    for (const [x, y] of s.p) {
-      if (x < x0) x0 = x;
-      if (y < y0) y0 = y;
-      if (x > x1) x1 = x;
-      if (y > y1) y1 = y;
-    }
-  }
-  if (x0 >= 0 && y0 >= 0 && x1 <= PAGE_UNITS_W && y1 <= PAGE_UNITS_H) return { x0: 0, y0: 0, w: PAGE_UNITS_W, h: PAGE_UNITS_H };
-  // Writing outside the sheet: frame the writing itself, at A4 proportions, so it stays readable.
-  let wx0 = Infinity;
-  let wy0 = Infinity;
-  let wx1 = -Infinity;
-  let wy1 = -Infinity;
-  for (const s of strokes) {
-    for (const [x, y] of s.p) {
-      wx0 = Math.min(wx0, x);
-      wy0 = Math.min(wy0, y);
-      wx1 = Math.max(wx1, x);
-      wy1 = Math.max(wy1, y);
-    }
-  }
-  const pad = 40;
-  const w = Math.max(wx1 - wx0 + pad * 2, ((wy1 - wy0 + pad * 2) * PAGE_UNITS_W) / PAGE_UNITS_H, 300);
-  const h = Math.max(wy1 - wy0 + pad * 2, (w * PAGE_UNITS_H) / PAGE_UNITS_W);
-  return { x0: wx0 - pad, y0: wy0 - pad, w, h };
 }
 
 /** Draw a whole page into a w-pixel-wide area, fitting writing that runs outside the sheet. */

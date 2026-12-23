@@ -11,7 +11,7 @@ let stripWindow: Window | null = null;
 /** What the strip shows: a bot meeting, or the pen for an in-person meeting. The latest opener wins. */
 let stripOwner: "bot" | "pen" = "bot";
 /** The in-person meeting the pen strip is for. */
-export type PenStripMeeting = { id: string; title: string; caseTitle: string | null };
+export type PenStripMeeting = { id: string; title: string; caseTitle: string | null; /** Planned end (ms), if known. */ endsAt: number | null };
 let penStripMeeting: PenStripMeeting | null = null;
 const listeners = new Set<() => void>();
 
